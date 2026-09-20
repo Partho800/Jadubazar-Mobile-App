@@ -1,3 +1,4 @@
+import * as Location from 'expo-location';
 import { PermissionsAndroid, Platform, Alert } from 'react-native';
 
 /**
@@ -5,11 +6,12 @@ import { PermissionsAndroid, Platform, Alert } from 'react-native';
  * Handles Android runtime permission popups and iOS/Web permission dialogs.
  */
 export const requestAppStartupPermissions = async (): Promise<boolean> => {
-  if (Platform.OS === 'android') {
-    try {
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    console.log('Location permission status on startup:', status);
+
+    if (Platform.OS === 'android') {
       const permissionsToRequest: any[] = [
-        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-        PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
         PermissionsAndroid.PERMISSIONS.CALL_PHONE,
       ];
 
@@ -21,71 +23,37 @@ export const requestAppStartupPermissions = async (): Promise<boolean> => {
         permissionsToRequest.push(PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE);
       }
 
-      const grantedResults = await PermissionsAndroid.requestMultiple(permissionsToRequest);
-      console.log('App Startup Permissions Granted:', grantedResults);
-
-      const isLocationGranted =
-        grantedResults[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION] ===
-          PermissionsAndroid.RESULTS.GRANTED ||
-        grantedResults[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] ===
-          PermissionsAndroid.RESULTS.GRANTED;
-
-      return isLocationGranted;
-    } catch (err) {
-      console.warn('Permissions request error:', err);
-      return false;
+      await PermissionsAndroid.requestMultiple(permissionsToRequest);
     }
-  }
 
-  // iOS / Web geolocation check
-  if (typeof navigator !== 'undefined' && navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(
-      () => {},
-      (err) => console.log('Web/iOS location check:', err.message),
-      { timeout: 5000 }
-    );
+    return status === Location.PermissionStatus.GRANTED;
+  } catch (err) {
+    console.warn('App startup permissions error:', err);
+    return false;
   }
-
-  return true;
 };
 
 /**
  * Specifically requests Location permission for Checkout & Delivery Address detection.
  */
 export const requestLocationPermission = async (isBangla: boolean = false): Promise<boolean> => {
-  if (Platform.OS === 'android') {
-    try {
-      const granted = await PermissionsAndroid.request(
-        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-        {
-          title: isBangla ? 'জিপিএস লোকেশন পারমিশন প্রয়োজন' : 'Location Permission Required',
-          message: isBangla
-            ? 'আপনার অর্ডারের সঠিক ডেলিভারি ঠিকানা সনাক্ত করতে জাদুডিজিটাল-কে লোকেশন পারমিশন দিন।'
-            : 'JaduBazar needs access to your location to accurately detect your delivery address.',
-          buttonNeutral: isBangla ? 'পরে বলুন' : 'Ask Me Later',
-          buttonNegative: isBangla ? 'বাতিল' : 'Cancel',
-          buttonPositive: isBangla ? 'অনুমতি দিন' : 'OK',
-        }
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status === Location.PermissionStatus.GRANTED) {
+      return true;
+    } else {
+      Alert.alert(
+        isBangla ? 'লোকেশন পারমিশন প্রয়োজন' : 'Location Permission Required',
+        isBangla
+          ? 'আপনার সঠিক ডেলিভারি ঠিকানা অটো-ডিটেক্ট করতে লোকেশন পারমিশন অনুমতি দিন।'
+          : 'Please grant location permission to auto-detect your delivery address.'
       );
-
-      if (granted === PermissionsAndroid.RESULTS.GRANTED) {
-        return true;
-      } else {
-        Alert.alert(
-          isBangla ? 'পারমিশন দেওয়া হয়নি' : 'Permission Denied',
-          isBangla
-            ? 'আপনার ঠিকানা অটো ডিটেক্ট করতে সেটিংস থেকে লোকেশন পারমিশন এনাবল করুন।'
-            : 'Please enable Location permission in device settings to auto-detect your delivery address.'
-        );
-        return false;
-      }
-    } catch (err) {
-      console.warn('Location permission error:', err);
       return false;
     }
+  } catch (err) {
+    console.warn('Location permission error:', err);
+    return false;
   }
-
-  return true;
 };
 
 /**

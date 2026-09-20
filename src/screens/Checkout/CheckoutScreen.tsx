@@ -19,6 +19,7 @@ import { Header } from '../../components/common/Header/Header';
 import { EmptyBagCard } from '../../components/common/EmptyBagCard';
 import { cartStore, CartItem } from '../../store/cartStore';
 import { requestLocationPermission } from '../../utils/permissionHelper';
+import * as Location from 'expo-location';
 import { AppText as Text } from '../../components/common/AppText';
 
 export const CheckoutScreen: React.FC = () => {
@@ -53,55 +54,99 @@ export const CheckoutScreen: React.FC = () => {
     setIsLocating(true);
     setDetectedAddress('');
 
-    const hasPermission = await requestLocationPermission(isBangla);
-    if (!hasPermission) {
-      setIsLocating(false);
-      return;
-    }
+    try {
+      const hasPermission = await requestLocationPermission(isBangla);
+      if (!hasPermission) {
+        setIsLocating(false);
+        return;
+      }
 
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude } = position.coords;
-          try {
-            const res = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
-            );
-            const data = await res.json();
-            if (data && data.display_name) {
-              setDetectedAddress(data.display_name);
-              setValidationError(null);
-            } else {
-              setDetectedAddress(`GPS: Lat ${latitude.toFixed(5)}, Lon ${longitude.toFixed(5)}`);
-              setValidationError(null);
-            }
-          } catch (e) {
-            setDetectedAddress(`GPS: Lat ${latitude.toFixed(5)}, Lon ${longitude.toFixed(5)}`);
+      // Check if device GPS / Location services are turned on
+      const isLocationServicesEnabled = await Location.hasServicesEnabledAsync();
+      if (!isLocationServicesEnabled) {
+        setIsLocating(false);
+        Alert.alert(
+          isBangla ? 'জিপিএস বন্ধ রয়েছে' : 'Location Services Disabled',
+          isBangla
+            ? 'দয়া করে ফোনের জিপিএস (GPS/Location) অন করুন এবং পুনরায় চেষ্টা করুন।'
+            : 'Please enable GPS / Location services on your device and try again.'
+        );
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      const { latitude, longitude } = position.coords;
+
+      // 1. Try Expo reverse geocoding
+      let addressFound = false;
+      try {
+        const reverseAddresses = await Location.reverseGeocodeAsync({
+          latitude,
+          longitude,
+        });
+
+        if (reverseAddresses && reverseAddresses.length > 0) {
+          const addr = reverseAddresses[0];
+          const parts = [
+            addr.name,
+            addr.street,
+            addr.district || addr.subregion,
+            addr.city,
+            addr.region,
+            addr.postalCode,
+          ].filter(Boolean);
+
+          const formattedAddress = parts.join(', ');
+          if (formattedAddress.length > 3) {
+            setDetectedAddress(formattedAddress);
             setValidationError(null);
-          } finally {
-            setIsLocating(false);
+            addressFound = true;
           }
-        },
-        (error) => {
-          console.log('Location error:', error);
-          setIsLocating(false);
-          Alert.alert(
-            isBangla ? 'অ্যাড্রেস সনাক্ত করা যায়নি' : 'GPS Permission Required',
-            isBangla
-              ? 'আপনার ডিভাইস/ব্রাউজারে লোকেশন পারমিশন চালু করুন।'
-              : 'Please allow GPS location permission in your device/browser settings.'
+        }
+      } catch (geocodeErr) {
+        console.log('Reverse geocoding error:', geocodeErr);
+      }
+
+      // 2. If reverse geocoding did not return a complete address, try OpenStreetMap reverse API
+      if (!addressFound) {
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`,
+            {
+              headers: {
+                'User-Agent': 'JaduBazarApp/1.0 (contact@jadubazar.com)',
+              },
+            }
           );
-        },
-        { enableHighAccuracy: true, timeout: 12000 }
-      );
-    } else {
-      setIsLocating(false);
+          const data = await res.json();
+          if (data && data.display_name) {
+            setDetectedAddress(data.display_name);
+            setValidationError(null);
+            addressFound = true;
+          }
+        } catch (e) {
+          console.log('Nominatim fetch error:', e);
+        }
+      }
+
+      // 3. Fallback coordinates if no address name returned
+      if (!addressFound) {
+        setDetectedAddress(`GPS: Lat ${latitude.toFixed(5)}, Lon ${longitude.toFixed(5)}`);
+        setValidationError(null);
+      }
+    } catch (error: any) {
+      console.log('Location fetch error:', error);
       Alert.alert(
-        isBangla ? 'জিপিএস সাপোর্ট করছে না' : 'GPS Not Supported',
+        isBangla ? 'অ্যাড্রেস সনাক্ত করা যায়নি' : 'Location Not Found',
         isBangla
-          ? 'আপনার ব্রাউজারে লোকেশন সুবিধা নেই।'
-          : 'Geolocation is not supported on this browser.'
+          ? 'আপনার বর্তমান অবস্থান সনাক্ত করা সম্ভব হয়নি। দয়া করে ফোনের জিপিএস চালু আছে কি না পরীক্ষা করুন অথবা ম্যানুয়ালি ঠিকানা লিখুন।'
+          : 'Could not detect your current location. Please verify GPS is enabled or enter your address manually.'
       );
+    } finally {
+      setIsLocating(false);
     }
   };
 

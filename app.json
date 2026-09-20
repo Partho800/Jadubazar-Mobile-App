@@ -52,7 +52,13 @@
     },
     "owner": "raju018",
     "plugins": [
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow JaduBazar to use your location for delivery address detection."
+        }
+      ]
     ]
   }
 }

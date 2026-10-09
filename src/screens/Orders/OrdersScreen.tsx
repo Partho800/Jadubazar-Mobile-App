@@ -57,14 +57,19 @@ export const OrdersScreen: React.FC = () => {
   });
 
   const handleReorder = (order: OrderRecord) => {
+    let anyAdded = false;
     order.items.forEach((item) => {
-      cartStore.addItem({
+      const added = cartStore.addItem({
         id: item.id,
         name: item.name,
         price: item.price,
         image: item.image,
       });
+      if (added) anyAdded = true;
     });
+
+    if (!anyAdded) return;
+
     Alert.alert(
       isBangla ? 'কার্টে যোগ করা হয়েছে!' : 'Added to Cart!',
       isBangla

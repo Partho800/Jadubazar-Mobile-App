@@ -95,13 +95,15 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
   };
 
   const handleAddToCart = (prod: PharmacyProductItem) => {
-    cartStore.addItem({
+    const added = cartStore.addItem({
       id: prod.id,
       name: prod.defaultTitle,
       price: prod.price,
       originalPrice: prod.oldPrice,
       image: prod.imageUrl,
     });
+
+    if (!added) return;
 
     setAddedIds((prev) => ({ ...prev, [prod.id]: true }));
     setTimeout(() => {

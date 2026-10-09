@@ -13,19 +13,19 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../../../context/ThemeContext';
-import { useLanguage } from '../../../context/LanguageContext';
 import { useUser } from '../../../context/UserContext';
 import { AppText as Text } from '../../../components/common/AppText';
 import { GoogleIcon } from '../../../components/common/GoogleIcon';
 import { useGoogleSignIn } from '../useGoogleSignIn';
+import { authService } from '../../../api/services/auth.service';
 
 export const LoginScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
-  const { isBangla } = useLanguage();
   const { loginUser } = useUser();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const initialTab = route.params?.tab === 'register' ? 'register' : 'login';
+  const initialTab =
+    route.name === 'Register' || route.params?.tab === 'register' ? 'register' : 'login';
 
   const [activeTab, setActiveTab] = useState<'login' | 'register'>(initialTab);
   const [emailOrPhone, setEmailOrPhone] = useState('');
@@ -43,33 +43,20 @@ export const LoginScreen: React.FC = () => {
         email: googleUser.email,
         avatar: googleUser.picture,
       });
-      Alert.alert(
-        isBangla ? 'সফল হয়েছে' : 'Success',
-        isBangla
-          ? `${googleUser.email} দিয়ে সফলভাবে লগইন হয়েছে!`
-          : `Signed in as ${googleUser.email}!`,
-        [{
-          text: 'OK',
-          onPress: () => {
-            navigation.navigate('MainTabs', {
-              screen: 'ProfileTab',
-              params: { viewMode: 'dashboard', timestamp: Date.now() },
-            });
-          },
-        }]
-      );
+      navigation.navigate('MainTabs', {
+        screen: 'ProfileTab',
+        params: { viewMode: 'dashboard', timestamp: Date.now() },
+      });
     },
     onError: (err) => {
       setIsLoading(false);
       if (err === 'GOOGLE_CLIENT_ID_NOT_CONFIGURED') {
         Alert.alert(
-          isBangla ? 'সেটআপ প্রয়োজন' : 'Setup Required',
-          isBangla
-            ? '.env ফাইলে EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID যোগ করুন।\nGoogle Cloud Console থেকে OAuth Client ID নিন।'
-            : 'Please add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file.\nGet it from Google Cloud Console.'
+          'Setup Required',
+          'Please add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file.\nGet it from Google Cloud Console.'
         );
       } else {
-        Alert.alert(isBangla ? 'ত্রুটি' : 'Error', err);
+        Alert.alert('Error', err);
       }
     },
   });
@@ -78,60 +65,86 @@ export const LoginScreen: React.FC = () => {
     ? require('../../../assets/images/jadubazar-logo-dark.webp')
     : require('../../../assets/images/jadubazar-logo-light.png');
 
-  const handleAuthSubmit = () => {
+  const handleAuthSubmit = async () => {
     if (activeTab === 'login') {
       if (!emailOrPhone.trim() || !password.trim()) {
         Alert.alert(
-          isBangla ? 'ভুল তথ্য' : 'Required Fields',
-          isBangla
-            ? 'অনুগ্রহ করে আপনার ইমেইল/ফোন এবং পাসওয়ার্ড প্রদান করুন।'
-            : 'Please enter your email/phone and password.'
+          'Required Fields',
+          'Please enter your email or phone and password.'
         );
         return;
       }
     } else {
       if (!fullName.trim() || !emailOrPhone.trim() || !password.trim()) {
         Alert.alert(
-          isBangla ? 'ভুল তথ্য' : 'Required Fields',
-          isBangla
-            ? 'অনুগ্রহ করে সমস্ত প্রয়োজনীয় ঘর পূরণ করুন।'
-            : 'Please fill in all required fields.'
+          'Required Fields',
+          'Please fill in all required fields.'
+        );
+        return;
+      }
+      if (password.length < 6) {
+        Alert.alert(
+          'Weak Password',
+          'Password must be at least 6 characters long.'
         );
         return;
       }
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      const isEmail = emailOrPhone.includes('@');
-      loginUser(
-        activeTab === 'register' && fullName.trim()
-          ? { name: fullName, email: isEmail ? emailOrPhone : '', phone: !isEmail ? emailOrPhone : phone || emailOrPhone }
-          : { email: isEmail ? emailOrPhone : '', phone: !isEmail ? emailOrPhone : '' }
-      );
+    try {
+      if (activeTab === 'login') {
+        const res = await authService.login({
+          emailOrPhone: emailOrPhone.trim(),
+          password: password,
+        });
+
+        const backendUser = res.user || {};
+        const formattedUser = authService.formatUserProfile(backendUser);
+        loginUser(formattedUser, res.token);
+
+        // Immediate redirect to Dashboard
+        navigation.navigate('MainTabs', {
+          screen: 'ProfileTab',
+          params: { viewMode: 'dashboard', timestamp: Date.now() },
+        });
+      } else {
+        // Registration
+        const isEmail = emailOrPhone.includes('@');
+        const regPayload = {
+          name: fullName.trim(),
+          email: isEmail ? emailOrPhone.trim() : undefined,
+          phone: !isEmail ? emailOrPhone.trim() : (phone.trim() || undefined),
+          password: password,
+        };
+
+        const res = await authService.register(regPayload);
+
+        const backendUser = res.user || {
+          name: regPayload.name,
+          email: regPayload.email,
+          phone: regPayload.phone,
+        };
+        const formattedUser = authService.formatUserProfile(backendUser);
+        loginUser(formattedUser, res.token);
+
+        // Immediate redirect to Dashboard upon registration
+        navigation.navigate('MainTabs', {
+          screen: 'ProfileTab',
+          params: { viewMode: 'dashboard', timestamp: Date.now() },
+        });
+      }
+    } catch (err: any) {
+      console.error('Authentication Error:', err);
+      const errorMessage =
+        err?.message || 'Something went wrong. Please check your credentials and try again.';
       Alert.alert(
-        isBangla ? 'সফল হয়েছে' : 'Success',
-        activeTab === 'login'
-          ? isBangla
-            ? 'সফলভাবে লগইন হয়েছে!'
-            : 'Signed in successfully!'
-          : isBangla
-          ? 'অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!'
-          : 'Account created successfully!',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              navigation.navigate('MainTabs', {
-                screen: 'ProfileTab',
-                params: { viewMode: 'dashboard', timestamp: Date.now() },
-              });
-            },
-          },
-        ]
+        activeTab === 'login' ? 'Login Failed' : 'Registration Failed',
+        errorMessage
       );
-    }, 1000);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleGoogleSignIn = () => {
@@ -185,21 +198,11 @@ export const LoginScreen: React.FC = () => {
 
         {/* Heading */}
         <Text className={`text-3xl font-black mb-1.5 ${textPrimary}`}>
-          {activeTab === 'login'
-            ? isBangla
-              ? 'স্বাগতম!'
-              : 'Welcome Back'
-            : isBangla
-            ? 'অ্যাকাউন্ট খুলুন'
-            : 'Create Account'}
+          {activeTab === 'login' ? 'Welcome Back' : 'Create Account'}
         </Text>
         <Text className={`text-[15px] mb-8 ${textMuted}`}>
           {activeTab === 'login'
-            ? isBangla
-              ? 'কেনাকাটা চালিয়ে যেতে সাইন ইন করুন'
-              : 'Sign in to continue shopping'
-            : isBangla
-            ? 'নতুন অ্যাকাউন্ট তৈরি করুন'
+            ? 'Sign in to continue shopping'
             : 'Sign up and start shopping'}
         </Text>
 
@@ -229,7 +232,7 @@ export const LoginScreen: React.FC = () => {
                 activeTab === 'login' ? textPrimary : 'text-slate-400'
               }`}
             >
-              {isBangla ? 'লগইন' : 'Login'}
+              Login
             </Text>
           </TouchableOpacity>
 
@@ -255,7 +258,7 @@ export const LoginScreen: React.FC = () => {
                 activeTab === 'register' ? textPrimary : 'text-slate-400'
               }`}
             >
-              {isBangla ? 'রেজিস্টার' : 'Register'}
+              Register
             </Text>
           </TouchableOpacity>
         </View>
@@ -265,7 +268,7 @@ export const LoginScreen: React.FC = () => {
           <View className="mb-4">
             <TextInput
               className={`h-14 border rounded-2xl px-4 text-[15px] ${inputBg} ${inputText}`}
-              placeholder={isBangla ? 'আপনার নাম লিখুন' : 'Enter your name'}
+              placeholder="Enter your full name"
               placeholderTextColor={placeholderColor}
               value={fullName}
               onChangeText={setFullName}
@@ -277,7 +280,7 @@ export const LoginScreen: React.FC = () => {
         <View className="mb-4">
           <TextInput
             className={`h-14 border rounded-2xl px-4 text-[15px] ${inputBg} ${inputText}`}
-            placeholder={isBangla ? 'ইমেইল অ্যাড্রেস' : 'Email address'}
+            placeholder="Email or phone number"
             placeholderTextColor={placeholderColor}
             keyboardType="email-address"
             autoCapitalize="none"
@@ -291,7 +294,7 @@ export const LoginScreen: React.FC = () => {
           <View className="mb-4">
             <TextInput
               className={`h-14 border rounded-2xl px-4 text-[15px] ${inputBg} ${inputText}`}
-              placeholder={isBangla ? 'ফোন নম্বর' : 'Phone number'}
+              placeholder="Phone number"
               placeholderTextColor={placeholderColor}
               keyboardType="phone-pad"
               value={phone}
@@ -304,7 +307,7 @@ export const LoginScreen: React.FC = () => {
         <View className={`flex-row items-center h-14 border rounded-2xl px-4 mb-2 ${inputBg}`}>
           <TextInput
             className={`flex-1 text-[15px] ${inputText}`}
-            placeholder={isBangla ? 'পাসওয়ার্ড' : 'Password'}
+            placeholder="Password"
             placeholderTextColor={placeholderColor}
             secureTextEntry={!showPassword}
             value={password}
@@ -327,7 +330,7 @@ export const LoginScreen: React.FC = () => {
             activeOpacity={0.7}
           >
             <Text className="text-[13px] font-semibold text-[#D97706]">
-              {isBangla ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot password?'}
+              Forgot password?
             </Text>
           </TouchableOpacity>
         )}
@@ -345,13 +348,7 @@ export const LoginScreen: React.FC = () => {
             <ActivityIndicator size="small" color="#000000" />
           ) : (
             <Text className="text-black text-base font-black">
-              {activeTab === 'login'
-                ? isBangla
-                  ? 'সাইন ইন করুন'
-                  : 'Sign In'
-                : isBangla
-                ? 'অ্যাকাউন্ট খুলুন'
-                : 'Create Account'}
+              {activeTab === 'login' ? 'Sign In' : 'Create Account'}
             </Text>
           )}
         </TouchableOpacity>
@@ -360,7 +357,7 @@ export const LoginScreen: React.FC = () => {
         <View className="flex-row items-center mb-6">
           <View className={`flex-1 h-[1px] ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
           <Text className={`text-[11px] font-semibold tracking-widest mx-3 ${textMuted}`}>
-            {isBangla ? 'অথবা' : 'OR CONTINUE WITH'}
+            OR CONTINUE WITH
           </Text>
           <View className={`flex-1 h-[1px] ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
         </View>
@@ -375,7 +372,7 @@ export const LoginScreen: React.FC = () => {
         >
           <GoogleIcon size={20} style={{ marginRight: 10 }} />
           <Text className={`text-[15px] font-semibold ${textPrimary}`}>
-            {isBangla ? 'গুগল দিয়ে কন্টিনিউ করুন' : 'Continue with Google'}
+            Continue with Google
           </Text>
         </TouchableOpacity>
       </ScrollView>

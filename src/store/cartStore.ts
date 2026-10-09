@@ -1,4 +1,6 @@
 import { storage } from '../storage/storage';
+import { getIsUserLoggedIn } from '../context/UserContext';
+import { openGlobalMenuDrawer } from '../context/MenuDrawerContext';
 
 export interface CartItem {
   id: string;
@@ -61,7 +63,12 @@ class CartStore {
     this.save();
   }
 
-  addItem(item: Omit<CartItem, 'quantity'>) {
+  addItem(item: Omit<CartItem, 'quantity'>): boolean {
+    if (!getIsUserLoggedIn()) {
+      openGlobalMenuDrawer();
+      return false;
+    }
+
     const existing = this.items.find((i) => i.id === item.id);
     if (existing) {
       existing.quantity += 1;
@@ -69,6 +76,7 @@ class CartStore {
       this.items.push({ ...item, quantity: 1 });
     }
     this.notify();
+    return true;
   }
 
   removeItem(id: string) {

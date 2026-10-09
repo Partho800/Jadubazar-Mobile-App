@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 interface MenuDrawerContextType {
   isMenuDrawerOpen: boolean;
@@ -9,12 +9,36 @@ interface MenuDrawerContextType {
 
 const MenuDrawerContext = createContext<MenuDrawerContextType | undefined>(undefined);
 
+let globalOpenMenuDrawer: (() => void) | null = null;
+let globalCloseMenuDrawer: (() => void) | null = null;
+
+export const openGlobalMenuDrawer = () => {
+  if (globalOpenMenuDrawer) {
+    globalOpenMenuDrawer();
+  }
+};
+
+export const closeGlobalMenuDrawer = () => {
+  if (globalCloseMenuDrawer) {
+    globalCloseMenuDrawer();
+  }
+};
+
 export const MenuDrawerProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState<boolean>(false);
 
-  const openMenuDrawer = () => setIsMenuDrawerOpen(true);
-  const closeMenuDrawer = () => setIsMenuDrawerOpen(false);
-  const toggleMenuDrawer = () => setIsMenuDrawerOpen((prev) => !prev);
+  const openMenuDrawer = React.useCallback(() => setIsMenuDrawerOpen(true), []);
+  const closeMenuDrawer = React.useCallback(() => setIsMenuDrawerOpen(false), []);
+  const toggleMenuDrawer = React.useCallback(() => setIsMenuDrawerOpen((prev) => !prev), []);
+
+  useEffect(() => {
+    globalOpenMenuDrawer = openMenuDrawer;
+    globalCloseMenuDrawer = closeMenuDrawer;
+    return () => {
+      globalOpenMenuDrawer = null;
+      globalCloseMenuDrawer = null;
+    };
+  }, [openMenuDrawer, closeMenuDrawer]);
 
   return (
     <MenuDrawerContext.Provider
@@ -35,8 +59,12 @@ export const useMenuDrawer = (): MenuDrawerContextType => {
   if (!context) {
     return {
       isMenuDrawerOpen: false,
-      openMenuDrawer: () => {},
-      closeMenuDrawer: () => {},
+      openMenuDrawer: () => {
+        if (globalOpenMenuDrawer) globalOpenMenuDrawer();
+      },
+      closeMenuDrawer: () => {
+        if (globalCloseMenuDrawer) globalCloseMenuDrawer();
+      },
       toggleMenuDrawer: () => {},
     };
   }

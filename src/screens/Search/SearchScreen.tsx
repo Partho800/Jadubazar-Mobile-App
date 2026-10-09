@@ -285,12 +285,14 @@ export const SearchScreen: React.FC = () => {
   };
 
   const handleAddToCart = (item: SearchProductItem) => {
-    cartStore.addItem({
+    const added = cartStore.addItem({
       id: item.id,
       name: item.name,
       price: item.price,
       image: item.imageUrl,
     });
+    if (!added) return;
+
     setAddedItemId(item.id);
     Alert.alert(
       isBangla ? 'কার্টে যোগ করা হয়েছে' : 'Added to Cart',

@@ -12,6 +12,8 @@ import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
+import { useUser } from '../../context/UserContext';
+import { useMenuDrawer } from '../../context/MenuDrawerContext';
 import { Header } from '../../components/common/Header/Header';
 import { EmptyBagCard } from '../../components/common/EmptyBagCard';
 import { cartStore, CartItem } from '../../store/cartStore';
@@ -22,6 +24,8 @@ export const CartScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { activeCategoryColor } = useCategory();
+  const { isLoggedIn } = useUser();
+  const { openMenuDrawer } = useMenuDrawer();
 
   const [cartItems, setCartItems] = useState<CartItem[]>(cartStore.getItems());
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -101,6 +105,11 @@ export const CartScreen: React.FC = () => {
   };
 
   const handleCheckout = () => {
+    if (!isLoggedIn) {
+      openMenuDrawer();
+      return;
+    }
+
     if (selectedIds.length === 0) {
       Alert.alert(
         isBangla ? 'পণ্য সিলেক্ট করুন' : 'No Items Selected',

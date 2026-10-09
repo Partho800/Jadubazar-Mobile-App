@@ -34,7 +34,6 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
 
   // Profile Menu active item state
   const [activeMenuItem, setActiveMenuItem] = useState<string>('settings');
-  const [isLoading, setIsLoading] = useState(false);
 
   if (!isMenuDrawerOpen) return null;
 
@@ -66,14 +65,6 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
     } catch (e) {
       console.log('Auth navigation error', e);
     }
-  };
-
-  const handleDrawerQuickSignIn = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      loginUser();
-    }, 400);
   };
 
   const menuItems = [

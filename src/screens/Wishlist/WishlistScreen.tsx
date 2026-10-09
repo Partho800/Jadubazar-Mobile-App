@@ -69,12 +69,14 @@ export const WishlistScreen: React.FC = () => {
   }, []);
 
   const handleAddToCart = (item: WishlistItem) => {
-    cartStore.addItem({
+    const added = cartStore.addItem({
       id: item.id,
       name: item.name,
       price: item.price,
       image: item.image,
     });
+    if (!added) return;
+
     Alert.alert(
       isBangla ? 'কার্টে যোগ করা হয়েছে!' : 'Added to Cart!',
       isBangla
@@ -85,14 +87,19 @@ export const WishlistScreen: React.FC = () => {
 
   const handleAddAllToCart = () => {
     if (wishlistItems.length === 0) return;
+    let anyAdded = false;
     wishlistItems.forEach((item) => {
-      cartStore.addItem({
+      const added = cartStore.addItem({
         id: item.id,
         name: item.name,
         price: item.price,
         image: item.image,
       });
+      if (added) anyAdded = true;
     });
+
+    if (!anyAdded) return;
+
     Alert.alert(
       isBangla ? 'সব পণ্য কার্টে যোগ হয়েছে!' : 'All Items Added!',
       isBangla

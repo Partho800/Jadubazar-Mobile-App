@@ -15,6 +15,8 @@ import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
+import { useUser } from '../../context/UserContext';
+import { useMenuDrawer } from '../../context/MenuDrawerContext';
 import { Header } from '../../components/common/Header/Header';
 import { EmptyBagCard } from '../../components/common/EmptyBagCard';
 import { cartStore, CartItem } from '../../store/cartStore';
@@ -27,6 +29,8 @@ export const CheckoutScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { activeCategory, activeCategoryColor } = useCategory();
+  const { user, isLoggedIn } = useUser();
+  const { openMenuDrawer } = useMenuDrawer();
 
   // Cart State
   const [cartItems, setCartItems] = useState<CartItem[]>(cartStore.getItems());
@@ -37,10 +41,10 @@ export const CheckoutScreen: React.FC = () => {
   const [showCoupons, setShowCoupons] = useState<boolean>(false);
 
   // Form State
-  const [fullName, setFullName] = useState<string>('');
-  const [emailAddress, setEmailAddress] = useState<string>('');
+  const [fullName, setFullName] = useState<string>(user.name || '');
+  const [emailAddress, setEmailAddress] = useState<string>(user.email || '');
   const [addressOption, setAddressOption] = useState<'saved' | 'location' | 'custom'>('location');
-  const [savedAddress, setSavedAddress] = useState<string>('');
+  const [savedAddress, setSavedAddress] = useState<string>(user.address || '');
   const [customAddress, setCustomAddress] = useState<string>('');
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const [detectedAddress, setDetectedAddress] = useState<string>('');
@@ -253,6 +257,11 @@ export const CheckoutScreen: React.FC = () => {
 
   const handlePlaceOrder = () => {
     setValidationError(null);
+
+    if (!isLoggedIn) {
+      openMenuDrawer();
+      return;
+    }
 
     // 1. Full Name Validation
     if (!fullName.trim()) {

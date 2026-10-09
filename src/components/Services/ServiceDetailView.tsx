@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import { View, Image, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useService } from '../../context/ServiceContext';
+import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
 
 export const ServiceDetailView: React.FC = () => {
+  const navigation = useNavigation<any>();
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
   const { selectedService, closeServiceDetails } = useService();
@@ -16,6 +19,26 @@ export const ServiceDetailView: React.FC = () => {
   const [selectedDateIndex, setSelectedDateIndex] = useState<number>(0);
   const [selectedTimeIndex, setSelectedTimeIndex] = useState<number>(0);
   const [faqExpanded, setFaqExpanded] = useState<boolean>(false);
+
+  const handleBookService = () => {
+    if (!selectedService) return;
+    const rawPrice = selectedService.price;
+    const numericPrice = typeof rawPrice === 'number'
+      ? rawPrice
+      : parseFloat(String(rawPrice || 0).replace(/[^0-9.]/g, '')) || 500;
+
+    const added = cartStore.addItem({
+      id: selectedService.id || `srv-${Date.now()}`,
+      name: selectedService.title,
+      price: numericPrice,
+      image: selectedService.imageUrl || 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+    });
+
+    if (!added) return;
+
+    closeServiceDetails();
+    navigation.navigate('CheckoutTab');
+  };
 
   if (!selectedService) return null;
 
@@ -529,7 +552,7 @@ export const ServiceDetailView: React.FC = () => {
             </View>
 
             {/* Book CTA */}
-            <TouchableOpacity activeOpacity={0.88}>
+            <TouchableOpacity activeOpacity={0.88} onPress={handleBookService}>
               <LinearGradient
                 colors={['#5B46F6', '#7C3AED']}
                 start={{ x: 0, y: 0 }}

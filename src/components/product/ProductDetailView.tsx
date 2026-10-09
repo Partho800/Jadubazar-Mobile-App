@@ -79,7 +79,9 @@ export const ProductDetailView: React.FC = () => {
       image: itemImg,
     };
 
-    cartStore.addItem(itemData);
+    const added = cartStore.addItem(itemData);
+    if (!added) return;
+
     if (quantity > 1) {
       const existing = cartStore.getItems().find((i) => i.id === itemData.id);
       if (existing) {
@@ -106,7 +108,9 @@ export const ProductDetailView: React.FC = () => {
       image: itemImg,
     };
 
-    cartStore.addItem(itemData);
+    const added = cartStore.addItem(itemData);
+    if (!added) return;
+
     if (quantity > 1) {
       const existing = cartStore.getItems().find((i) => i.id === itemData.id);
       if (existing) {

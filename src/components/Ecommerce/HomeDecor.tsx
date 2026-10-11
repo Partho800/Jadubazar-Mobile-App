@@ -18,8 +18,8 @@ import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
 
-import { ecommerceData } from '../../data/productsData';
 import { useWishlist } from '../../hooks/useWishlist';
+import { mapRetailProduct } from '../../api/services/retail.service';
 
 export interface HomeDecorProductItem {
   id: string;
@@ -32,11 +32,18 @@ export interface HomeDecorProductItem {
   reviewsCount: number;
   discount: string;
   weight?: string;
+  titleBn?: string;
 }
 
-const HOME_DECOR_PRODUCTS: HomeDecorProductItem[] = ecommerceData.homeDecor as HomeDecorProductItem[];
+interface HomeDecorProps {
+  items?: any[];
+  title?: string;
+}
 
-export const HomeDecor: React.FC = () => {
+export const HomeDecor: React.FC<HomeDecorProps> = ({
+  items,
+  title,
+}) => {
   const navigation = useNavigation<any>();
   const { setActiveCategory, setActiveSubCategory } = useCategory();
   const { isDarkMode } = useTheme();
@@ -45,6 +52,11 @@ export const HomeDecor: React.FC = () => {
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const [scrollIndex, setScrollIndex] = useState(0);
+
+  const displayProducts: HomeDecorProductItem[] =
+    items && Array.isArray(items) && items.length > 0
+      ? items.map(mapRetailProduct)
+      : [];
 
   const handleViewAll = () => {
     setActiveCategory('ecommerce');
@@ -58,12 +70,8 @@ export const HomeDecor: React.FC = () => {
   const cardWidth = Math.min((width - 48) / 2, 210);
   const itemFullWidth = cardWidth + 14;
 
-  const toggleFavorite = (id: string) => {
-    setFavorites((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
   const scrollNext = () => {
-    if (scrollViewRef.current && scrollIndex < HOME_DECOR_PRODUCTS.length - 1) {
+    if (scrollViewRef.current && scrollIndex < displayProducts.length - 1) {
       const nextIndex = scrollIndex + 1;
       scrollViewRef.current.scrollTo({
         x: nextIndex * itemFullWidth,
@@ -90,14 +98,14 @@ export const HomeDecor: React.FC = () => {
     if (
       index !== scrollIndex &&
       index >= 0 &&
-      index < HOME_DECOR_PRODUCTS.length
+      index < displayProducts.length
     ) {
       setScrollIndex(index);
     }
   };
 
   const isPrevDisabled = scrollIndex === 0;
-  const isNextDisabled = scrollIndex >= HOME_DECOR_PRODUCTS.length - 1;
+  const isNextDisabled = scrollIndex >= displayProducts.length - 1;
 
   return (
     <View className="mb-11">
@@ -116,14 +124,8 @@ export const HomeDecor: React.FC = () => {
                   isDarkMode ? 'text-slate-50' : 'text-slate-900'
                 }`}
               >
-                {t('homeDecorTitle')}
+                {title || t('homeDecorTitle')}
               </Text>
-              {/* Green Pill Badge Next to Title */}
-              <View className="bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                <Text className="text-emerald-600 text-[10px] font-black uppercase tracking-wider">
-                  {isBangla ? '৪টি প্রডাক্ট' : '4 Items'}
-                </Text>
-              </View>
             </View>
           </View>
 
@@ -181,8 +183,9 @@ export const HomeDecor: React.FC = () => {
         </Text>
       </View>
 
-      {/* Horizontal Scroll Product List */}
-      <ScrollView
+      {/* Horizontal Scroll Product List or Empty State */}
+      {displayProducts.length > 0 ? (
+        <ScrollView
         ref={scrollViewRef}
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -190,7 +193,7 @@ export const HomeDecor: React.FC = () => {
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingLeft: 16, paddingRight: 8, gap: 14 }}
       >
-        {HOME_DECOR_PRODUCTS.map((item) => {
+        {displayProducts.map((item) => {
           const isFav = isWishlisted(item.id);
           return (
             <TouchableOpacity
@@ -277,7 +280,7 @@ export const HomeDecor: React.FC = () => {
                   }`}
                   numberOfLines={1}
                 >
-                  {item.title}
+                  {isBangla && item.titleBn ? item.titleBn : item.title}
                 </Text>
 
                 {/* Rating Row */}
@@ -337,6 +340,33 @@ export const HomeDecor: React.FC = () => {
           );
         })}
       </ScrollView>
+    ) : (
+      <View
+        className={`mx-4 p-6 rounded-2xl border items-center justify-center ${
+          isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+        }`}
+      >
+        <Ionicons
+          name="home-outline"
+          size={36}
+          color={isDarkMode ? '#64748B' : '#94A3B8'}
+        />
+        <Text
+          className={`text-sm font-bold mt-2 text-center ${
+            isDarkMode ? 'text-slate-300' : 'text-slate-700'
+          }`}
+        >
+          {isBangla ? 'শীঘ্রই হোম ডেকর সামগ্রী যুক্ত হবে' : 'Home decor items coming soon'}
+        </Text>
+        <Text
+          className={`text-xs mt-1 text-center ${
+            isDarkMode ? 'text-slate-500' : 'text-slate-400'
+          }`}
+        >
+          {isBangla ? 'লাইভ ক্যাটালগ সিঙ্ক সম্পন্ন' : 'Live catalog sync active'}
+        </Text>
+      </View>
+    )}
     </View>
   );
 };

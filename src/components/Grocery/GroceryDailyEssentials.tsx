@@ -39,7 +39,7 @@ export interface DailyEssentialsProduct {
   variants?: WeightVariant[];
 }
 
-const DAILY_ESSENTIALS_PRODUCTS: DailyEssentialsProduct[] = groceryData.dailyEssentials as DailyEssentialsProduct[];
+const DAILY_ESSENTIALS_PRODUCTS: DailyEssentialsProduct[] = (groceryData.dailyEssentials as DailyEssentialsProduct[]) || [];
 
 interface GroceryDailyEssentialsProps {
   onAddToCart?: (product: DailyEssentialsProduct) => void;
@@ -246,7 +246,7 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
                     toggleWishlist({
                       id: item.id,
                       title: item.title,
-                      price: activePrice,
+                      price: item.price,
                       image: item.imageUrl,
                     })
                   }

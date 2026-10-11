@@ -16,6 +16,8 @@ import { useTheme } from '../../../context/ThemeContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { AppText as Text } from '../../../components/common/AppText';
 
+import { authService } from '../../../api/services/auth.service';
+
 export const ForgotPasswordScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
@@ -28,7 +30,7 @@ export const ForgotPasswordScreen: React.FC = () => {
     ? require('../../../assets/images/jadubazar-logo-dark.webp')
     : require('../../../assets/images/jadubazar-logo-light.png');
 
-  const handleResetPassword = () => {
+  const handleResetPassword = async () => {
     if (!email.trim()) {
       Alert.alert(
         isBangla ? 'ভুল তথ্য' : 'Required Field',
@@ -38,16 +40,24 @@ export const ForgotPasswordScreen: React.FC = () => {
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      const res = await authService.forgotPassword(email.trim());
       Alert.alert(
-        isBangla ? 'রিসেট লিংক পাঠানো হয়েছে' : 'Reset Link Sent',
-        isBangla
-          ? 'আপনার ইমেইলে পাসওয়ার্ড রিসেট লিংক পাঠানো হয়েছে।'
-          : 'A password reset link has been sent to your email address.',
+        isBangla ? 'সফল হয়েছে' : 'Success',
+        res?.message ||
+          (isBangla
+            ? 'আপনার ইমেইলে পাসওয়ার্ড রিসেট লিংক/কোড পাঠানো হয়েছে।'
+            : 'A password reset link/code has been sent to your email.'),
         [{ text: 'OK', onPress: () => navigation.navigate('Login') }]
       );
-    }, 1000);
+    } catch (err: any) {
+      Alert.alert(
+        isBangla ? 'ব্যর্থ হয়েছে' : 'Request Failed',
+        err.message || (isBangla ? 'পাসওয়ার্ড রিসেট রিকোয়েস্ট পাঠানো যায়নি।' : 'Failed to send reset request.')
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const bg = isDarkMode ? 'bg-slate-950' : 'bg-white';

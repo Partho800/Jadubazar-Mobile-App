@@ -39,7 +39,7 @@ export interface HotTrendingProduct {
 
 import { groceryData } from '../../data/productsData';
 
-const HOT_TRENDING_PRODUCTS: HotTrendingProduct[] = groceryData.hotTrending as HotTrendingProduct[];
+const HOT_TRENDING_PRODUCTS: HotTrendingProduct[] = (groceryData.hotTrending as HotTrendingProduct[]) || [];
 
 interface GroceryHotTrendingProps {
   onAddToCart?: (product: HotTrendingProduct) => void;
@@ -235,7 +235,7 @@ export const GroceryHotTrending: React.FC<GroceryHotTrendingProps> = ({
                     toggleWishlist({
                       id: item.id,
                       title: item.title,
-                      price: activePrice,
+                      price: item.price,
                       image: item.imageUrl,
                     })
                   }

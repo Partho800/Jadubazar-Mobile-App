@@ -1,4 +1,3 @@
-import categoriesData from '../../data/categories.json';
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
   Modal,
@@ -14,10 +13,10 @@ import {
   Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
 import { useCategory, CATEGORY_COLORS } from '../../context/CategoryContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { AppText as Text } from '../common/AppText';
 
 export interface SubCategoryItem {
@@ -37,7 +36,13 @@ export interface MainCategoryConfig {
   subcategories: SubCategoryItem[];
 }
 
-export const MAIN_CATEGORIES_DATA: Record<string, MainCategoryConfig> = categoriesData as Record<string, MainCategoryConfig>;
+export const MAIN_CATEGORIES_DATA: Record<string, MainCategoryConfig> = {
+  food: { id: 'food', labelKey: 'foodDelivery', title: 'Food Delivery', subtitle: 'Delicious meals from top rated kitchens', color: '#FF6B00', subcategories: [] },
+  grocery: { id: 'grocery', labelKey: 'grocery', title: 'Grocery', subtitle: 'Fresh daily essentials & groceries delivered fast', color: '#059669', subcategories: [] },
+  ecommerce: { id: 'ecommerce', labelKey: 'ecommerce', title: 'E-Commerce', subtitle: 'Trending products, fashion & smart gadgets', color: '#2563EB', subcategories: [] },
+  pharmacy: { id: 'pharmacy', labelKey: 'pharmacy', title: 'Pharmacy', subtitle: 'Authentic medicines and healthcare essentials', color: '#009689', subcategories: [] },
+  services: { id: 'services', labelKey: 'services', title: 'Home Services', subtitle: 'Expert appliance repairs & cleanings at doorstep', color: '#432DD7', subcategories: [] },
+};
 
 const TOP_CATEGORIES_ORDER = ['food', 'grocery', 'ecommerce', 'pharmacy', 'services'];
 const screenHeight = Dimensions.get('window').height;
@@ -93,7 +98,6 @@ const SubCategoryCard = React.memo<{
 export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> = ({
   onSelectSubCategory,
 }) => {
-  const navigation = useNavigation<any>();
   const {
     isCategorySheetOpen,
     closeCategorySheet,
@@ -179,12 +183,12 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
     handleClose();
     setTimeout(() => {
       try {
-        navigation.navigate('CategoriesTab');
+        rootNavigate('CategoriesTab');
       } catch (e) {
         console.log('Navigation error:', e);
       }
     }, 50);
-  }, [selectedCatKey, setActiveCategory, setActiveSubCategory, handleClose, navigation]);
+  }, [selectedCatKey, setActiveCategory, setActiveSubCategory, handleClose]);
 
   const filteredSubcategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -205,13 +209,13 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
       handleClose();
       setTimeout(() => {
         try {
-          navigation.navigate('CategoriesTab');
+          rootNavigate('CategoriesTab');
         } catch (e) {
           console.log('Navigation error:', e);
         }
       }, 50);
     },
-    [selectedCatKey, setActiveCategory, setActiveSubCategory, onSelectSubCategory, handleClose, navigation]
+    [selectedCatKey, setActiveCategory, setActiveSubCategory, onSelectSubCategory, handleClose]
   );
 
   if (!isVisible && !isCategorySheetOpen) return null;
@@ -229,7 +233,7 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
         <TouchableWithoutFeedback onPress={handleClose}>
           <Animated.View
             style={[
-              StyleSheet.absoluteFillObject,
+              StyleSheet.absoluteFill,
               {
                 backgroundColor: 'rgba(0, 0, 0, 0.55)',
                 opacity: backdropOpacity,

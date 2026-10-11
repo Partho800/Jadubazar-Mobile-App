@@ -39,7 +39,7 @@ export interface SnackProduct {
 
 import { groceryData } from '../../data/productsData';
 
-const SNACKS_PRODUCTS: SnackProduct[] = groceryData.snacksNoodles as SnackProduct[];
+const SNACKS_PRODUCTS: SnackProduct[] = (groceryData.snacksNoodles as SnackProduct[]) || [];
 
 interface GrocerySnacksNoodlesProps {
   onAddToCart?: (product: SnackProduct) => void;
@@ -238,7 +238,7 @@ export const GrocerySnacksNoodles: React.FC<GrocerySnacksNoodlesProps> = ({
                     toggleWishlist({
                       id: item.id,
                       title: item.title,
-                      price: activePrice,
+                      price: item.price,
                       image: item.imageUrl,
                     })
                   }

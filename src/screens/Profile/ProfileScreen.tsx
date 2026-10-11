@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -8,6 +8,9 @@ import {
   Image,
   Linking,
   Platform,
+  Modal,
+  TouchableWithoutFeedback,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute, useNavigation, useIsFocused } from '@react-navigation/native';
@@ -21,6 +24,9 @@ import { AppText as Text } from '../../components/common/AppText';
 import { RiderChatModal } from '../../components/order/RiderChatModal';
 import { wishlistStore } from '../../store/wishlistStore';
 import { DefaultUserAvatar } from '../../components/common/DefaultUserAvatar';
+import { storage } from '../../storage/storage';
+import { authService } from '../../api/services/auth.service';
+import { addressService } from '../../api/services/address.service';
 
 export interface SavedAddressItem {
   id: string;
@@ -122,8 +128,11 @@ export const ProfileScreen: React.FC = () => {
     return matchesFilter && matchesSearch;
   });
 
-  // Saved Addresses State (Starts empty at 0, populated from user actions)
+  // Saved Addresses State (Populated from backend API with offline cache)
   const [savedAddresses, setSavedAddresses] = useState<SavedAddressItem[]>([]);
+  const [isAddressLoading, setIsAddressLoading] = useState(false);
+  const [isAddressSaving, setIsAddressSaving] = useState(false);
+  const [isDefaultCheckbox, setIsDefaultCheckbox] = useState(false);
 
   // Add/Edit Address Form State
   const [isAddingAddress, setIsAddingAddress] = useState(false);
@@ -131,11 +140,31 @@ export const ProfileScreen: React.FC = () => {
   const [newLabel, setNewLabel] = useState('Home');
   const [newAddressDetails, setNewAddressDetails] = useState('');
 
+  const loadAddresses = useCallback(async () => {
+    try {
+      setIsAddressLoading(true);
+      const list = await addressService.getAddresses();
+      setSavedAddresses(list);
+      updateUser({ savedAddressesCount: list.length });
+    } catch (err) {
+      console.warn('Failed to load addresses:', err);
+    } finally {
+      setIsAddressLoading(false);
+    }
+  }, [updateUser]);
+
+  useEffect(() => {
+    if (activeTab === 'addresses') {
+      loadAddresses();
+    }
+  }, [activeTab, loadAddresses]);
+
   // Start editing an address
   const handleStartEditAddress = (item: SavedAddressItem) => {
     setEditingAddressId(item.id);
     setNewLabel(item.title);
     setNewAddressDetails(item.addressLine);
+    setIsDefaultCheckbox(item.isDefault);
     setIsAddingAddress(true);
   };
 
@@ -144,22 +173,107 @@ export const ProfileScreen: React.FC = () => {
     setEditingAddressId(null);
     setNewAddressDetails('');
     setNewLabel('Home');
+    setIsDefaultCheckbox(false);
   };
 
   // Form State for Profile Settings
-  const [fullName, setFullName] = useState(user.name);
+  const [fullName, setFullName] = useState(user.name && user.name !== 'User' ? user.name : '');
   const [email, setEmail] = useState(user.email);
   const [phone, setPhone] = useState(user.phone);
   const [dob, setDob] = useState(user.dateOfBirth);
   const [address, setAddress] = useState(user.address);
 
+  // Change Password State
+  const [isChangePasswordModalVisible, setIsChangePasswordModalVisible] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  const handleChangePassword = async () => {
+    if (!currentPassword.trim() || !newPassword.trim()) {
+      Alert.alert(
+        isBangla ? 'ভুল তথ্য' : 'Required Fields',
+        isBangla ? 'বর্তমান এবং নতুন পাসওয়ার্ড প্রদান করুন।' : 'Please enter current and new password.'
+      );
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      Alert.alert(
+        isBangla ? 'মিল নেই' : 'Mismatch',
+        isBangla ? 'নতুন পাসওয়ার্ড নিশ্চিতকরণের সাথে মেলেনি।' : 'New passwords do not match.'
+      );
+      return;
+    }
+    setIsChangingPassword(true);
+    try {
+      const res = await authService.changePassword({
+        currentPassword: currentPassword.trim(),
+        newPassword: newPassword.trim(),
+      });
+      Alert.alert(
+        isBangla ? 'সফল হয়েছে' : 'Success',
+        res?.message || (isBangla ? 'পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে।' : 'Password changed successfully.')
+      );
+      setIsChangePasswordModalVisible(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err: any) {
+      Alert.alert(
+        isBangla ? 'ব্যর্থ হয়েছে' : 'Failed',
+        err.message || (isBangla ? 'পাসওয়ার্ড পরিবর্তন করা যায়নি।' : 'Failed to change password.')
+      );
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
+  // Track whether initial values have been synced from user profile
+  const initialSyncDone = useRef(false);
+  const lastUserId = useRef(user.id);
+
   useEffect(() => {
-    setFullName(user.name);
-    setEmail(user.email);
-    setPhone(user.phone);
-    setDob(user.dateOfBirth);
-    setAddress(user.address);
-  }, [user]);
+    // Only sync if initial load or if user account switched, never wipe active user edits
+    const userSwitched = lastUserId.current !== user.id;
+    if (!initialSyncDone.current || userSwitched) {
+      if (user.id || user.name || user.email || user.address) {
+        initialSyncDone.current = true;
+        lastUserId.current = user.id;
+        setFullName((prev) => (prev ? prev : (user.name && user.name !== 'User' ? user.name : '')));
+        setEmail((prev) => (prev ? prev : user.email || ''));
+        setPhone((prev) => (prev ? prev : user.phone || ''));
+        setDob((prev) => (prev ? prev : user.dateOfBirth || ''));
+        setAddress((prev) => (prev ? prev : user.address || ''));
+      }
+    }
+  }, [user.id]);
+
+  // Attempt to restore any cached name, email, or phone if current profile is missing them
+  useEffect(() => {
+    (async () => {
+      try {
+        const identifiers = [user.email, user.phone].filter(Boolean);
+        for (const id of identifiers) {
+          const cachedStr = await storage.getItem(`user_cache_${id.toLowerCase()}`);
+          if (cachedStr) {
+            const cached = JSON.parse(cachedStr);
+            const needsName = (!user.name || user.name === 'User') && Boolean(cached.name && cached.name !== 'User');
+            const needsEmail = !user.email && Boolean(cached.email);
+            const needsPhone = !user.phone && Boolean(cached.phone);
+            if (needsName || needsEmail || needsPhone) {
+              updateUser({
+                name: needsName ? cached.name : user.name,
+                email: needsEmail ? cached.email : user.email,
+                phone: needsPhone ? cached.phone : user.phone,
+              });
+              break;
+            }
+          }
+        }
+      } catch (e) {}
+    })();
+  }, [user.email, user.phone, user.name]);
 
   useEffect(() => {
     if (isFocused && route?.params?.viewMode) {
@@ -168,12 +282,16 @@ export const ProfileScreen: React.FC = () => {
   }, [isFocused, route?.params?.viewMode, route?.params?.timestamp]);
 
   const handleSaveProfile = () => {
+    const cleanFullName = fullName.trim();
+    const cleanEmail = email.trim();
+    const cleanPhone = phone.trim();
+
     updateUser({
-      name: fullName,
-      email,
-      phone,
-      dateOfBirth: dob,
-      address,
+      name: cleanFullName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      dateOfBirth: dob.trim(),
+      address: address.trim(),
       savedAddressesCount: savedAddresses.length,
     });
     Alert.alert(
@@ -194,18 +312,45 @@ export const ProfileScreen: React.FC = () => {
     Linking.openURL(`tel:${phoneNum}`).catch((err) => console.log('Call error', err));
   };
 
+  const handleSetDefaultAddress = async (id: string) => {
+    try {
+      await addressService.setDefaultAddress(id);
+    } catch (e) {
+      console.warn('Backend setDefault failed, updating locally:', e);
+    }
+    setSavedAddresses((prev) =>
+      prev.map((a) => ({
+        ...a,
+        isDefault: a.id === id,
+      }))
+    );
+    const selected = savedAddresses.find((a) => a.id === id);
+    if (selected) {
+      updateUser({ address: selected.addressLine });
+    }
+  };
+
   const handleDeleteAddress = (id: string, title: string) => {
     const confirmMessage = isBangla
       ? `আপনি কি নিশ্চিত যে "${title}" ঠিকানাটি মুছে ফেলতে চান?`
       : `Are you sure you want to delete "${title}" address?`;
 
+    const executeDelete = async () => {
+      try {
+        await addressService.deleteAddress(id);
+      } catch (e) {
+        console.warn('Backend delete address failed, removing locally:', e);
+      }
+      setSavedAddresses((prev) => {
+        const updated = prev.filter((a) => a.id !== id);
+        updateUser({ savedAddressesCount: updated.length });
+        return updated;
+      });
+    };
+
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.confirm(confirmMessage)) {
-        setSavedAddresses((prev) => {
-          const updated = prev.filter((a) => a.id !== id);
-          updateUser({ savedAddressesCount: updated.length });
-          return updated;
-        });
+        executeDelete();
       }
     } else {
       Alert.alert(
@@ -216,20 +361,14 @@ export const ProfileScreen: React.FC = () => {
           {
             text: isBangla ? 'মুছে ফেলুন' : 'Delete',
             style: 'destructive',
-            onPress: () => {
-              setSavedAddresses((prev) => {
-                const updated = prev.filter((a) => a.id !== id);
-                updateUser({ savedAddressesCount: updated.length });
-                return updated;
-              });
-            },
+            onPress: executeDelete,
           },
         ]
       );
     }
   };
 
-  const handleSaveNewAddress = () => {
+  const handleSaveNewAddress = async () => {
     if (!newAddressDetails.trim()) {
       Alert.alert(
         isBangla ? 'ঠিকানা প্রয়োজন' : 'Address Required',
@@ -245,42 +384,90 @@ export const ProfileScreen: React.FC = () => {
         ? 'briefcase-outline'
         : 'location-outline';
 
-    if (editingAddressId) {
-      // Update existing address
-      setSavedAddresses((prev) =>
-        prev.map((item) =>
-          item.id === editingAddressId
-            ? { ...item, title: newLabel, icon: iconName, addressLine: newAddressDetails.trim() }
-            : item
-        )
+    setIsAddressSaving(true);
+    try {
+      if (editingAddressId) {
+        // Update existing address (PATCH /api/ecommerce/client/addresses/[id])
+        await addressService.updateAddress(editingAddressId, {
+          title: newLabel,
+          addressLine: newAddressDetails.trim(),
+          isDefault: isDefaultCheckbox,
+        });
+
+        if (isDefaultCheckbox) {
+          await addressService.setDefaultAddress(editingAddressId).catch(() => {});
+        }
+
+        setSavedAddresses((prev) =>
+          prev.map((item) =>
+            item.id === editingAddressId
+              ? {
+                  ...item,
+                  title: newLabel,
+                  icon: iconName,
+                  addressLine: newAddressDetails.trim(),
+                  isDefault: isDefaultCheckbox ? true : item.isDefault,
+                }
+              : isDefaultCheckbox
+              ? { ...item, isDefault: false }
+              : item
+          )
+        );
+
+        if (isDefaultCheckbox) {
+          updateUser({ address: newAddressDetails.trim() });
+        }
+        setEditingAddressId(null);
+      } else {
+        // Add new address (POST /api/ecommerce/client/addresses)
+        const isFirstOrChecked = isDefaultCheckbox || savedAddresses.length === 0;
+        const created = await addressService.addAddress({
+          title: newLabel,
+          addressLine: newAddressDetails.trim(),
+          isDefault: isFirstOrChecked,
+        });
+
+        const newAddr: SavedAddressItem = {
+          id: created?.id || `addr-${Date.now()}`,
+          title: created?.title || newLabel,
+          icon: iconName,
+          addressLine: created?.addressLine || newAddressDetails.trim(),
+          isDefault: created?.isDefault ?? isFirstOrChecked,
+        };
+
+        setSavedAddresses((prev) => {
+          let updated = isFirstOrChecked
+            ? prev.map((a) => ({ ...a, isDefault: false }))
+            : [...prev];
+          updated = [...updated, newAddr];
+          updateUser({
+            savedAddressesCount: updated.length,
+            ...(isFirstOrChecked ? { address: newAddr.addressLine } : {}),
+          });
+          return updated;
+        });
+      }
+
+      setNewAddressDetails('');
+      setNewLabel('Home');
+      setIsDefaultCheckbox(false);
+      setIsAddingAddress(false);
+
+      Alert.alert(
+        isBangla ? 'ঠিকানা সংরক্ষণ হয়েছে' : 'Address Saved',
+        isBangla
+          ? 'আপনার ঠিকানা সফলভাবে সংরক্ষিত হয়েছে।'
+          : 'Address has been saved successfully!'
       );
-      setEditingAddressId(null);
-    } else {
-      // Add new address
-      const newAddr: SavedAddressItem = {
-        id: `addr-${Date.now()}`,
-        title: newLabel,
-        icon: iconName,
-        addressLine: newAddressDetails.trim(),
-        isDefault: savedAddresses.length === 0,
-      };
-      setSavedAddresses((prev) => {
-        const updated = [...prev, newAddr];
-        updateUser({ savedAddressesCount: updated.length });
-        return updated;
-      });
+    } catch (err: any) {
+      console.warn('Error saving address:', err);
+      Alert.alert(
+        isBangla ? 'ত্রুটি' : 'Error',
+        err?.message || (isBangla ? 'ঠিকানা সংরক্ষণ করতে ব্যর্থ হয়েছে।' : 'Failed to save address.')
+      );
+    } finally {
+      setIsAddressSaving(false);
     }
-
-    setNewAddressDetails('');
-    setNewLabel('Home');
-    setIsAddingAddress(false);
-
-    Alert.alert(
-      isBangla ? 'ঠিকানা সংরক্ষণ হয়েছে' : 'Address Saved',
-      isBangla
-        ? 'আপনার ঠিকানা সফলভাবে সংরক্ষিত হয়েছে।'
-        : 'Address has been saved successfully!'
-    );
   };
 
   return (
@@ -788,10 +975,14 @@ export const ProfileScreen: React.FC = () => {
                   isDarkMode ? 'text-slate-50' : 'text-slate-900'
                 }`}
               >
-                {user.name || (isBangla ? 'নাম নির্ধারণ করা হয়নি' : 'No Name Set')}
+                {user.name && user.name !== 'User'
+                  ? user.name
+                  : user.email
+                  ? user.email.split('@')[0]
+                  : (isBangla ? 'নাম নির্ধারণ করা হয়নি' : 'No Name Set')}
               </Text>
               <Text className="text-xs font-semibold text-slate-400">
-                {user.email || (isBangla ? 'ইমেইল নেই' : 'No Email')}
+                {user.email || user.phone || (isBangla ? 'ইমেইল বা ফোন নেই' : 'No Email or Phone')}
               </Text>
             </View>
 
@@ -980,6 +1171,26 @@ export const ProfileScreen: React.FC = () => {
                   {isBangla ? 'প্রোফাইল বিবরণ সংরক্ষণ করুন' : 'Save Profile Details'}
                 </Text>
               </TouchableOpacity>
+
+              {/* Change Password Button */}
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setIsChangePasswordModalVisible(true)}
+                className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 border mt-1 ${
+                  isDarkMode
+                    ? 'bg-slate-800/80 border-slate-700'
+                    : 'bg-slate-100 border-slate-200'
+                }`}
+              >
+                <Ionicons name="key-outline" size={16} color={isDarkMode ? '#E2E8F0' : '#334155'} />
+                <Text
+                  className={`text-sm font-bold ${
+                    isDarkMode ? 'text-slate-200' : 'text-slate-700'
+                  }`}
+                >
+                  {isBangla ? 'পাসওয়ার্ড পরিবর্তন করুন' : 'Change Password'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         )}
@@ -992,15 +1203,35 @@ export const ProfileScreen: React.FC = () => {
             }`}
           >
             {/* Title & Description Header */}
+            <View className="flex-row items-center justify-between mb-1">
+              <Text
+                className={`text-lg font-black tracking-tight uppercase ${
+                  isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                }`}
+              >
+                {isBangla ? 'সংরক্ষিত ঠিকানা' : 'SAVED ADDRESSES'}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={loadAddresses}
+                disabled={isAddressLoading}
+                className={`p-1.5 rounded-lg border ${
+                  isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
+                }`}
+              >
+                {isAddressLoading ? (
+                  <ActivityIndicator size="small" color="#F59E0B" />
+                ) : (
+                  <Ionicons
+                    name="refresh-outline"
+                    size={16}
+                    color={isDarkMode ? '#94A3B8' : '#64748B'}
+                  />
+                )}
+              </TouchableOpacity>
+            </View>
             <Text
-              className={`text-lg font-black tracking-tight uppercase ${
-                isDarkMode ? 'text-slate-50' : 'text-slate-900'
-              }`}
-            >
-              {isBangla ? 'সংরক্ষিত ঠিকানা' : 'SAVED ADDRESSES'}
-            </Text>
-            <Text
-              className={`text-xs font-semibold mt-1 mb-5 ${
+              className={`text-xs font-semibold mb-5 ${
                 isDarkMode ? 'text-slate-400' : 'text-slate-500'
               }`}
             >
@@ -1011,7 +1242,14 @@ export const ProfileScreen: React.FC = () => {
 
             {/* Addresses List Container */}
             <View className="gap-3.5">
-              {savedAddresses.length === 0 && !isAddingAddress && (
+              {isAddressLoading && savedAddresses.length === 0 ? (
+                <View className="py-8 items-center justify-center">
+                  <ActivityIndicator size="large" color="#F59E0B" />
+                  <Text className={`text-xs font-medium mt-2.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                    {isBangla ? 'ঠিকানা লোড হচ্ছে...' : 'Loading addresses...'}
+                  </Text>
+                </View>
+              ) : savedAddresses.length === 0 && !isAddingAddress ? (
                 <View
                   className={`p-6 rounded-2xl border items-center justify-center text-center ${
                     isDarkMode ? 'bg-slate-950/40 border-slate-800' : 'bg-slate-50 border-slate-200'
@@ -1029,7 +1267,7 @@ export const ProfileScreen: React.FC = () => {
                   </Text>
                   <Text
                     className={`text-xs font-medium text-center mt-1 max-w-[240px] ${
-                      isDarkMode ? 'text-slate-500' : 'text-slate-400'
+                      isDarkMode ? 'text-slate-50' : 'text-slate-400'
                     }`}
                   >
                     {isBangla
@@ -1037,7 +1275,7 @@ export const ProfileScreen: React.FC = () => {
                       : 'Add a delivery address below for quick checkout.'}
                   </Text>
                 </View>
-              )}
+              ) : null}
               {savedAddresses.map((item) => (
                 <TouchableOpacity
                   key={item.id}
@@ -1066,7 +1304,7 @@ export const ProfileScreen: React.FC = () => {
                     </View>
 
                     <View className="flex-1">
-                      <View className="flex-row items-center gap-2">
+                      <View className="flex-row items-center gap-2 flex-wrap">
                         <Text
                           className={`text-base font-black ${
                             isDarkMode ? 'text-slate-50' : 'text-slate-900'
@@ -1104,8 +1342,31 @@ export const ProfileScreen: React.FC = () => {
                     </View>
                   </View>
 
-                  {/* Right Action Buttons (Edit + Delete) */}
-                  <View className="flex-row items-center gap-1">
+                  {/* Right Action Buttons (Set Default + Edit + Delete) */}
+                  <View className="flex-row items-center gap-1.5">
+                    {!item.isDefault && (
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          handleSetDefaultAddress(item.id);
+                        }}
+                        className={`px-2 py-1 rounded-lg border ${
+                          isDarkMode
+                            ? 'bg-slate-900 border-slate-700 active:border-emerald-500'
+                            : 'bg-slate-50 border-slate-200 active:border-emerald-500'
+                        }`}
+                      >
+                        <Text
+                          className={`text-[10px] font-bold ${
+                            isDarkMode ? 'text-slate-300' : 'text-slate-600'
+                          }`}
+                        >
+                          {isBangla ? 'ডিফল্ট করুন' : 'Make Default'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+
                     {/* Edit Pencil Button */}
                     <TouchableOpacity
                       activeOpacity={0.7}
@@ -1149,7 +1410,10 @@ export const ProfileScreen: React.FC = () => {
               {!isAddingAddress ? (
                 <TouchableOpacity
                   activeOpacity={0.8}
-                  onPress={() => setIsAddingAddress(true)}
+                  onPress={() => {
+                    setIsDefaultCheckbox(savedAddresses.length === 0);
+                    setIsAddingAddress(true);
+                  }}
                   className={`p-4 rounded-2xl border-2 border-dashed items-center justify-center flex-row gap-2 mt-2 ${
                     isDarkMode
                       ? 'border-slate-800 bg-slate-950/50 active:bg-slate-900'
@@ -1179,7 +1443,13 @@ export const ProfileScreen: React.FC = () => {
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
-                    {isBangla ? 'নতুন ঠিকানা যোগ করুন' : 'Add New Address Details'}
+                    {editingAddressId
+                      ? isBangla
+                        ? 'ঠিকানা পরিবর্তন করুন'
+                        : 'Edit Address Details'
+                      : isBangla
+                      ? 'নতুন ঠিকানা যোগ করুন'
+                      : 'Add New Address Details'}
                   </Text>
 
                   {/* Address Label Field */}
@@ -1240,7 +1510,7 @@ export const ProfileScreen: React.FC = () => {
                   </View>
 
                   {/* Address Details Input Field */}
-                  <View className="mb-5">
+                  <View className="mb-4">
                     <Text
                       className={`text-xs font-extrabold mb-1.5 ${
                         isDarkMode ? 'text-slate-200' : 'text-slate-800'
@@ -1269,11 +1539,34 @@ export const ProfileScreen: React.FC = () => {
                     </View>
                   </View>
 
+                  {/* Default Address Checkbox */}
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setIsDefaultCheckbox(!isDefaultCheckbox)}
+                    className="flex-row items-center gap-2 mb-5 cursor-pointer"
+                  >
+                    <View
+                      className={`w-5 h-5 rounded-md border items-center justify-center ${
+                        isDefaultCheckbox
+                          ? 'bg-[#F59E0B] border-amber-500'
+                          : isDarkMode
+                          ? 'bg-slate-900 border-slate-700'
+                          : 'bg-white border-slate-300'
+                      }`}
+                    >
+                      {isDefaultCheckbox && <Ionicons name="checkmark" size={14} color="#0F172A" />}
+                    </View>
+                    <Text className={`text-xs font-bold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                      {isBangla ? 'ডিফল্ট ঠিকানা হিসেবে সেট করুন' : 'Set as default address'}
+                    </Text>
+                  </TouchableOpacity>
+
                   {/* Form Action Buttons */}
                   <View className="flex-row items-center justify-end gap-3">
                     <TouchableOpacity
                       activeOpacity={0.7}
                       onPress={handleCancelAddressForm}
+                      disabled={isAddressSaving}
                       className={`px-4 py-2.5 rounded-xl ${
                         isDarkMode ? 'hover:bg-slate-800' : 'hover:bg-slate-200/60'
                       }`}
@@ -1290,10 +1583,18 @@ export const ProfileScreen: React.FC = () => {
                     <TouchableOpacity
                       activeOpacity={0.85}
                       onPress={handleSaveNewAddress}
-                      className="px-5 py-2.5 rounded-xl bg-[#F59E0B] active:bg-amber-600 shadow-sm active:scale-95"
+                      disabled={isAddressSaving}
+                      className="px-5 py-2.5 rounded-xl bg-[#F59E0B] active:bg-amber-600 shadow-sm active:scale-95 flex-row items-center gap-1.5"
                     >
+                      {isAddressSaving && <ActivityIndicator size="small" color="#0F172A" />}
                       <Text className="text-xs font-black text-slate-900 tracking-wide">
-                        {isBangla ? 'ঠিকানা সংরক্ষণ করুন' : 'Save Address'}
+                        {isAddressSaving
+                          ? isBangla
+                            ? 'সংরক্ষণ হচ্ছে...'
+                            : 'Saving...'
+                          : isBangla
+                          ? 'ঠিকানা সংরক্ষণ করুন'
+                          : 'Save Address'}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -2051,6 +2352,111 @@ export const ProfileScreen: React.FC = () => {
         orderId={chatOrderId}
         riderName={chatRiderName}
       />
+
+      {/* CHANGE PASSWORD MODAL */}
+      <Modal
+        visible={isChangePasswordModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsChangePasswordModalVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setIsChangePasswordModalVisible(false)}>
+          <View className="flex-1 justify-center items-center px-5 bg-black/60">
+            <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
+              <View
+                className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl ${
+                  isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'
+                }`}
+              >
+                {/* Header */}
+                <View className="flex-row items-center justify-between mb-5">
+                  <View className="flex-row items-center gap-2.5">
+                    <View className="w-9 h-9 rounded-full bg-amber-500/10 items-center justify-center">
+                      <Ionicons name="key" size={18} color="#F59E0B" />
+                    </View>
+                    <Text className={`text-lg font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                      {isBangla ? 'পাসওয়ার্ড পরিবর্তন' : 'Change Password'}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setIsChangePasswordModalVisible(false)}
+                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 items-center justify-center"
+                  >
+                    <Ionicons name="close" size={18} color={isDarkMode ? '#94A3B8' : '#64748B'} />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Current Password */}
+                <View className="mb-3.5">
+                  <Text className={`text-xs font-bold mb-1.5 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                    {isBangla ? 'বর্তমান পাসওয়ার্ড' : 'Current Password'}
+                  </Text>
+                  <TextInput
+                    value={currentPassword}
+                    onChangeText={setCurrentPassword}
+                    secureTextEntry
+                    placeholder={isBangla ? 'বর্তমান পাসওয়ার্ড দিন' : 'Enter current password'}
+                    placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                    className={`h-12 px-4 rounded-xl border text-sm font-semibold ${
+                      isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                  />
+                </View>
+
+                {/* New Password */}
+                <View className="mb-3.5">
+                  <Text className={`text-xs font-bold mb-1.5 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                    {isBangla ? 'নতুন পাসওয়ার্ড' : 'New Password'}
+                  </Text>
+                  <TextInput
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    secureTextEntry
+                    placeholder={isBangla ? 'নতুন পাসওয়ার্ড দিন' : 'Enter new password'}
+                    placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                    className={`h-12 px-4 rounded-xl border text-sm font-semibold ${
+                      isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                  />
+                </View>
+
+                {/* Confirm Password */}
+                <View className="mb-5">
+                  <Text className={`text-xs font-bold mb-1.5 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                    {isBangla ? 'পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm New Password'}
+                  </Text>
+                  <TextInput
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    secureTextEntry
+                    placeholder={isBangla ? 'নতুন পাসওয়ার্ড পুনরায় দিন' : 'Re-enter new password'}
+                    placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                    className={`h-12 px-4 rounded-xl border text-sm font-semibold ${
+                      isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                  />
+                </View>
+
+                {/* Submit Button */}
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isChangingPassword}
+                  onPress={handleChangePassword}
+                  className="w-full py-4 rounded-2xl bg-amber-500 items-center justify-center shadow-lg shadow-amber-500/20"
+                >
+                  {isChangingPassword ? (
+                    <ActivityIndicator size="small" color="#0F172A" />
+                  ) : (
+                    <Text className="text-sm font-black text-slate-900">
+                      {isBangla ? 'পাসওয়ার্ড আপডেট করুন' : 'Update Password'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
     </View>
   );
 };

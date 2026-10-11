@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, ReactNode } from 'react';
+import { retailService } from '../api/services/retail.service';
 
 export interface ProductData {
   id: string;
@@ -77,6 +78,26 @@ export const ProductProvider: React.FC<{ children: ReactNode }> = ({ children })
       sizes: product.sizes || DEFAULT_IPHONE_PRODUCT.sizes,
     };
     setSelectedProduct(fullProduct);
+
+    const slug = (product as any)?.slug || (product?.id && !product.id.startsWith('prod-') ? product.id : null);
+    if (slug) {
+      retailService.getProductDetail(slug).then((res) => {
+        if (res?.product) {
+          const p = res.product;
+          setSelectedProduct((prev) => {
+            if (!prev || prev.id !== fullProduct.id) return prev;
+            return {
+              ...prev,
+              title: p.title || p.name || prev.title,
+              brand: p.brand?.name || p.brand || prev.brand,
+              description: p.description || prev.description,
+              rating: typeof p.rating === 'number' ? p.rating : prev.rating,
+              reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : prev.reviewsCount,
+            };
+          });
+        }
+      }).catch(() => {});
+    }
   };
 
   const closeProductDetails = () => {

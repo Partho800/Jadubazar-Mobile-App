@@ -45,10 +45,14 @@ export const API_ENDPOINTS = {
   CATALOG: {
     RETAIL: {
       HOME: '/api/ecommerce/retail/home',
+      MEGAMENU: '/api/ecommerce/retail/megamenu',
       PRODUCTS: '/api/ecommerce/retail/products',
       PRODUCT_DETAIL: (slug: string) => `/api/ecommerce/retail/products/${slug}`,
       CATEGORIES: '/api/ecommerce/retail/categories',
       BRANDS: '/api/ecommerce/retail/brands',
+      FLASH_DEALS: '/api/ecommerce/retail/products/flash-deals',
+      BEST_SELLERS: '/api/ecommerce/retail/products/best-sellers',
+      NEW_ARRIVALS: '/api/ecommerce/retail/products/new-arrivals',
     },
     GROCERY: {
       HOME: '/api/ecommerce/grocery/home',

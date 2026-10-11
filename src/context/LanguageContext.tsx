@@ -572,7 +572,36 @@ const translations: Record<string, { EN: string; BN: string }> = {
   satisfactionSub: { EN: '100% satisfaction guarantee', BN: '১০০% সন্তুষ্টির নিশ্চয়তা' },
 };
 
-const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
+const fallbackLanguageContext: LanguageContextType = {
+  language: 'EN',
+  setLanguage: () => {},
+  toggleLanguage: () => {},
+  isBangla: false,
+  t: (key: string) => {
+    if (translations[key]) {
+      return translations[key]['EN'] || key;
+    }
+    return key;
+  },
+  getFontFamily: (weight?: string) => {
+    if (weight === 'bold') return 'Geist-Bold';
+    if (weight === 'semibold') return 'Geist-SemiBold';
+    if (weight === 'medium') return 'Geist-Medium';
+    return 'Geist-Regular';
+  },
+  getFontStyle: (weight?: any) => ({
+    fontFamily:
+      weight === 'bold'
+        ? 'Geist-Bold'
+        : weight === 'semibold'
+        ? 'Geist-SemiBold'
+        : weight === 'medium'
+        ? 'Geist-Medium'
+        : 'Geist-Regular',
+  }),
+};
+
+const LanguageContext = createContext<LanguageContextType>(fallbackLanguageContext);
 
 const getInitialLanguage = (): Language => {
   const saved = storage.getItemSync('app_language');
@@ -667,10 +696,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
 
 export const useLanguage = (): LanguageContextType => {
   const context = useContext(LanguageContext);
-  if (!context) {
-    throw new Error('useLanguage must be used within a LanguageProvider');
-  }
-  return context;
+  return context || fallbackLanguageContext;
 };
 
 

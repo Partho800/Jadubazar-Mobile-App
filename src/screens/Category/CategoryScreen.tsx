@@ -1,4 +1,4 @@
-import categoryCatalogData from '../../data/categoryCatalog.json';
+const categoryCatalogData: CatalogProductItem[] = [];
 import React, { useState, useRef, useMemo } from 'react';
 import {
   View,

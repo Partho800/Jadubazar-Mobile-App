@@ -5,7 +5,7 @@
 > **Networking Engine:** Native JavaScript `fetch()` API (Zero External HTTP Libraries)  
 > **State Management:** Native React Context & Existing Stores (Zero External Redux Libraries)  
 > **Package Dependencies:** 0 New Dependencies (`npm install` NOT required)  
-> **Live Backend ERP:** `https://jaduerp.aamardokan.online` (Verified & Connected)  
+> **Live Backend ERP:** `http://192.168.0.130:3000` (Verified & Connected)  
 > **Security Protocol:** Mandatory `x-api-secret` + `Bearer <JWT>` Authorization  
 > **Document Type:** Production Native API Integration Blueprint  
 
@@ -61,12 +61,12 @@ src/
 
 ## 3. Environment Configuration (`.env`)
 
-The verified live production backend URL is configured in **[.env](file:///c:/Users/Raju/Desktop/jaduBazar-Customer-App-main/.env)**:
+The verified local network backend URL is configured in **[.env](file:///c:/Users/Raju/Desktop/jaduBazar-Customer-App-main/.env)**:
 
 ```env
 # Backend ERP Live Base URL (Verified & Connected)
-EXPO_PUBLIC_API_BASE_URL=https://jaduerp.aamardokan.online
-BACKEND_URL=https://jaduerp.aamardokan.online
+EXPO_PUBLIC_API_BASE_URL=http://192.168.0.130:3000
+BACKEND_URL=http://192.168.0.130:3000
 
 # Backend Mandatory Secret Header Key (x-api-secret)
 EXPO_PUBLIC_API_SECRET=Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=
@@ -449,7 +449,7 @@ When a user switches between the 5 verticals (E-Commerce ➔ Grocery ➔ Food �
 
 ## 10. Step-by-Step Execution Checklist (Zero `npm install` Required)
 
-- [x] **Step 1:** Verify `.env` file contains `EXPO_PUBLIC_API_BASE_URL=https://jaduerp.aamardokan.online` and `EXPO_PUBLIC_API_SECRET`.
+- [ ] **Step 1:** Verify `.env` file contains `EXPO_PUBLIC_API_BASE_URL=http://192.168.0.130:3000` and `EXPO_PUBLIC_API_SECRET`.
 - [ ] **Step 2:** Create `src/api/client.ts` using native `fetch` (with automated `x-api-secret` & Bearer token injection).
 - [ ] **Step 3:** Create `src/api/endpoints.ts` mapping all 59 backend routes.
 - [ ] **Step 4:** Build `src/api/services/auth.service.ts` and connect auto-login in [UserContext.tsx](file:///c:/Users/Raju/Desktop/jaduBazar-Customer-App-main/src/context/UserContext.tsx) and live login in [LoginScreen.tsx](file:///c:/Users/Raju/Desktop/jaduBazar-Customer-App-main/src/screens/Auth/Login/LoginScreen.tsx).

@@ -1,11 +1,19 @@
-import productsJson from './products.json';
+/**
+ * Dynamic Products & Catalog Data Registry
+ * Ready for pure API consumption. Zero local JSON dependency.
+ */
 
-export const productsData = productsJson;
-
-export const foodData = productsJson.food;
-export const ecommerceData = productsJson.ecommerce;
-export const groceryData = productsJson.grocery;
-export const pharmacyData = productsJson.pharmacy;
-export const servicesData = productsJson.services;
+export const foodData: any = {};
+export const ecommerceData: any = {};
+export const groceryData: any = {};
+export const pharmacyData: any = {};
+export const servicesData: any = {};
+export const productsData: any = {
+  food: foodData,
+  ecommerce: ecommerceData,
+  grocery: groceryData,
+  pharmacy: pharmacyData,
+  services: servicesData,
+};
 
 export default productsData;

@@ -39,7 +39,7 @@ export interface TodaysFeaturedProduct {
 
 import { groceryData } from '../../data/productsData';
 
-const FEATURED_PRODUCTS: TodaysFeaturedProduct[] = groceryData.todaysFeatured as TodaysFeaturedProduct[];
+const FEATURED_PRODUCTS: TodaysFeaturedProduct[] = (groceryData.todaysFeatured as TodaysFeaturedProduct[]) || [];
 
 interface GroceryTodaysFeaturedProps {
   onAddToCart?: (product: TodaysFeaturedProduct) => void;
@@ -219,7 +219,7 @@ export const GroceryTodaysFeatured: React.FC<GroceryTodaysFeaturedProps> = ({
                     toggleWishlist({
                       id: item.id,
                       title: item.title,
-                      price: activePrice,
+                      price: item.price,
                       image: item.imageUrl,
                     })
                   }

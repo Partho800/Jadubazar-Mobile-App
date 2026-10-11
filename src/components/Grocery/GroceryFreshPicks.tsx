@@ -39,7 +39,7 @@ export interface FreshPicksProduct {
   variants?: WeightVariant[];
 }
 
-const FRESH_PICKS_PRODUCTS: FreshPicksProduct[] = groceryData.freshPicks as FreshPicksProduct[];
+const FRESH_PICKS_PRODUCTS: FreshPicksProduct[] = (groceryData.freshPicks as FreshPicksProduct[]) || [];
 
 interface GroceryFreshPicksProps {
   onAddToCart?: (product: FreshPicksProduct) => void;
@@ -246,7 +246,7 @@ export const GroceryFreshPicks: React.FC<GroceryFreshPicksProps> = ({
                     toggleWishlist({
                       id: item.id,
                       title: item.title,
-                      price: activePrice,
+                      price: item.price,
                       image: item.imageUrl,
                     })
                   }

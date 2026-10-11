@@ -10,7 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate } from '../../../navigation/navigationRef';
 import { useMenuDrawer } from '../../../context/MenuDrawerContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { useCategory } from '../../../context/CategoryContext';
@@ -30,7 +30,6 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
   const { isBangla } = useLanguage();
   const { user, isLoggedIn, loginUser, logoutUser } = useUser();
   const { activeCategoryColor } = useCategory();
-  const navigation = useNavigation<any>();
 
   // Profile Menu active item state
   const [activeMenuItem, setActiveMenuItem] = useState<string>('settings');
@@ -47,7 +46,7 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
       onNavigateToTab(tabName);
     } else {
       try {
-        navigation.navigate(tabName, params);
+        rootNavigate(tabName, params);
       } catch (e) {
         console.log('Navigation error', e);
       }
@@ -58,9 +57,9 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
     closeMenuDrawer();
     try {
       if (target === 'Register') {
-        navigation.navigate('Login', { tab: 'register' });
+        rootNavigate('Login', { tab: 'register' });
       } else {
-        navigation.navigate('Login', { tab: 'login' });
+        rootNavigate('Login', { tab: 'login' });
       }
     } catch (e) {
       console.log('Auth navigation error', e);
@@ -312,7 +311,9 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
                       <TouchableOpacity
                         activeOpacity={0.8}
                         onPress={() => {
+                          closeMenuDrawer();
                           logoutUser();
+                          rootNavigate('MainTabs', { screen: 'HomeTab' });
                         }}
                         className={`flex-row items-center gap-3.5 px-3.5 py-3 rounded-xl mt-2 ${
                           isDarkMode ? 'bg-slate-800/60' : 'bg-slate-100'

@@ -23,6 +23,7 @@ import { cartStore, CartItem } from '../../store/cartStore';
 import { requestLocationPermission } from '../../utils/permissionHelper';
 import * as Location from 'expo-location';
 import { AppText as Text } from '../../components/common/AppText';
+import { addressService } from '../../api/services/address.service';
 
 export const CheckoutScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -52,6 +53,19 @@ export const CheckoutScreen: React.FC = () => {
   const [orderNotes, setOrderNotes] = useState<string>('');
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user.address && user.address.trim()) {
+      setSavedAddress(user.address.trim());
+    } else {
+      addressService.getCachedAddresses().then((list) => {
+        const defaultItem = list.find((a) => a.isDefault) || list[0];
+        if (defaultItem?.addressLine) {
+          setSavedAddress(defaultItem.addressLine);
+        }
+      });
+    }
+  }, [user.address]);
 
   const handleUseCurrentLocation = async () => {
     setAddressOption('location');
@@ -687,9 +701,7 @@ export const CheckoutScreen: React.FC = () => {
             </TouchableOpacity>
 
             {/* Option 3: Enter Custom Address */}
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setAddressOption('custom')}
+            <View
               style={
                 addressOption === 'custom'
                   ? {
@@ -706,28 +718,33 @@ export const CheckoutScreen: React.FC = () => {
                   : 'bg-white border-slate-200'
               }`}
             >
-              <View className="flex-row items-center">
-                <Ionicons
-                  name={addressOption === 'custom' ? 'radio-button-on' : 'radio-button-off'}
-                  size={18}
-                  color={addressOption === 'custom' ? activeCategoryColor : '#94A3B8'}
-                  className="mr-2.5"
-                />
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setAddressOption('custom')}
+              >
+                <View className="flex-row items-center">
+                  <Ionicons
+                    name={addressOption === 'custom' ? 'radio-button-on' : 'radio-button-off'}
+                    size={18}
+                    color={addressOption === 'custom' ? activeCategoryColor : '#94A3B8'}
+                    className="mr-2.5"
+                  />
+                  <Text
+                    className={`text-sm font-extrabold ${
+                      isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                    }`}
+                  >
+                    Enter Custom Address
+                  </Text>
+                </View>
                 <Text
-                  className={`text-sm font-extrabold ${
-                    isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                  className={`text-xs font-medium mt-1 pl-7 ${
+                    isDarkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}
                 >
-                  Enter Custom Address
+                  Manually type your delivery address
                 </Text>
-              </View>
-              <Text
-                className={`text-xs font-medium mt-1 pl-7 ${
-                  isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                }`}
-              >
-                Manually type your delivery address
-              </Text>
+              </TouchableOpacity>
 
               {addressOption === 'custom' && (
                 <TextInput
@@ -744,7 +761,7 @@ export const CheckoutScreen: React.FC = () => {
                   }`}
                 />
               )}
-            </TouchableOpacity>
+            </View>
           </View>
         </View>
 

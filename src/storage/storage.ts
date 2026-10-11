@@ -52,5 +52,16 @@ export const storage = {
       console.error('Storage removeItem error:', e);
     }
   },
+
+  removeItemSync(key: string): void {
+    try {
+      inMemoryStorage.delete(key);
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(key);
+      }
+    } catch (e) {
+      // Ignore sync remove error
+    }
+  },
 };
 

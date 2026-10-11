@@ -18,10 +18,11 @@ import { AppText as Text } from '../../../components/common/AppText';
 import { GoogleIcon } from '../../../components/common/GoogleIcon';
 import { useGoogleSignIn } from '../useGoogleSignIn';
 import { authService } from '../../../api/services/auth.service';
+import { storage } from '../../../storage/storage';
 
 export const LoginScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
-  const { loginUser } = useUser();
+  const { user, loginUser } = useUser();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const initialTab =
@@ -34,6 +35,7 @@ export const LoginScreen: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const { signIn: googleSignIn } = useGoogleSignIn({
     onSuccess: (googleUser) => {
@@ -66,27 +68,32 @@ export const LoginScreen: React.FC = () => {
     : require('../../../assets/images/jadubazar-logo-light.png');
 
   const handleAuthSubmit = async () => {
+    setErrorMessage(null);
+
     if (activeTab === 'login') {
       if (!emailOrPhone.trim() || !password.trim()) {
-        Alert.alert(
-          'Required Fields',
-          'Please enter your email or phone and password.'
-        );
+        const msg = 'Please enter your email or phone and password.';
+        setErrorMessage(msg);
+        Alert.alert('Required Fields', msg);
         return;
       }
     } else {
       if (!fullName.trim() || !emailOrPhone.trim() || !password.trim()) {
-        Alert.alert(
-          'Required Fields',
-          'Please fill in all required fields.'
-        );
+        const msg = 'Please fill in all required fields.';
+        setErrorMessage(msg);
+        Alert.alert('Required Fields', msg);
+        return;
+      }
+      if (!emailOrPhone.includes('@')) {
+        const msg = 'Please enter a valid email address.';
+        setErrorMessage(msg);
+        Alert.alert('Invalid Email', msg);
         return;
       }
       if (password.length < 6) {
-        Alert.alert(
-          'Weak Password',
-          'Password must be at least 6 characters long.'
-        );
+        const msg = 'Password must be at least 6 characters long.';
+        setErrorMessage(msg);
+        Alert.alert('Weak Password', msg);
         return;
       }
     }
@@ -99,8 +106,40 @@ export const LoginScreen: React.FC = () => {
           password: password,
         });
 
-        const backendUser = res.user || {};
-        const formattedUser = authService.formatUserProfile(backendUser);
+        const identifier = emailOrPhone.trim().toLowerCase();
+        let cachedProfile: any = null;
+        try {
+          const cachedStr = await storage.getItem(`user_cache_${identifier}`);
+          if (cachedStr) cachedProfile = JSON.parse(cachedStr);
+        } catch (e) {}
+
+        const isEmailInput = identifier.includes('@');
+        const fallbackProfile = {
+          name: cachedProfile?.name || (isEmailInput ? identifier.split('@')[0] : 'User'),
+          email: isEmailInput ? identifier : (cachedProfile?.email || ''),
+          phone: !isEmailInput ? identifier : (cachedProfile?.phone || ''),
+        };
+
+        const serverUser = res.user || res.data?.user || res.data || {};
+        const formattedUser = authService.formatUserProfile(serverUser, fallbackProfile);
+
+        // Ensure real name, email, and phone are never lost
+        if (!formattedUser.name || formattedUser.name === 'User') {
+          if (cachedProfile?.name && cachedProfile.name !== 'User') {
+            formattedUser.name = cachedProfile.name;
+            formattedUser.firstName = cachedProfile.firstName || cachedProfile.name.split(' ')[0];
+          } else if (fallbackProfile.name && fallbackProfile.name !== 'User') {
+            formattedUser.name = fallbackProfile.name;
+            formattedUser.firstName = fallbackProfile.name.split(' ')[0];
+          }
+        }
+        if (!formattedUser.email && fallbackProfile.email) {
+          formattedUser.email = fallbackProfile.email;
+        }
+        if (!formattedUser.phone && fallbackProfile.phone) {
+          formattedUser.phone = fallbackProfile.phone;
+        }
+
         loginUser(formattedUser, res.token);
 
         // Immediate redirect to Dashboard
@@ -110,22 +149,43 @@ export const LoginScreen: React.FC = () => {
         });
       } else {
         // Registration
-        const isEmail = emailOrPhone.includes('@');
+        const cleanName = fullName.trim();
+        const cleanEmail = emailOrPhone.trim();
+        const cleanPhone = phone.trim() || undefined;
+
         const regPayload = {
-          name: fullName.trim(),
-          email: isEmail ? emailOrPhone.trim() : undefined,
-          phone: !isEmail ? emailOrPhone.trim() : (phone.trim() || undefined),
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
           password: password,
         };
 
         const res = await authService.register(regPayload);
 
-        const backendUser = res.user || {
-          name: regPayload.name,
-          email: regPayload.email,
-          phone: regPayload.phone,
+        // Cache registration details locally so they can never be lost
+        const registeredProfile = {
+          name: cleanName,
+          firstName: cleanName.split(' ')[0] || cleanName,
+          email: cleanEmail || '',
+          phone: cleanPhone || '',
         };
-        const formattedUser = authService.formatUserProfile(backendUser);
+
+        if (cleanEmail) {
+          await storage.setItem(`user_cache_${cleanEmail.toLowerCase()}`, JSON.stringify(registeredProfile));
+        }
+        if (cleanPhone) {
+          await storage.setItem(`user_cache_${cleanPhone}`, JSON.stringify(registeredProfile));
+        }
+
+        const serverUser = res.user || res.data?.user || res.data || {};
+        const formattedUser = authService.formatUserProfile(serverUser, registeredProfile);
+
+        // Ensure user's typed name, email, and phone are preserved 100%
+        formattedUser.name = cleanName;
+        formattedUser.firstName = cleanName.split(' ')[0] || cleanName;
+        if (cleanEmail) formattedUser.email = cleanEmail;
+        if (cleanPhone) formattedUser.phone = cleanPhone;
+
         loginUser(formattedUser, res.token);
 
         // Immediate redirect to Dashboard upon registration
@@ -136,11 +196,22 @@ export const LoginScreen: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Authentication Error:', err);
-      const errorMessage =
-        err?.message || 'Something went wrong. Please check your credentials and try again.';
+      const rawMsg = err?.message || '';
+
+      let friendlyMsg = 'Invalid email/phone or password';
+      if (rawMsg.toLowerCase().includes('cannot connect') || rawMsg.toLowerCase().includes('network') || rawMsg.toLowerCase().includes('failed to fetch')) {
+        friendlyMsg = 'Cannot connect to server. Please check your network connection.';
+      } else if (rawMsg.toLowerCase().includes('password') || rawMsg.toLowerCase().includes('user') || rawMsg.toLowerCase().includes('credential') || rawMsg.toLowerCase().includes('invalid') || rawMsg.toLowerCase().includes('incorrect') || rawMsg.toLowerCase().includes('not found') || rawMsg.toLowerCase().includes('mismatch')) {
+        friendlyMsg = 'Invalid email/phone or password';
+      } else if (rawMsg && !rawMsg.startsWith('HTTP') && !rawMsg.startsWith('TypeError')) {
+        friendlyMsg = rawMsg;
+      }
+
+      setErrorMessage(friendlyMsg);
+
       Alert.alert(
         activeTab === 'login' ? 'Login Failed' : 'Registration Failed',
-        errorMessage
+        friendlyMsg
       );
     } finally {
       setIsLoading(false);
@@ -218,7 +289,10 @@ export const LoginScreen: React.FC = () => {
                   : 'bg-white'
                 : ''
             }`}
-            onPress={() => setActiveTab('login')}
+            onPress={() => {
+              setActiveTab('login');
+              setErrorMessage(null);
+            }}
             activeOpacity={0.8}
           >
             <Ionicons
@@ -244,7 +318,10 @@ export const LoginScreen: React.FC = () => {
                   : 'bg-white'
                 : ''
             }`}
-            onPress={() => setActiveTab('register')}
+            onPress={() => {
+              setActiveTab('register');
+              setErrorMessage(null);
+            }}
             activeOpacity={0.8}
           >
             <Ionicons
@@ -263,6 +340,22 @@ export const LoginScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
+        {/* Error Notification Banner */}
+        {errorMessage ? (
+          <View className="mb-6 px-4 py-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex-row items-center gap-3 shadow-sm">
+            <Ionicons name="alert-circle" size={20} color="#F43F5E" />
+            <Text className="flex-1 text-sm font-bold text-rose-500">
+              {errorMessage}
+            </Text>
+            <TouchableOpacity
+              onPress={() => setErrorMessage(null)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="close" size={18} color="#F43F5E" />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {/* Full Name (Register only) */}
         {activeTab === 'register' && (
           <View className="mb-4">
@@ -271,7 +364,10 @@ export const LoginScreen: React.FC = () => {
               placeholder="Enter your full name"
               placeholderTextColor={placeholderColor}
               value={fullName}
-              onChangeText={setFullName}
+              onChangeText={(text) => {
+                setFullName(text);
+                if (errorMessage) setErrorMessage(null);
+              }}
             />
           </View>
         )}
@@ -280,12 +376,15 @@ export const LoginScreen: React.FC = () => {
         <View className="mb-4">
           <TextInput
             className={`h-14 border rounded-2xl px-4 text-[15px] ${inputBg} ${inputText}`}
-            placeholder="Email or phone number"
+            placeholder={activeTab === 'register' ? 'Gmail' : 'Email or phone number'}
             placeholderTextColor={placeholderColor}
             keyboardType="email-address"
             autoCapitalize="none"
             value={emailOrPhone}
-            onChangeText={setEmailOrPhone}
+            onChangeText={(text) => {
+              setEmailOrPhone(text);
+              if (errorMessage) setErrorMessage(null);
+            }}
           />
         </View>
 
@@ -298,7 +397,10 @@ export const LoginScreen: React.FC = () => {
               placeholderTextColor={placeholderColor}
               keyboardType="phone-pad"
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={(text) => {
+                setPhone(text);
+                if (errorMessage) setErrorMessage(null);
+              }}
             />
           </View>
         )}
@@ -311,7 +413,10 @@ export const LoginScreen: React.FC = () => {
             placeholderTextColor={placeholderColor}
             secureTextEntry={!showPassword}
             value={password}
-            onChangeText={setPassword}
+            onChangeText={(text) => {
+              setPassword(text);
+              if (errorMessage) setErrorMessage(null);
+            }}
           />
           <TouchableOpacity onPress={() => setShowPassword(!showPassword)} activeOpacity={0.7}>
             <Ionicons

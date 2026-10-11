@@ -39,7 +39,7 @@ export interface UnileverProduct {
   variants?: WeightVariant[];
 }
 
-const UNILEVER_PRODUCTS: UnileverProduct[] = groceryData.unileverWeek as UnileverProduct[];
+const UNILEVER_PRODUCTS: UnileverProduct[] = (groceryData.unileverWeek as UnileverProduct[]) || [];
 
 interface GroceryUnileverWeekProps {
   onAddToCart?: (product: UnileverProduct) => void;
@@ -231,7 +231,7 @@ export const GroceryUnileverWeek: React.FC<GroceryUnileverWeekProps> = ({
                     toggleWishlist({
                       id: item.id,
                       title: item.title,
-                      price: activePrice,
+                      price: item.price,
                       image: item.imageUrl,
                     })
                   }

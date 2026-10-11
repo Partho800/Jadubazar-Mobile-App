@@ -17,8 +17,8 @@ import { useCategory } from '../../context/CategoryContext';
 import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
-import { ecommerceData } from '../../data/productsData';
 import { useWishlist } from '../../hooks/useWishlist';
+import { mapRetailProduct } from '../../api/services/retail.service';
 
 export interface NewArrivalItem {
   id: string;
@@ -31,11 +31,18 @@ export interface NewArrivalItem {
   reviewsCount: number;
   discount: string;
   weight?: string;
+  titleBn?: string;
 }
 
-const NEW_ARRIVALS_PRODUCTS: NewArrivalItem[] = ecommerceData.newArrivals as NewArrivalItem[];
+interface NewArrivalsProps {
+  items?: any[];
+  title?: string;
+}
 
-export const NewArrivals: React.FC = () => {
+export const NewArrivals: React.FC<NewArrivalsProps> = ({
+  items,
+  title,
+}) => {
   const navigation = useNavigation<any>();
   const { setActiveCategory, setActiveSubCategory } = useCategory();
   const { isDarkMode } = useTheme();
@@ -44,6 +51,11 @@ export const NewArrivals: React.FC = () => {
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const [scrollIndex, setScrollIndex] = useState(0);
+
+  const displayProducts: NewArrivalItem[] =
+    items && Array.isArray(items) && items.length > 0
+      ? items.map(mapRetailProduct)
+      : [];
 
   const handleViewAll = () => {
     setActiveCategory('ecommerce');
@@ -57,12 +69,8 @@ export const NewArrivals: React.FC = () => {
   const cardWidth = Math.min((width - 48) / 2, 210);
   const itemFullWidth = cardWidth + 14;
 
-  const toggleFavorite = (id: string) => {
-    setFavorites((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
   const scrollNext = () => {
-    if (scrollViewRef.current && scrollIndex < NEW_ARRIVALS_PRODUCTS.length - 1) {
+    if (scrollViewRef.current && scrollIndex < displayProducts.length - 1) {
       const nextIndex = scrollIndex + 1;
       scrollViewRef.current.scrollTo({
         x: nextIndex * itemFullWidth,
@@ -89,29 +97,22 @@ export const NewArrivals: React.FC = () => {
     if (
       index !== scrollIndex &&
       index >= 0 &&
-      index < NEW_ARRIVALS_PRODUCTS.length
+      index < displayProducts.length
     ) {
       setScrollIndex(index);
     }
   };
 
   const isPrevDisabled = scrollIndex === 0;
-  const isNextDisabled = scrollIndex >= NEW_ARRIVALS_PRODUCTS.length - 1;
+  const isNextDisabled = scrollIndex >= displayProducts.length - 1;
 
   return (
     <View className="mb-11">
       {/* Section Header */}
       <View className="mx-4 mb-4">
         <View className="flex-row items-start justify-between gap-2">
-          {/* Left Title Column with Top Badge */}
+          {/* Left Title Column */}
           <View className="flex-1 flex-shrink pr-1">
-            {/* Top Pill Badge */}
-            <View className="self-start bg-orange-50 border border-orange-200 px-2.5 py-0.5 rounded-full mb-1.5">
-              <Text className="text-orange-600 text-[10px] font-black uppercase tracking-wider">
-                {isBangla ? '৬টি নতুন' : '6 New'}
-              </Text>
-            </View>
-
             {/* Title Row */}
             <View className="flex-row items-center gap-2">
               <View className="w-7 h-7 rounded-lg bg-orange-500/10 items-center justify-center">
@@ -122,7 +123,7 @@ export const NewArrivals: React.FC = () => {
                   isDarkMode ? 'text-slate-50' : 'text-slate-900'
                 }`}
               >
-                {t('newArrivalsTitle')}
+                {title || t('newArrivalsTitle')}
               </Text>
             </View>
           </View>
@@ -181,8 +182,9 @@ export const NewArrivals: React.FC = () => {
         </Text>
       </View>
 
-      {/* Horizontal Scroll Product List */}
-      <ScrollView
+      {/* Horizontal Scroll Product List or Empty State */}
+      {displayProducts.length > 0 ? (
+        <ScrollView
         ref={scrollViewRef}
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -190,7 +192,7 @@ export const NewArrivals: React.FC = () => {
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingLeft: 16, paddingRight: 8, gap: 14 }}
       >
-        {NEW_ARRIVALS_PRODUCTS.map((item) => {
+        {displayProducts.map((item) => {
           const isFav = isWishlisted(item.id);
           return (
             <TouchableOpacity
@@ -276,7 +278,7 @@ export const NewArrivals: React.FC = () => {
                   }`}
                   numberOfLines={1}
                 >
-                  {item.title}
+                  {isBangla && item.titleBn ? item.titleBn : item.title}
                 </Text>
 
                 {/* Rating Row */}
@@ -336,6 +338,33 @@ export const NewArrivals: React.FC = () => {
           );
         })}
       </ScrollView>
+    ) : (
+      <View
+        className={`mx-4 p-6 rounded-2xl border items-center justify-center ${
+          isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+        }`}
+      >
+        <Ionicons
+          name="sparkles-outline"
+          size={36}
+          color={isDarkMode ? '#64748B' : '#94A3B8'}
+        />
+        <Text
+          className={`text-sm font-bold mt-2 text-center ${
+            isDarkMode ? 'text-slate-300' : 'text-slate-700'
+          }`}
+        >
+          {isBangla ? 'শীঘ্রই নতুন পণ্য ও কালেকশন যুক্ত হবে' : 'New arrivals coming soon'}
+        </Text>
+        <Text
+          className={`text-xs mt-1 text-center ${
+            isDarkMode ? 'text-slate-500' : 'text-slate-400'
+          }`}
+        >
+          {isBangla ? 'লাইভ ক্যাটালগ সিঙ্ক সম্পন্ন' : 'Live catalog sync active'}
+        </Text>
+      </View>
+    )}
     </View>
   );
 };

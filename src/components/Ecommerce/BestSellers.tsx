@@ -15,10 +15,8 @@ import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
 
-import { ecommerceData } from '../../data/productsData';
-
 import { useWishlist } from '../../hooks/useWishlist';
-
+import { mapRetailProduct } from '../../api/services/retail.service';
 export interface BestSellerProductItem {
   id: string;
   brand: string;
@@ -30,16 +28,19 @@ export interface BestSellerProductItem {
   reviewsCount: number;
   discount: string;
   description: string;
+  titleBn?: string;
 }
 
-const BEST_SELLER_PRODUCTS: BestSellerProductItem[] = ecommerceData.bestSellers as BestSellerProductItem[];
-
 interface BestSellersProps {
+  items?: any[];
+  title?: string;
   onViewAllPress?: () => void;
   onQuickAddPress?: (item: BestSellerProductItem) => void;
 }
 
 export const BestSellers: React.FC<BestSellersProps> = ({
+  items,
+  title,
   onViewAllPress,
   onQuickAddPress,
 }) => {
@@ -50,6 +51,25 @@ export const BestSellers: React.FC<BestSellersProps> = ({
   const { t, isBangla } = useLanguage();
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
+
+  const displayProducts: BestSellerProductItem[] =
+    items && Array.isArray(items) && items.length > 0
+      ? items.map((prod) => {
+          const norm = mapRetailProduct(prod);
+          return {
+            id: norm.id,
+            brand: norm.brand,
+            title: isBangla && norm.titleBn ? norm.titleBn : norm.title,
+            imageUrl: norm.imageUrl,
+            oldPrice: norm.oldPrice,
+            price: norm.price,
+            rating: norm.rating,
+            reviewsCount: norm.reviewsCount,
+            discount: norm.discount,
+            description: norm.description || norm.title,
+          };
+        })
+      : [];
 
   const handleViewAll = () => {
     if (onViewAllPress) {
@@ -72,7 +92,7 @@ export const BestSellers: React.FC<BestSellersProps> = ({
               isDarkMode ? 'text-slate-50' : 'text-slate-900'
             }`}
           >
-            {t('bestSellersTitle')}
+            {title || t('bestSellersTitle')}
           </Text>
           <Text
             className={`text-xs font-semibold leading-5 ${
@@ -96,9 +116,10 @@ export const BestSellers: React.FC<BestSellersProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* 3 Vertically Stacked Product Cards */}
-      <View className="gap-5">
-        {BEST_SELLER_PRODUCTS.map((item) => {
+      {/* Vertically Stacked Product Cards or Empty State */}
+      {displayProducts.length > 0 ? (
+        <View className="gap-5">
+        {displayProducts.map((item) => {
           const isFav = isWishlisted(item.id);
           return (
             <TouchableOpacity
@@ -260,6 +281,33 @@ export const BestSellers: React.FC<BestSellersProps> = ({
           );
         })}
       </View>
+    ) : (
+      <View
+        className={`p-6 rounded-2xl border items-center justify-center ${
+          isDarkMode ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+        }`}
+      >
+        <Ionicons
+          name="trophy-outline"
+          size={36}
+          color={isDarkMode ? '#64748B' : '#94A3B8'}
+        />
+        <Text
+          className={`text-sm font-bold mt-2 text-center ${
+            isDarkMode ? 'text-slate-300' : 'text-slate-700'
+          }`}
+        >
+          {isBangla ? 'শীঘ্রই বেস্ট সেলার পণ্য প্রদর্শিত হবে' : 'Best selling products coming soon'}
+        </Text>
+        <Text
+          className={`text-xs mt-1 text-center ${
+            isDarkMode ? 'text-slate-500' : 'text-slate-400'
+          }`}
+        >
+          {isBangla ? 'লাইভ ক্যাটালগ সিঙ্ক সম্পন্ন' : 'Live catalog sync active'}
+        </Text>
+      </View>
+    )}
     </View>
   );
 };

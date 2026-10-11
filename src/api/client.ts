@@ -20,9 +20,17 @@ export async function apiRequest<T = any>(
 ): Promise<T> {
   const { method = 'GET', headers = {}, body, requiresAuth = false } = options;
 
-  if (!API_BASE_URL) {
+  const baseUrl = (
+    API_BASE_URL ||
+    process.env.EXPO_PUBLIC_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    process.env.BACKEND_URL ||
+    ''
+  ).replace(/\/+$/, '');
+
+  if (!baseUrl) {
     throw new Error(
-      'API Base URL is missing from environment. Metro server needs to be restarted after adding .env: Please press Ctrl+C in your terminal and run "npm run dev" again.'
+      'API Base URL is missing from environment. Please verify your .env file.'
     );
   }
 
@@ -33,26 +41,27 @@ export async function apiRequest<T = any>(
   };
 
   // 1. Attach Backend Mandatory x-api-secret Header from .env
-  if (API_SECRET_KEY) {
-    resolvedHeaders['x-api-secret'] = API_SECRET_KEY;
+  const secretKey =
+    API_SECRET_KEY ||
+    process.env.EXPO_PUBLIC_API_SECRET ||
+    process.env.API_SECRET_KEY;
+  if (secretKey) {
+    resolvedHeaders['x-api-secret'] = secretKey;
   }
 
-  // 2. Attach Authorization Token if required or available
+  // 2. Attach Authorization Token if customer is logged in
   const token = await storage.getItem('auth_token');
-  if (token && (requiresAuth || requiresAuth !== false)) {
+  if (token) {
     resolvedHeaders['Authorization'] = `Bearer ${token}`;
   }
 
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const fullUrl = `${API_BASE_URL}${cleanEndpoint}`;
-
-  console.log(`[API Request] ${method} ${fullUrl}`);
+  const fullUrl = `${baseUrl}${cleanEndpoint}`;
 
   try {
     const fetchOptions: RequestInit = {
       method,
       headers: resolvedHeaders,
-      credentials: 'omit',
     };
 
     if (body !== undefined && method !== 'GET') {
@@ -61,12 +70,14 @@ export async function apiRequest<T = any>(
 
     const response = await fetch(fullUrl, fetchOptions);
 
-    // 3. Handle 401 Unauthorized (Session Expired)
+    // 3. Handle 401 Unauthorized
     if (response.status === 401) {
-      console.warn('[API] 401 Unauthorized - Purging saved session token');
-      await storage.removeItem('auth_token');
-      await storage.removeItem('auth_user');
-      await storage.removeItem('jadubazar_is_logged_in');
+      if (!cleanEndpoint.includes('/auth/login') && !cleanEndpoint.includes('/auth/registration')) {
+        console.warn('[API] 401 Unauthorized - Purging saved session token');
+        await storage.removeItem('auth_token');
+        await storage.removeItem('auth_user');
+        await storage.removeItem('jadubazar_is_logged_in');
+      }
     }
 
     const data = await response.json().catch(() => null);
@@ -77,26 +88,37 @@ export async function apiRequest<T = any>(
         data?.error ||
         data?.message ||
         data?.msg ||
-        `HTTP ${response.status}: ${response.statusText || 'Request failed'}`;
-      throw new Error(errorMsg);
+        (response.status === 401
+          ? 'Invalid email/phone or password'
+          : `HTTP ${response.status}: ${response.statusText || 'Request failed'}`);
+      throw new Error(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
     }
 
-    // Backend ERP returns { success: false, error: "..." } with 200 OK in some cases
-    if (data && typeof data === 'object' && data.success === false) {
-      const errorMsg = data.error || data.message || data.msg || 'Request failed';
-      throw new Error(errorMsg);
+    // Backend ERP returns error in body even with 200 OK
+    if (data && typeof data === 'object') {
+      if (
+        data.success === false ||
+        data.status === 'error' ||
+        data.status === 'failed' ||
+        data.status === false
+      ) {
+        const errorMsg = data.error || data.message || data.msg || 'Request failed';
+        throw new Error(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+      }
+      if (data.error && !data.token) {
+        throw new Error(typeof data.error === 'string' ? data.error : JSON.stringify(data.error));
+      }
     }
 
     return data as T;
   } catch (error: any) {
-    console.error(`[API Error] ${method} ${fullUrl}:`, error.message);
     if (
       error.name === 'TypeError' &&
       (error.message.includes('Network request failed') ||
         error.message.includes('Failed to fetch'))
     ) {
       throw new Error(
-        `Cannot connect to backend server (${fullUrl}). Please verify your internet connection and check if the dev server was restarted after changing .env.`
+        'Cannot connect to backend server. Please verify your Wi-Fi/Internet connection and .env API URL.'
       );
     }
     throw error;

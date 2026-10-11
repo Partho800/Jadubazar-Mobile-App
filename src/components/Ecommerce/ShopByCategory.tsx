@@ -13,50 +13,26 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
 import { AppText as Text } from '../common/AppText';
 
+import { mapRetailCategory } from '../../api/services/retail.service';
+
 export interface CategoryCardItem {
   id: string;
   titleKey: string;
   titleEn: string;
+  titleBn?: string;
   subCategoryName: string;
   imageUrl: string;
 }
 
-const CATEGORY_CARDS: CategoryCardItem[] = [
-  {
-    id: '1',
-    titleKey: 'catFashion',
-    titleEn: 'Fashion',
-    subCategoryName: 'Fashion',
-    imageUrl:
-      'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    id: '2',
-    titleKey: 'catElectronics',
-    titleEn: 'Electronics',
-    subCategoryName: 'Electronics',
-    imageUrl:
-      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    id: '3',
-    titleKey: 'catBeauty',
-    titleEn: 'Beauty',
-    subCategoryName: 'Beauty',
-    imageUrl:
-      'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    id: '4',
-    titleKey: 'catHome',
-    titleEn: 'Home Decor',
-    subCategoryName: 'Home Decor',
-    imageUrl:
-      'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=600&q=80',
-  },
-];
+interface ShopByCategoryProps {
+  categories?: any[];
+  title?: string;
+}
 
-export const ShopByCategory: React.FC = () => {
+export const ShopByCategory: React.FC<ShopByCategoryProps> = ({
+  categories,
+  title,
+}) => {
   const navigation = useNavigation<any>();
   const { isDarkMode } = useTheme();
   const { width } = useWindowDimensions();
@@ -64,6 +40,12 @@ export const ShopByCategory: React.FC = () => {
   const { setActiveCategory, setActiveSubCategory } = useCategory();
 
   const cardWidth = (width - 48) / 2;
+
+  const displayCategories: CategoryCardItem[] =
+    categories && Array.isArray(categories) && categories.length > 0
+      ? categories.slice(0, 8).map((c, i) => mapRetailCategory(c, i))
+      : [];
+
 
   const handleCategoryPress = (subCategoryName?: string) => {
     setActiveCategory('ecommerce');
@@ -85,7 +67,7 @@ export const ShopByCategory: React.FC = () => {
               isDarkMode ? 'text-slate-50' : 'text-slate-900'
             }`}
           >
-            {t('shopByCategoryTitle')}
+            {title || t('shopByCategoryTitle')}
           </Text>
           <Text
             className={`text-xs font-medium leading-5 ${
@@ -108,49 +90,62 @@ export const ShopByCategory: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      {/* 2x2 Grid Category Cards */}
-      <View className="flex-row flex-wrap justify-between gap-y-4">
-        {CATEGORY_CARDS.map((cat) => (
-          <TouchableOpacity
-            key={cat.id}
-            activeOpacity={0.9}
-            onPress={() => handleCategoryPress(cat.subCategoryName)}
-            style={{ width: cardWidth, height: 220, borderRadius: 14 }}
-            className="overflow-hidden shadow-md cursor-pointer"
-          >
-            <ImageBackground
-              source={{ uri: cat.imageUrl }}
-              style={{ width: '100%', height: '100%' }}
-              imageStyle={{ borderRadius: 14, resizeMode: 'cover' }}
-              className="w-full h-full justify-end"
+      {/* Grid Category Cards or Empty State */}
+      {displayCategories.length > 0 ? (
+        <View className="flex-row flex-wrap justify-between gap-y-4">
+          {displayCategories.map((cat) => (
+            <TouchableOpacity
+              key={cat.id}
+              activeOpacity={0.9}
+              onPress={() => handleCategoryPress(cat.subCategoryName)}
+              style={{ width: cardWidth, height: 220, borderRadius: 14 }}
+              className="overflow-hidden shadow-md cursor-pointer"
             >
-              {/* Bottom Vignette Linear Gradient Shadow */}
-              <LinearGradient
-                colors={['transparent', 'rgba(0, 0, 0, 0.4)', 'rgba(0, 0, 0, 0.85)']}
-                locations={[0, 0.35, 1]}
-                style={{
-                  paddingLeft: 20,
-                  paddingRight: 16,
-                  paddingBottom: 20,
-                  paddingTop: 48,
-                  borderBottomLeftRadius: 12,
-                  borderBottomRightRadius: 12,
-                }}
+              <ImageBackground
+                source={cat.imageUrl ? { uri: cat.imageUrl } : undefined}
+                style={{ width: '100%', height: '100%' }}
+                imageStyle={{ borderRadius: 14, resizeMode: 'cover' }}
+                className="w-full h-full justify-end bg-slate-800"
               >
-                <Text className="text-white text-xl font-black mb-1">
-                  {isBangla ? t(cat.titleKey) : cat.titleEn}
-                </Text>
-                <View className="flex-row items-center gap-1">
-                  <Text className="text-orange-500 text-xs font-extrabold tracking-wide">
-                    {t('shopCollection')}
+                {/* Bottom Vignette Linear Gradient Shadow */}
+                <LinearGradient
+                  colors={['transparent', 'rgba(0, 0, 0, 0.4)', 'rgba(0, 0, 0, 0.85)']}
+                  locations={[0, 0.35, 1]}
+                  style={{
+                    paddingLeft: 20,
+                    paddingRight: 16,
+                    paddingBottom: 20,
+                    paddingTop: 48,
+                    borderBottomLeftRadius: 12,
+                    borderBottomRightRadius: 12,
+                  }}
+                >
+                  <Text className="text-white text-xl font-black mb-1">
+                    {isBangla && (cat.titleBn || (t(cat.titleKey) !== cat.titleKey ? t(cat.titleKey) : null))
+                      ? cat.titleBn || t(cat.titleKey)
+                      : cat.titleEn}
                   </Text>
-                  <Ionicons name="arrow-forward" size={14} color="#F97316" />
-                </View>
-              </LinearGradient>
-            </ImageBackground>
-          </TouchableOpacity>
-        ))}
-      </View>
+                  <View className="flex-row items-center gap-1">
+                    <Text className="text-orange-500 text-xs font-extrabold tracking-wide">
+                      {t('shopCollection')}
+                    </Text>
+                    <Ionicons name="arrow-forward" size={14} color="#F97316" />
+                  </View>
+                </LinearGradient>
+              </ImageBackground>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : (
+        <View className="py-8 items-center justify-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
+          <View className="w-10 h-10 rounded-full bg-blue-500/10 items-center justify-center mb-2">
+            <Ionicons name="grid-outline" size={20} color="#2563EB" />
+          </View>
+          <Text className={`text-xs font-bold text-center ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+            {isBangla ? 'শীঘ্রই নতুন ক্যাটাগরি যুক্ত করা হবে' : 'New categories dropping soon'}
+          </Text>
+        </View>
+      )}
     </View>
   );
 };

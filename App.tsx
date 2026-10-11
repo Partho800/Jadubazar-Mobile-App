@@ -11,6 +11,7 @@ import { CategoryProvider } from './src/context/CategoryContext';
 import { MenuDrawerProvider } from './src/context/MenuDrawerContext';
 import { UserProvider } from './src/context/UserContext';
 import { AppNavigator } from './src/navigation/AppNavigator';
+import { navigationRef } from './src/navigation/navigationRef';
 
 import { requestAppStartupPermissions } from './src/utils/permissionHelper';
 
@@ -56,7 +57,7 @@ export default function App() {
               <ServiceProvider>
                 <CategoryProvider>
                   <MenuDrawerProvider>
-                    <NavigationContainer>
+                    <NavigationContainer ref={navigationRef}>
                       <AppNavigator />
                     </NavigationContainer>
                   </MenuDrawerProvider>

@@ -37,7 +37,7 @@ export interface HappyHourProduct {
 
 import { groceryData } from '../../data/productsData';
 
-const HAPPY_HOUR_PRODUCTS: HappyHourProduct[] = groceryData.happyHour as HappyHourProduct[];
+const HAPPY_HOUR_PRODUCTS: HappyHourProduct[] = (groceryData.happyHour as HappyHourProduct[]) || [];
 
 const FILTER_TABS = [
   { id: 'all', labelKey: 'allDeals' },
@@ -64,7 +64,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
 
-  const filteredProducts =
+  const filteredProducts: HappyHourProduct[] =
     activeTab === 'all'
       ? HAPPY_HOUR_PRODUCTS
       : HAPPY_HOUR_PRODUCTS.filter((p) => p.category === activeTab);
@@ -265,7 +265,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                       toggleWishlist({
                         id: item.id,
                         title: item.title,
-                        price: activePrice,
+                        price: item.price,
                         image: item.imageUrl,
                       })
                     }

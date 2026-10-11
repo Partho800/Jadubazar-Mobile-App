@@ -46,10 +46,13 @@ export async function apiRequest<T = any>(
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const fullUrl = `${API_BASE_URL}${cleanEndpoint}`;
 
+  console.log(`[API Request] ${method} ${fullUrl}`);
+
   try {
     const fetchOptions: RequestInit = {
       method,
       headers: resolvedHeaders,
+      credentials: 'omit',
     };
 
     if (body !== undefined && method !== 'GET') {
@@ -86,13 +89,14 @@ export async function apiRequest<T = any>(
 
     return data as T;
   } catch (error: any) {
+    console.error(`[API Error] ${method} ${fullUrl}:`, error.message);
     if (
       error.name === 'TypeError' &&
       (error.message.includes('Network request failed') ||
         error.message.includes('Failed to fetch'))
     ) {
       throw new Error(
-        'Cannot connect to backend server. Please verify your Wi-Fi/Internet connection and .env API URL.'
+        `Cannot connect to backend server (${fullUrl}). Please verify your internet connection and check if the dev server was restarted after changing .env.`
       );
     }
     throw error;

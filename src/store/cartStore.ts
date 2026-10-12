@@ -1,6 +1,8 @@
 import { storage } from '../storage/storage';
 import { getIsUserLoggedIn } from '../context/UserContext';
 import { openGlobalMenuDrawer } from '../context/MenuDrawerContext';
+import { store } from './index';
+import { hydrateCart, addItem as rtkAddItem, removeItem as rtkRemoveItem, updateQuantity as rtkUpdateQuantity, clearCart as rtkClearCart } from './slices/cartSlice';
 
 export interface CartItem {
   id: string;
@@ -28,6 +30,7 @@ class CartStore {
       const saved = await storage.getItem(STORAGE_KEY);
       if (saved) {
         this.items = JSON.parse(saved);
+        store.dispatch(hydrateCart(this.items));
         this.notify();
       }
     } catch (e) {
@@ -37,6 +40,7 @@ class CartStore {
 
   private save() {
     storage.setItem(STORAGE_KEY, JSON.stringify(this.items));
+    store.dispatch(hydrateCart(this.items));
   }
 
   getItems(): CartItem[] {
@@ -64,11 +68,6 @@ class CartStore {
   }
 
   addItem(item: Omit<CartItem, 'quantity'>): boolean {
-    if (!getIsUserLoggedIn()) {
-      openGlobalMenuDrawer();
-      return false;
-    }
-
     const existing = this.items.find((i) => i.id === item.id);
     if (existing) {
       existing.quantity += 1;

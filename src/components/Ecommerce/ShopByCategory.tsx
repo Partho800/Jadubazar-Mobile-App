@@ -63,16 +63,14 @@ export const ShopByCategory: React.FC<ShopByCategoryProps> = ({
       <View className="flex-row items-start justify-between mb-5">
         <View className="flex-1 pr-3">
           <Text
-            className={`text-2xl font-black tracking-tighter mb-1 ${
-              isDarkMode ? 'text-slate-50' : 'text-slate-900'
-            }`}
+            className={`text-2xl font-black tracking-tighter mb-1 ${isDarkMode ? 'text-slate-50' : 'text-slate-900'
+              }`}
           >
             {title || t('shopByCategoryTitle')}
           </Text>
           <Text
-            className={`text-xs font-medium leading-5 ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
+            className={`text-xs font-medium leading-5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'
+              }`}
           >
             {t('shopByCategorySub')}
           </Text>

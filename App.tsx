@@ -15,6 +15,9 @@ import { navigationRef } from './src/navigation/navigationRef';
 
 import { requestAppStartupPermissions } from './src/utils/permissionHelper';
 
+import { Provider } from 'react-redux';
+import { store } from './src/store';
+
 export default function App() {
   React.useEffect(() => {
     requestAppStartupPermissions();
@@ -49,25 +52,27 @@ export default function App() {
   }
 
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <LanguageProvider>
-          <UserProvider>
-            <ProductProvider>
-              <ServiceProvider>
-                <CategoryProvider>
-                  <MenuDrawerProvider>
-                    <NavigationContainer ref={navigationRef}>
-                      <AppNavigator />
-                    </NavigationContainer>
-                  </MenuDrawerProvider>
-                </CategoryProvider>
-              </ServiceProvider>
-            </ProductProvider>
-          </UserProvider>
-        </LanguageProvider>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <Provider store={store}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <LanguageProvider>
+            <UserProvider>
+              <ProductProvider>
+                <ServiceProvider>
+                  <CategoryProvider>
+                    <MenuDrawerProvider>
+                      <NavigationContainer ref={navigationRef}>
+                        <AppNavigator />
+                      </NavigationContainer>
+                    </MenuDrawerProvider>
+                  </CategoryProvider>
+                </ServiceProvider>
+              </ProductProvider>
+            </UserProvider>
+          </LanguageProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </Provider>
   );
 }
 

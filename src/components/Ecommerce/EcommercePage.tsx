@@ -12,6 +12,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
 import { retailService, RetailHomeResponse } from '../../api/services/retail.service';
+import { useGetRetailHomeQuery } from '../../api/rtk/retailApi';
 
 // Import sub-components from same Ecommerce folder
 import { FeatureGrid } from './FeatureGrid';
@@ -26,6 +27,8 @@ import { BeautyCosmetics } from './BeautyCosmetics';
 import { BestSellers } from './BestSellers';
 import { WatchesAccessories } from './WatchesAccessories';
 import { HomeDecor } from './HomeDecor';
+import { useNavigation } from '@react-navigation/native';
+import { useCategory } from '../../context/CategoryContext';
 import { TrustBadges } from './TrustBadges';
 
 interface EcommercePageProps {
@@ -34,30 +37,64 @@ interface EcommercePageProps {
 }
 
 export const EcommercePage: React.FC<EcommercePageProps> = ({
-  onShopCollectionPress,
-  onExploreDealsPress,
+  onShopCollectionPress: customShopCollection,
+  onExploreDealsPress: customExploreDeals,
 }) => {
+  const navigation = useNavigation<any>();
+  const { setActiveCategory } = useCategory();
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
-  const [homeData, setHomeData] = useState<RetailHomeResponse | null>(null);
+
+  const onShopCollectionPress = () => {
+    if (customShopCollection) {
+      customShopCollection();
+    } else {
+      setActiveCategory('ecommerce');
+      try {
+        navigation.navigate('CategoriesTab');
+      } catch (e) {}
+    }
+  };
+
+  const onExploreDealsPress = () => {
+    if (customExploreDeals) {
+      customExploreDeals();
+    } else {
+      try {
+        navigation.navigate('OffersTab');
+      } catch (e) {}
+    }
+  };
+  const { data: rtkHomeData } = useGetRetailHomeQuery();
+  const [localHomeData, setLocalHomeData] = useState<RetailHomeResponse | null>(null);
+
+  const hasValidRtkData = Boolean(
+    rtkHomeData &&
+    rtkHomeData.banner &&
+    (rtkHomeData.flashDeals?.items?.length || rtkHomeData.categories?.length || rtkHomeData.gadgets?.length)
+  );
+
+  const homeData = hasValidRtkData ? rtkHomeData : (localHomeData || rtkHomeData);
 
   useEffect(() => {
-    let isMounted = true;
-    retailService
-      .getHome()
-      .then((data) => {
-        if (isMounted && data) {
-          setHomeData(data);
-        }
-      })
-      .catch((err) => {
-        console.warn('[EcommercePage] Failed to fetch live retail home feed:', err);
-      });
+    if (!hasValidRtkData) {
+      let isMounted = true;
+      retailService
+        .getHome()
+        .then((data) => {
+          if (isMounted && data) {
+            setLocalHomeData(data);
+          }
+        })
+        .catch((err) => {
+          console.warn('[EcommercePage] Fallback fetch warning:', err);
+        });
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+      return () => {
+        isMounted = false;
+      };
+    }
+  }, [hasValidRtkData]);
 
   const banner = homeData?.banner;
 
@@ -155,9 +192,8 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
 
             {/* Soft Contrast Overlay for Readability */}
             <View
-              className={`px-5 py-8 items-start justify-center flex-1 ${
-                isDarkMode ? 'bg-slate-950/45' : 'bg-white/20'
-              }`}
+              className={`px-5 py-8 items-start justify-center flex-1 ${isDarkMode ? 'bg-slate-950/45' : 'bg-white/20'
+                }`}
               style={{ minHeight: 440 }}
             >
               <View className="w-full max-w-[580px]">
@@ -189,9 +225,8 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
                 {/* Main Headline */}
                 {heroTitle ? (
                   <Text
-                    className={`text-3xl sm:text-4xl font-black text-left tracking-tight leading-tight mb-3 ${
-                      isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                    }`}
+                    className={`text-3xl sm:text-4xl font-black text-left tracking-tight leading-tight mb-3 ${isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                      }`}
                   >
                     {heroTitle}
                   </Text>
@@ -200,9 +235,8 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
                 {/* Subtitle / Description */}
                 {heroSubtitle ? (
                   <Text
-                    className={`text-sm sm:text-base leading-6 text-left max-w-[440px] mb-6 font-bold ${
-                      isDarkMode ? 'text-white' : 'text-slate-900'
-                    }`}
+                    className={`text-sm sm:text-base leading-6 text-left max-w-[440px] mb-6 font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'
+                      }`}
                   >
                     {heroSubtitle}
                   </Text>
@@ -227,16 +261,14 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
                     <TouchableOpacity
                       activeOpacity={0.85}
                       onPress={onExploreDealsPress}
-                      className={`flex-1 h-12 flex-row items-center justify-center rounded-full border px-2 shadow-sm ${
-                        isDarkMode
+                      className={`flex-1 h-12 flex-row items-center justify-center rounded-full border px-2 shadow-sm ${isDarkMode
                           ? 'bg-slate-800 border-slate-700'
                           : 'bg-white border-slate-200'
-                      }`}
+                        }`}
                     >
                       <Text
-                        className={`text-xs sm:text-sm font-black tracking-wide ${
-                          isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                        }`}
+                        className={`text-xs sm:text-sm font-black tracking-wide ${isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                          }`}
                       >
                         {heroCtaSecondary}
                       </Text>
@@ -259,17 +291,15 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
                       ))}
                     </View>
                     <Text
-                      className={`text-xs font-extrabold ${
-                        isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                      }`}
+                      className={`text-xs font-extrabold ${isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                        }`}
                     >
                       {reviewsScore}
                     </Text>
                     {reviewsCountText ? (
                       <Text
-                        className={`text-[11px] font-semibold ml-1 ${
-                          isDarkMode ? 'text-slate-300' : 'text-slate-700'
-                        }`}
+                        className={`text-[11px] font-semibold ml-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                          }`}
                       >
                         ({reviewsCountText})
                       </Text>
@@ -283,9 +313,8 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
       ) : (
         <View
           style={{ width: '100%', minHeight: 280 }}
-          className={`overflow-hidden mb-5 items-center justify-center ${
-            isDarkMode ? 'bg-slate-900/50' : 'bg-slate-100/70'
-          }`}
+          className={`overflow-hidden mb-5 items-center justify-center ${isDarkMode ? 'bg-slate-900/50' : 'bg-slate-100/70'
+            }`}
         >
           <ActivityIndicator size="large" color="#2563EB" />
         </View>

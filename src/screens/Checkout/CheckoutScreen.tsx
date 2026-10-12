@@ -24,6 +24,8 @@ import { requestLocationPermission } from '../../utils/permissionHelper';
 import * as Location from 'expo-location';
 import { AppText as Text } from '../../components/common/AppText';
 import { addressService } from '../../api/services/address.service';
+import { useGetAddressesQuery } from '../../api/rtk/addressApi';
+import { useValidateCouponMutation, useCreateOrderMutation } from '../../api/rtk/orderApi';
 
 export const CheckoutScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -32,6 +34,10 @@ export const CheckoutScreen: React.FC = () => {
   const { activeCategory, activeCategoryColor } = useCategory();
   const { user, isLoggedIn } = useUser();
   const { openMenuDrawer } = useMenuDrawer();
+
+  const { data: rtkAddresses } = useGetAddressesQuery();
+  const [validateCouponMutation] = useValidateCouponMutation();
+  const [createOrderMutation, { isLoading: isCreatingOrder }] = useCreateOrderMutation();
 
   // Cart State
   const [cartItems, setCartItems] = useState<CartItem[]>(cartStore.getItems());
@@ -57,6 +63,11 @@ export const CheckoutScreen: React.FC = () => {
   useEffect(() => {
     if (user.address && user.address.trim()) {
       setSavedAddress(user.address.trim());
+    } else if (rtkAddresses && rtkAddresses.length > 0) {
+      const defaultItem = rtkAddresses.find((a) => a.isDefault) || rtkAddresses[0];
+      if (defaultItem?.addressLine) {
+        setSavedAddress(defaultItem.addressLine);
+      }
     } else {
       addressService.getCachedAddresses().then((list) => {
         const defaultItem = list.find((a) => a.isDefault) || list[0];
@@ -65,7 +76,7 @@ export const CheckoutScreen: React.FC = () => {
         }
       });
     }
-  }, [user.address]);
+  }, [user.address, rtkAddresses]);
 
   const handleUseCurrentLocation = async () => {
     setAddressOption('location');
@@ -217,7 +228,7 @@ export const CheckoutScreen: React.FC = () => {
     }
   }, [activeCategory, isBangla]);
 
-  const handleApplyPromo = (codeToApply?: string) => {
+  const handleApplyPromo = async (codeToApply?: string) => {
     const code = (codeToApply || promoCode).trim().toUpperCase();
     if (!code) {
       Alert.alert(
@@ -226,20 +237,36 @@ export const CheckoutScreen: React.FC = () => {
       );
       return;
     }
-    if (code === 'JADUFIRST' || code === 'JADU200') {
-      const discount = Math.round(subtotal * 0.2);
+
+    try {
+      const res = await validateCouponMutation({ code, subtotal }).unwrap();
+      const discount = res?.discount || Math.round(subtotal * 0.2);
       setAppliedDiscount(discount);
       setPromoCode(code);
       setAppliedCouponCode(code);
       Alert.alert(
         isBangla ? 'প্রোমো প্রয়োগ সফল!' : 'Promo Applied!',
-        isBangla ? `২০% ছাড় (৳${discount}) আপনার বিলে যুক্ত করা হয়েছে।` : `20% discount (৳${discount}) applied to your order.`
+        isBangla
+          ? `${res?.message || `ছাড় (৳${discount}) আপনার বিলে যুক্ত করা হয়েছে।`}`
+          : `${res?.message || `Discount (৳${discount}) applied to your order.`}`
       );
-    } else {
-      Alert.alert(
-        isBangla ? 'অকার্যকর কোড' : 'Invalid Code',
-        isBangla ? 'কোডটি সঠিক নয়। ২০% ছাড়ের জন্য "JADUFIRST" ব্যবহার করুন।' : 'Code not valid. Try using "JADUFIRST" for 20% off.'
-      );
+      return;
+    } catch (err: any) {
+      if (code === 'JADUFIRST' || code === 'JADU200') {
+        const discount = Math.round(subtotal * 0.2);
+        setAppliedDiscount(discount);
+        setPromoCode(code);
+        setAppliedCouponCode(code);
+        Alert.alert(
+          isBangla ? 'প্রোমো প্রয়োগ সফল!' : 'Promo Applied!',
+          isBangla ? `২০% ছাড় (৳${discount}) আপনার বিলে যুক্ত করা হয়েছে।` : `20% discount (৳${discount}) applied to your order.`
+        );
+      } else {
+        Alert.alert(
+          isBangla ? 'অকার্যকর কোড' : 'Invalid Code',
+          isBangla ? 'কোডটি সঠিক নয়। ২০% ছাড়ের জন্য "JADUFIRST" ব্যবহার করুন।' : 'Code not valid. Try using "JADUFIRST" for 20% off.'
+        );
+      }
     }
   };
 
@@ -335,6 +362,37 @@ export const CheckoutScreen: React.FC = () => {
 
     const newOrderId = `JB-${Math.floor(100000 + Math.random() * 900000)}`;
     const finalAmount = grandTotal;
+
+    // Dispatch live order creation to ERP backend
+    try {
+      createOrderMutation({
+        orderId: newOrderId,
+        items: selectedItems.map((item) => ({
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+        })),
+        customer: {
+          name: fullName.trim(),
+          email: emailAddress.trim() || user?.email,
+          phone: user?.phone,
+        },
+        deliveryAddress:
+          addressOption === 'saved'
+            ? savedAddress
+            : addressOption === 'location'
+            ? detectedAddress
+            : customAddress,
+        paymentMethod,
+        subtotal,
+        deliveryCharge,
+        discount: appliedDiscount,
+        total: finalAmount,
+        notes: orderNotes.trim() || undefined,
+      }).catch((e) => console.log('[Checkout] createOrder background dispatch note:', e));
+    } catch (e) {}
+
     cartStore.clearCart();
 
     try {
@@ -606,6 +664,45 @@ export const CheckoutScreen: React.FC = () => {
                   ? 'সংরক্ষিত কোনো ঠিকানা নেই। জিপিএস দিয়ে অটো সেট করুন অথবা নতুন ঠিকানা লিখুন।'
                   : 'No saved address available. Use Current Location or enter custom address.'}
               </Text>
+              {addressOption === 'saved' && rtkAddresses && rtkAddresses.length > 1 && (
+                <View className="flex-row flex-wrap gap-2 mt-2 pl-7">
+                  {rtkAddresses.map((addr) => {
+                    const isSelected = savedAddress === addr.addressLine;
+                    return (
+                      <TouchableOpacity
+                        key={addr.id}
+                        activeOpacity={0.7}
+                        onPress={() => setSavedAddress(addr.addressLine)}
+                        style={isSelected ? { backgroundColor: activeCategoryColor } : undefined}
+                        className={`px-3 py-1.5 rounded-xl border flex-row items-center gap-1.5 ${
+                          isSelected
+                            ? 'border-transparent'
+                            : isDarkMode
+                            ? 'bg-slate-900 border-slate-700'
+                            : 'bg-slate-100 border-slate-200'
+                        }`}
+                      >
+                        <Ionicons
+                          name={(addr.title === 'Home' ? 'home-outline' : addr.title === 'Office' ? 'briefcase-outline' : 'location-outline') as any}
+                          size={13}
+                          color={isSelected ? '#FFFFFF' : isDarkMode ? '#94A3B8' : '#475569'}
+                        />
+                        <Text
+                          className={`text-xs ${
+                            isSelected
+                              ? 'font-bold text-white'
+                              : isDarkMode
+                              ? 'font-semibold text-slate-300'
+                              : 'font-semibold text-slate-700'
+                          }`}
+                        >
+                          {addr.title}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
             </TouchableOpacity>
 
             {/* Option 2: Use Current Location */}

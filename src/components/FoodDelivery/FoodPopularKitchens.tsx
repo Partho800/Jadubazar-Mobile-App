@@ -23,70 +23,28 @@ export interface KitchenLocationItem {
   isActive?: boolean;
 }
 
-const KITCHEN_LOCATIONS: KitchenLocationItem[] = [
-  {
-    id: 'kl-1',
-    name: 'Dhanmondi',
-    categories: 'BIRYANI • BURGERS',
-    rating: 4.9,
-    deliveryTime: '20-30 min',
-    logoUrl:
-      'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'kl-2',
-    name: 'Gulshan 1',
-    categories: 'GOURMET PIZZA • PASTA',
-    rating: 4.9,
-    deliveryTime: '25-35 min',
-    logoUrl:
-      'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=300&q=80',
-    isActive: true,
-  },
-  {
-    id: 'kl-3',
-    name: 'Banani',
-    categories: 'SNACKS • SHAKES',
-    rating: 4.8,
-    deliveryTime: '15-25 min',
-    logoUrl:
-      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'kl-4',
-    name: 'Uttara',
-    categories: 'KABOB • CHINESE',
-    rating: 4.9,
-    deliveryTime: '20-30 min',
-    logoUrl:
-      'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'kl-5',
-    name: 'Mirpur 10',
-    categories: 'DESSERTS • SWEETS',
-    rating: 4.7,
-    deliveryTime: '25-35 min',
-    logoUrl:
-      'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=300&q=80',
-  },
-];
-
 interface FoodPopularKitchensProps {
+  restaurants?: KitchenLocationItem[];
   onKitchenPress?: (kitchen: KitchenLocationItem) => void;
   onMenuPress?: (kitchen: KitchenLocationItem) => void;
 }
 
 export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
+  restaurants,
   onKitchenPress,
   onMenuPress,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
   const scrollX = useRef<number>(0);
-  const [selectedId, setSelectedId] = useState<string>('kl-2');
+  const [selectedId, setSelectedId] = useState<string>('');
+
+  const displayRestaurants = restaurants && restaurants.length > 0 ? restaurants : [];
+  if (displayRestaurants.length === 0) {
+    return null;
+  }
 
   const cardWidth = width >= 640 ? 250 : 220;
   const cardHeight = width >= 640 ? 190 : 175;
@@ -175,7 +133,7 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
           gap: 16,
         }}
       >
-        {KITCHEN_LOCATIONS.map((item) => {
+        {displayRestaurants.map((item) => {
           const isSelected = selectedId === item.id || item.isActive;
           return (
             <TouchableOpacity
@@ -231,7 +189,7 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
                   numberOfLines={1}
                   className="text-slate-900 text-lg sm:text-xl font-black mt-0.5"
                 >
-                  {item.name}
+                  {isBangla && (item as any).nameBn ? (item as any).nameBn : item.name}
                 </Text>
 
                 <View className="flex-row items-center gap-1.5 mt-1">

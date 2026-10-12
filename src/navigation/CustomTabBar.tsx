@@ -187,7 +187,7 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
               ) : (
                 /* Inactive Tab: Normal Icon & Text */
                 <View style={styles.inactiveTabWrapper}>
-                  <View className="relative items-center justify-center">
+                <View style={{ position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
                     <Ionicons
                       name={getIconName(false)}
                       size={20}
@@ -233,6 +233,7 @@ const styles = StyleSheet.create({
     bottom: Platform.OS === 'ios' ? 24 : 16,
     left: 0,
     right: 0,
+    height: 70,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,

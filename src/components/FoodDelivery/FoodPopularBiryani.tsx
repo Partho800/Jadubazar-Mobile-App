@@ -33,7 +33,7 @@ export interface FoodItem {
   categoryTag?: string;
 }
 
-const BIRYANI_PRODUCTS: FoodItem[] = foodData.biryaniProducts as FoodItem[];
+const BIRYANI_PRODUCTS: FoodItem[] = (foodData.biryaniProducts as FoodItem[]) || [];
 
 interface FoodPopularBiryaniProps {
   onAddToCart?: (item: FoodItem) => void;

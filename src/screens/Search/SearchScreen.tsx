@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -19,6 +19,8 @@ import { useService } from '../../context/ServiceContext';
 import { ProductDetailView } from '../../components/product/ProductDetailView';
 import { ServiceDetailView } from '../../components/Services/ServiceDetailView';
 import { AppText as Text } from '../../components/common/AppText';
+import { useGetRetailProductsQuery } from '../../api/rtk/retailApi';
+import { useGetFoodDishesQuery } from '../../api/rtk/foodApi';
 
 export interface SearchProductItem {
   id: string;
@@ -330,16 +332,81 @@ export const SearchScreen: React.FC = () => {
     }
   };
 
-  const filteredItems = SEARCH_DATABASE.filter((item) => {
-    if (!query.trim()) return false;
-    const q = query.trim().toLowerCase();
-    return (
+  const trimmedQuery = query.trim();
+  const { data: rtkRetailSearch } = useGetRetailProductsQuery(
+    { search: trimmedQuery, limit: 15 },
+    { skip: !trimmedQuery }
+  );
+  const { data: rtkFoodSearch } = useGetFoodDishesQuery(
+    { search: trimmedQuery, limit: 15 },
+    { skip: !trimmedQuery }
+  );
+
+  const liveResults: SearchProductItem[] = useMemo(() => {
+    const list: SearchProductItem[] = [];
+    if (rtkRetailSearch?.products && Array.isArray(rtkRetailSearch.products)) {
+      rtkRetailSearch.products.forEach((p: any) => {
+        list.push({
+          id: String(p.id),
+          name: p.title || p.name,
+          categoryKey: 'ecommerce',
+          categoryLabel: 'ECOMMERCE',
+          price: p.price || 0,
+          priceFormatted: `৳${p.price || 0}`,
+          oldPriceFormatted: p.oldPrice ? `৳${p.oldPrice}` : undefined,
+          imageUrl: p.imageUrl || '',
+          rating: p.rating || 4.5,
+          reviews: p.reviewsCount || 10,
+          brand: p.brand,
+          description: p.description || '',
+        });
+      });
+    }
+    if (rtkFoodSearch && Array.isArray(rtkFoodSearch)) {
+      rtkFoodSearch.forEach((d: any) => {
+        list.push({
+          id: String(d.id),
+          name: d.name || d.title,
+          categoryKey: 'food',
+          categoryLabel: 'FOOD',
+          price: d.price || 0,
+          priceFormatted: `৳${d.price || 0}`,
+          oldPriceFormatted: d.prevPrice ? `৳${d.prevPrice}` : undefined,
+          imageUrl: d.imageUrl || '',
+          rating: d.rating || 4.8,
+          reviews: d.reviews || 25,
+          brand: d.restaurantName,
+          description: d.description || '',
+        });
+      });
+    }
+    return list;
+  }, [rtkRetailSearch, rtkFoodSearch]);
+
+  const localFilteredItems = useMemo(() => {
+    if (!trimmedQuery) return [];
+    const q = trimmedQuery.toLowerCase();
+    return SEARCH_DATABASE.filter((item) =>
       item.name.toLowerCase().includes(q) ||
       item.categoryLabel.toLowerCase().includes(q) ||
       (item.brand && item.brand.toLowerCase().includes(q)) ||
       item.description.toLowerCase().includes(q)
     );
-  });
+  }, [trimmedQuery]);
+
+  // Combine live results + local items (deduplicated by name)
+  const filteredItems = useMemo(() => {
+    const seen = new Set<string>();
+    const combined: SearchProductItem[] = [];
+    [...liveResults, ...localFilteredItems].forEach((item) => {
+      const key = item.name.toLowerCase().trim();
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push(item);
+      }
+    });
+    return combined;
+  }, [liveResults, localFilteredItems]);
 
   if (selectedProduct) {
     return (

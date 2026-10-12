@@ -1,4 +1,6 @@
 import { storage } from '../storage/storage';
+import { store } from './index';
+import { hydrateWishlist } from './slices/wishlistSlice';
 
 export interface WishlistItem {
   id: string;
@@ -23,6 +25,7 @@ class WishlistStore {
       const saved = await storage.getItem(STORAGE_KEY);
       if (saved) {
         this.items = JSON.parse(saved);
+        store.dispatch(hydrateWishlist(this.items));
         this.notify();
       }
     } catch (e) {
@@ -32,6 +35,7 @@ class WishlistStore {
 
   private save() {
     storage.setItem(STORAGE_KEY, JSON.stringify(this.items));
+    store.dispatch(hydrateWishlist(this.items));
   }
 
   getItems(): WishlistItem[] {

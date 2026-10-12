@@ -1,5 +1,4 @@
-const categoryCatalogData: CatalogProductItem[] = [];
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -10,6 +9,7 @@ import {
   TouchableWithoutFeedback,
   useWindowDimensions,
   PanResponder,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
@@ -22,6 +22,10 @@ import { cartStore } from '../../store/cartStore';
 import { useProduct } from '../../context/ProductContext';
 import { useWishlist } from '../../hooks/useWishlist';
 import { ProductDetailView } from '../../components/product/ProductDetailView';
+import { retailService, resolveImageUrl } from '../../api/services/retail.service';
+import { foodService } from '../../api/services/food.service';
+import { useGetRetailCategoriesQuery, useGetRetailProductsQuery } from '../../api/rtk/retailApi';
+import { useGetFoodCategoriesQuery, useGetFoodDishesQuery } from '../../api/rtk/foodApi';
 
 export interface CatalogProductItem {
   id: string;
@@ -40,8 +44,6 @@ export interface CatalogProductItem {
   inStock: boolean;
 }
 
-const ALL_CATALOG_PRODUCTS: CatalogProductItem[] = categoryCatalogData as CatalogProductItem[];
-
 type SortOption = 'popularity' | 'price_low' | 'price_high' | 'rating' | 'newest';
 
 export const CategoryScreen: React.FC = () => {
@@ -55,21 +57,250 @@ export const CategoryScreen: React.FC = () => {
     activeCategoryColor,
     openCategorySheet,
   } = useCategory();
-  const { t } = useLanguage();
+  const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
+
+  const isFoodCategory = activeCategory === 'food';
+  const { data: retailCategoriesData } = useGetRetailCategoriesQuery(undefined, { skip: isFoodCategory });
+  const { data: retailProductsData } = useGetRetailProductsQuery({ limit: 100 }, { skip: isFoodCategory });
+  const { data: foodCategoriesData } = useGetFoodCategoriesQuery(undefined, { skip: !isFoodCategory });
+  const { data: foodDishesData } = useGetFoodDishesQuery({ limit: 100 }, { skip: !isFoodCategory });
+
+  // Dynamic products and categories from live API
+  const [allProducts, setAllProducts] = useState<CatalogProductItem[]>([]);
+  const [subcategories, setSubcategories] = useState<SubCategoryItem[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  // Sync RTK Retail Categories
+  useEffect(() => {
+    if (!isFoodCategory && retailCategoriesData?.categories) {
+      const mappedCats: SubCategoryItem[] = retailCategoriesData.categories.map((c: any) => ({
+        id: c.slug || c.id,
+        name: c.name,
+        nameBN: c.nameBn,
+        imageUrl: c.imageUrl,
+      }));
+      setSubcategories(mappedCats);
+    }
+  }, [isFoodCategory, retailCategoriesData]);
+
+  // Sync RTK Retail Products
+  useEffect(() => {
+    if (!isFoodCategory && retailProductsData?.products && retailProductsData.products.length > 0) {
+      const mappedProds: CatalogProductItem[] = retailProductsData.products.map((p: any) => {
+        const priceNum =
+          typeof p.salesPrice === 'number'
+            ? p.salesPrice
+            : typeof p.price === 'number'
+            ? p.price
+            : parseFloat(String(p.price || 0).replace(/[^0-9.]/g, '')) || 0;
+
+        const oldPriceNum =
+          typeof p.oldPrice === 'number'
+            ? p.oldPrice
+            : typeof p.prevPrice === 'number'
+            ? p.prevPrice
+            : parseFloat(String(p.oldPrice || p.prevPrice || 0).replace(/[^0-9.]/g, '')) || 0;
+
+        let discountBadge = p.discountBadge || p.badge || '';
+        if (!discountBadge && oldPriceNum > priceNum && oldPriceNum > 0) {
+          const pct = Math.round(((oldPriceNum - priceNum) / oldPriceNum) * 100);
+          if (pct > 0) discountBadge = `${pct}% OFF`;
+        }
+
+        return {
+          id: String(p.id),
+          brand: String(p.brand || p.category || 'JaduBazar').toUpperCase(),
+          title: isBangla && p.titleBn ? p.titleBn : p.title || p.name || '',
+          categoryKey: 'ecommerce',
+          subCategoryId: p.categorySlug || p.category,
+          subCategoryName: p.categoryName || p.categorySlug || p.category,
+          discountBadge: discountBadge || undefined,
+          originalPrice: oldPriceNum || priceNum,
+          price: priceNum,
+          rating: typeof p.rating === 'number' ? p.rating : 4.8,
+          reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+          specBadge: p.specBadge || p.badge || undefined,
+          imageUrl: resolveImageUrl(p.image || p.imageUrl || ''),
+          inStock: p.inStock !== false && !p.outOfStock,
+        };
+      });
+      setAllProducts(mappedProds);
+      setIsLoading(false);
+    }
+  }, [isFoodCategory, retailProductsData, isBangla]);
+
+  // Sync RTK Food Categories
+  useEffect(() => {
+    if (isFoodCategory && foodCategoriesData && foodCategoriesData.length > 0) {
+      const mappedCats: SubCategoryItem[] = foodCategoriesData.map((c: any) => ({
+        id: c.slug || c.id,
+        name: c.name || c.title,
+        nameBN: c.nameBn || c.titleBn,
+        imageUrl: c.imageUrl,
+      }));
+      setSubcategories(mappedCats);
+    }
+  }, [isFoodCategory, foodCategoriesData]);
+
+  // Sync RTK Food Dishes
+  useEffect(() => {
+    if (isFoodCategory && foodDishesData && foodDishesData.length > 0) {
+      const mappedProds: CatalogProductItem[] = foodDishesData.map((p: any) => ({
+        id: String(p.id),
+        brand: String(p.restaurant || 'JaduBazar Food').toUpperCase(),
+        title: isBangla && p.nameBn ? p.nameBn : p.name || p.title || '',
+        categoryKey: 'food',
+        subCategoryId: p.categorySlug || p.category,
+        subCategoryName: p.category || p.categorySlug,
+        discountBadge: p.discountBadge || undefined,
+        originalPrice: p.originalPrice || p.price,
+        price: p.price,
+        rating: typeof p.rating === 'number' ? p.rating : 4.8,
+        reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+        specBadge: p.isHot ? 'HOT' : undefined,
+        imageUrl: resolveImageUrl(p.imageUrl || p.image || ''),
+        inStock: !p.isOutOfStock,
+      }));
+      setAllProducts(mappedProds);
+      setIsLoading(false);
+    }
+  }, [isFoodCategory, foodDishesData, isBangla]);
+
+  // Fetch live products and categories from API (E-Commerce or Food)
+  useEffect(() => {
+    let isMounted = true;
+    setIsLoading(true);
+
+    if (activeCategory === 'food') {
+      Promise.allSettled([
+        foodService.getCategories(),
+        foodService.getDishes({ limit: 100 }),
+      ])
+        .then(([catsRes, prodsRes]) => {
+          if (!isMounted) return;
+
+          if (catsRes.status === 'fulfilled' && Array.isArray(catsRes.value) && catsRes.value.length > 0) {
+            const mappedCats: SubCategoryItem[] = catsRes.value.map((c: any) => ({
+              id: c.slug || c.id,
+              name: c.name || c.title,
+              nameBN: c.nameBn || c.titleBn,
+              imageUrl: c.imageUrl,
+            }));
+            setSubcategories(mappedCats);
+          }
+
+          if (prodsRes.status === 'fulfilled' && Array.isArray(prodsRes.value) && prodsRes.value.length > 0) {
+            const mappedProds: CatalogProductItem[] = prodsRes.value.map((p: any) => ({
+              id: String(p.id),
+              brand: String(p.restaurant || 'JaduBazar Food').toUpperCase(),
+              title: isBangla && p.nameBn ? p.nameBn : p.name || p.title || '',
+              categoryKey: 'food',
+              subCategoryId: p.categorySlug || p.category,
+              subCategoryName: p.category || p.categorySlug,
+              discountBadge: p.discountBadge || undefined,
+              originalPrice: p.originalPrice || p.price,
+              price: p.price,
+              rating: typeof p.rating === 'number' ? p.rating : 4.8,
+              reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+              specBadge: p.isHot ? 'HOT' : undefined,
+              imageUrl: resolveImageUrl(p.imageUrl || p.image || ''),
+              inStock: !p.isOutOfStock,
+            }));
+            setAllProducts(mappedProds);
+          }
+        })
+        .catch((err) => {
+          console.warn('[CategoryScreen] Failed to load food items:', err);
+        })
+        .finally(() => {
+          if (isMounted) setIsLoading(false);
+        });
+    } else {
+      Promise.allSettled([
+        retailService.getCategories(),
+        retailService.getAllCatalogProducts(),
+      ])
+        .then(([catsRes, prodsRes]) => {
+          if (!isMounted) return;
+
+          if (catsRes.status === 'fulfilled' && catsRes.value.success && Array.isArray(catsRes.value.categories)) {
+            const mappedCats: SubCategoryItem[] = catsRes.value.categories.map((c: any) => ({
+              id: c.slug || c.id,
+              name: c.name,
+              nameBN: c.nameBn,
+              imageUrl: c.imageUrl,
+            }));
+            setSubcategories(mappedCats);
+          }
+
+          if (prodsRes.status === 'fulfilled' && Array.isArray(prodsRes.value)) {
+            const mappedProds: CatalogProductItem[] = prodsRes.value.map((p: any) => {
+              const priceNum =
+                typeof p.salesPrice === 'number'
+                  ? p.salesPrice
+                  : typeof p.price === 'number'
+                  ? p.price
+                  : parseFloat(String(p.price || 0).replace(/[^0-9.]/g, '')) || 0;
+
+              const oldPriceNum =
+                typeof p.oldPrice === 'number'
+                  ? p.oldPrice
+                  : typeof p.prevPrice === 'number'
+                  ? p.prevPrice
+                  : parseFloat(String(p.oldPrice || p.prevPrice || 0).replace(/[^0-9.]/g, '')) || 0;
+
+              let discountBadge = p.discountBadge || p.badge || '';
+              if (!discountBadge && oldPriceNum > priceNum && oldPriceNum > 0) {
+                const pct = Math.round(((oldPriceNum - priceNum) / oldPriceNum) * 100);
+                if (pct > 0) discountBadge = `${pct}% OFF`;
+              }
+
+              return {
+                id: String(p.id),
+                brand: String(p.brand || p.category || 'JaduBazar').toUpperCase(),
+                title: isBangla && p.nameBn ? p.nameBn : p.name || p.title || '',
+                categoryKey: 'ecommerce',
+                subCategoryId: p.categorySlug || p.category,
+                subCategoryName: p.categoryName || p.categorySlug || p.category,
+                discountBadge: discountBadge || undefined,
+                originalPrice: oldPriceNum || priceNum,
+                price: priceNum,
+                rating: typeof p.rating === 'number' ? p.rating : 4.8,
+                reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+                specBadge: p.badge || undefined,
+                imageUrl: resolveImageUrl(p.image || p.imageUrl || ''),
+                inStock: p.inStock !== false && !p.outOfStock,
+              };
+            });
+            setAllProducts(mappedProds);
+          }
+        })
+        .catch((err) => {
+          console.warn('[CategoryScreen] Failed to load catalog products or categories:', err);
+        })
+        .finally(() => {
+          if (isMounted) setIsLoading(false);
+        });
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeCategory, isBangla]);
 
   // Dynamic Minimum & Maximum Prices for Active Category Products
   const catalogMinPrice = useMemo(() => {
-    const catProds = ALL_CATALOG_PRODUCTS.filter((p) => p.categoryKey === activeCategory);
+    const catProds = allProducts.filter((p) => p.categoryKey === activeCategory || activeCategory === 'ecommerce');
     if (catProds.length === 0) return 0;
     return Math.min(...catProds.map((p) => p.price));
-  }, [activeCategory]);
+  }, [allProducts, activeCategory]);
 
   const catalogMaxPrice = useMemo(() => {
-    const catProds = ALL_CATALOG_PRODUCTS.filter((p) => p.categoryKey === activeCategory);
+    const catProds = allProducts.filter((p) => p.categoryKey === activeCategory || activeCategory === 'ecommerce');
     if (catProds.length === 0) return 20000;
     return Math.max(...catProds.map((p) => p.price));
-  }, [activeCategory]);
+  }, [allProducts, activeCategory]);
 
   // State management
   const [selectedSubCat, setSelectedSubCatState] = useState<string | null>(activeSubCategory);
@@ -170,17 +401,19 @@ export const CategoryScreen: React.FC = () => {
 
   // Active Main Category Data
   const currentCategoryConfig = useMemo(() => {
-    return (
-      MAIN_CATEGORIES_DATA[activeCategory] || {
-        id: activeCategory,
-        labelKey: activeCategory,
-        title: activeCategory.toUpperCase(),
-        subtitle: 'Browse quality items',
-        color: activeCategoryColor,
-        subcategories: [],
-      }
-    );
-  }, [activeCategory, activeCategoryColor]);
+    const base = MAIN_CATEGORIES_DATA[activeCategory] || {
+      id: activeCategory,
+      labelKey: activeCategory,
+      title: activeCategory.toUpperCase(),
+      subtitle: 'Browse quality items',
+      color: activeCategoryColor,
+      subcategories: [],
+    };
+    return {
+      ...base,
+      subcategories: subcategories.length > 0 ? subcategories : base.subcategories,
+    };
+  }, [activeCategory, activeCategoryColor, subcategories]);
 
   // Breadcrumb Title Formatting
   const formattedCategoryName = useMemo(() => {
@@ -189,23 +422,25 @@ export const CategoryScreen: React.FC = () => {
 
   // Filtered and Sorted Product List
   const filteredProducts = useMemo(() => {
-    let list = ALL_CATALOG_PRODUCTS.filter((item) => item.categoryKey === activeCategory);
+    let list = allProducts.filter(
+      (item) => item.categoryKey === activeCategory || activeCategory === 'ecommerce'
+    );
 
     // 1. Subcategory Filter
     if (selectedSubCat && selectedSubCat !== 'all') {
-      const subLower = selectedSubCat.toLowerCase();
-      const matched = list.filter((item) => {
-        if (!item.subCategoryName) return false;
-        const itemSubLower = item.subCategoryName.toLowerCase();
+      const subLower = selectedSubCat.toLowerCase().trim();
+      list = list.filter((item) => {
+        const itemSubLower = (item.subCategoryName || '').toLowerCase().trim();
+        const itemIdLower = (item.subCategoryId || '').toLowerCase().trim();
         return (
           itemSubLower === subLower ||
+          itemIdLower === subLower ||
           itemSubLower.includes(subLower) ||
-          subLower.includes(itemSubLower)
+          subLower.includes(itemSubLower) ||
+          itemIdLower.includes(subLower) ||
+          subLower.includes(itemIdLower)
         );
       });
-      if (matched.length > 0) {
-        list = matched;
-      }
     }
 
     // 2. Price Range Bar Filter
@@ -413,13 +648,15 @@ export const CategoryScreen: React.FC = () => {
 
             {/* Subcategory Pills */}
             {currentCategoryConfig.subcategories.map((subCat) => {
-              const isSelected = selectedSubCat?.toLowerCase() === subCat.name.toLowerCase();
+              const isSelected =
+                selectedSubCat?.toLowerCase() === subCat.name.toLowerCase() ||
+                selectedSubCat?.toLowerCase() === subCat.id.toLowerCase();
 
               return (
                 <TouchableOpacity
                   key={subCat.id}
                   activeOpacity={0.85}
-                  onPress={() => setSelectedSubCat(subCat.name)}
+                  onPress={() => setSelectedSubCat(isSelected ? null : subCat.name)}
                   style={{
                     backgroundColor: isSelected ? activeCategoryColor : isDarkMode ? '#1E293B' : '#FFFFFF',
                     borderColor: isSelected ? activeCategoryColor : isDarkMode ? '#334155' : '#E2E8F0',
@@ -439,7 +676,7 @@ export const CategoryScreen: React.FC = () => {
                     }}
                     className="text-xs sm:text-sm font-extrabold"
                   >
-                    {subCat.name}
+                    {isBangla && subCat.nameBN ? subCat.nameBN : subCat.name}
                   </Text>
                 </TouchableOpacity>
               );

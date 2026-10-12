@@ -15,16 +15,19 @@ import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../../context/ThemeContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { AppText as Text } from '../../../components/common/AppText';
-
-import { authService } from '../../../api/services/auth.service';
+import { useForgotPasswordMutation } from '../../../api/rtk/authApi';
 
 export const ForgotPasswordScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const navigation = useNavigation<any>();
 
+  const [forgotPasswordMutation, { isLoading: isRtkResetLoading }] = useForgotPasswordMutation();
+
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const isSubmitting = isLoading || isRtkResetLoading;
 
   const logoSource = isDarkMode
     ? require('../../../assets/images/jadubazar-logo-dark.webp')
@@ -41,7 +44,7 @@ export const ForgotPasswordScreen: React.FC = () => {
 
     setIsLoading(true);
     try {
-      const res = await authService.forgotPassword(email.trim());
+      const res = await forgotPasswordMutation({ emailOrPhone: email.trim() }).unwrap();
       Alert.alert(
         isBangla ? 'সফল হয়েছে' : 'Success',
         res?.message ||
@@ -53,7 +56,7 @@ export const ForgotPasswordScreen: React.FC = () => {
     } catch (err: any) {
       Alert.alert(
         isBangla ? 'ব্যর্থ হয়েছে' : 'Request Failed',
-        err.message || (isBangla ? 'পাসওয়ার্ড রিসেট রিকোয়েস্ট পাঠানো যায়নি।' : 'Failed to send reset request.')
+        err?.data?.message || err?.message || (isBangla ? 'পাসওয়ার্ড রিসেট রিকোয়েস্ট পাঠানো যায়নি।' : 'Failed to send reset request.')
       );
     } finally {
       setIsLoading(false);
@@ -136,9 +139,9 @@ export const ForgotPasswordScreen: React.FC = () => {
           className="h-[54px] bg-[#FFBE00] rounded-2xl justify-center items-center mb-5"
           onPress={handleResetPassword}
           activeOpacity={0.88}
-          disabled={isLoading}
+          disabled={isSubmitting}
         >
-          {isLoading ? (
+          {isSubmitting ? (
             <ActivityIndicator size="small" color="#000000" />
           ) : (
             <Text className="text-black text-base font-black">

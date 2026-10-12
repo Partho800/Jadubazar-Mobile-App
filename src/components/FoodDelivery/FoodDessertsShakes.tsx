@@ -31,24 +31,33 @@ export interface DessertDishItem {
   prepTime?: string;
 }
 
-const DESSERT_DISHES: DessertDishItem[] = foodData.dessertDishes as DessertDishItem[];
+import { useLanguage } from '../../context/LanguageContext';
+
+const DESSERT_DISHES: DessertDishItem[] = (foodData.dessertDishes as DessertDishItem[]) || [];
 
 interface FoodDessertsShakesProps {
+  items?: DessertDishItem[];
   onAddToCart?: (item: DessertDishItem) => void;
   onViewAllPress?: () => void;
 }
 
 export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
+  items,
   onAddToCart,
   onViewAllPress,
 }) => {
   const { isDarkMode } = useTheme();
+  const { isBangla } = useLanguage();
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
   const scrollX = useRef<number>(0);
   const { isWishlisted, toggleWishlist } = useWishlist();
-
   const { openProductDetails } = useProduct();
+
+  const displayItems = items && items.length > 0 ? items : DESSERT_DISHES;
+  if (displayItems.length === 0) {
+    return null;
+  }
   const cardWidth = width >= 640 ? 260 : 225;
   const cardStep = cardWidth + 16;
 
@@ -144,7 +153,7 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
           gap: 16,
         }}
       >
-        {DESSERT_DISHES.map((item) => {
+        {displayItems.map((item) => {
           const isFaved = isWishlisted(item.id);
           return (
             <TouchableOpacity
@@ -194,7 +203,14 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
                 {/* Top Right Heart Wishlist Button */}
                 <TouchableOpacity
                   activeOpacity={0.8}
-                  onPress={() => toggleWishlist(item.id)}
+                  onPress={() =>
+                    toggleWishlist({
+                      id: item.id,
+                      title: item.name,
+                      price: item.price,
+                      imageUrl: item.imageUrl,
+                    })
+                  }
                   className="w-8 h-8 rounded-full bg-white/90 backdrop-blur-md items-center justify-center shadow-md absolute top-2 right-2 z-10"
                 >
                   <Ionicons
@@ -226,7 +242,7 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
                       numberOfLines={1}
                       className="text-slate-900 text-base sm:text-lg font-black flex-1"
                     >
-                      {item.name}
+                      {isBangla && (item as any).nameBn ? (item as any).nameBn : item.name}
                     </Text>
                     <View className="w-3.5 h-3.5 border border-emerald-600 items-center justify-center p-0.5 shrink-0">
                       <View className="w-1.5 h-1.5 rounded-full bg-emerald-600" />

@@ -16,6 +16,7 @@ import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
 
 import { useWishlist } from '../../hooks/useWishlist';
+import { ecommerceData } from '../../data/productsData';
 import { mapRetailProduct } from '../../api/services/retail.service';
 export interface BestSellerProductItem {
   id: string;
@@ -69,7 +70,7 @@ export const BestSellers: React.FC<BestSellersProps> = ({
             description: norm.description || norm.title,
           };
         })
-      : [];
+      : (ecommerceData?.bestSellers || []);
 
   const handleViewAll = () => {
     if (onViewAllPress) {

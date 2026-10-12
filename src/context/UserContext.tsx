@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { storage } from '../storage/storage';
 import { authService } from '../api/services/auth.service';
+import { store } from '../store';
+import { setCredentials, updateProfile as rtkUpdateProfile, logoutUser as rtkLogoutUser } from '../store/slices/authSlice';
 
 export interface UserProfile {
   id: string;
@@ -84,6 +86,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(parsed);
           setIsLoggedIn(true);
           setGlobalIsLoggedIn(true);
+          store.dispatch(setCredentials({ user: parsed, token: savedToken || undefined }));
 
           // Background sync profile with backend ERP without wiping out valid local data
           if (savedToken) {
@@ -104,6 +107,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     avatar: formatted.avatar ? formatted.avatar : prev.avatar,
                   };
                   storage.setItem(USER_STORAGE_KEY, JSON.stringify(updated));
+                  store.dispatch(rtkUpdateProfile(updated));
 
                   // Cache user details for future session restoration
                   if (updated.email) {
@@ -144,6 +148,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
 
       storage.setItem(USER_STORAGE_KEY, JSON.stringify(updated));
+      store.dispatch(rtkUpdateProfile(updated));
 
       // Cache updated profile by email and phone
       if (updated.email) {
@@ -183,6 +188,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       storage.setItem(AUTH_STORAGE_KEY, 'true');
       storage.setItem(USER_STORAGE_KEY, JSON.stringify(newUser));
+      store.dispatch(setCredentials({ user: newUser, token }));
 
       // Cache profile by email and phone for instant restoration on login
       if (newUser.email) {
@@ -214,6 +220,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoggedIn(false);
     setGlobalIsLoggedIn(false);
     setUser(emptyUser);
+    store.dispatch(rtkLogoutUser());
 
     // 3. Instantly wipe synchronous local storage so page reload never sees old session
     storage.removeItemSync(AUTH_STORAGE_KEY);

@@ -14,6 +14,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
+import { useValidateCouponMutation } from '../../api/rtk/orderApi';
 
 export interface OfferCouponItem {
   id: string;
@@ -136,6 +137,8 @@ export const OffersScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
 
+  const [validateCoupon] = useValidateCouponMutation();
+
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -147,6 +150,7 @@ export const OffersScreen: React.FC = () => {
       console.log('Clipboard error', e);
     }
     setCopiedCode(code);
+    validateCoupon({ code }).catch(() => {});
     Alert.alert(
       isBangla ? 'কুপন কপি হয়েছে!' : 'Coupon Copied!',
       isBangla ? `প্রোমো কোড "${code}" ক্লিপবোর্ডে কপি করা হয়েছে।` : `Promo code "${code}" copied to clipboard.`

@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useCategory } from '../../context/CategoryContext';
+import { useGetGroceryHomeQuery } from '../../api/rtk/groceryApi';
 import { GroceryHero } from './GroceryHero';
 import { GroceryShopByCategory } from './GroceryShopByCategory';
 import { GrocerySpecialSavings } from './GrocerySpecialSavings';
@@ -47,6 +48,7 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
 }) => {
   const navigation = useNavigation<any>();
   const { setActiveCategory, setActiveSubCategory } = useCategory();
+  const { data: groceryHomeData } = useGetGroceryHomeQuery();
 
   const handleCategoryClick = (catId?: string) => {
     setActiveCategory('grocery');

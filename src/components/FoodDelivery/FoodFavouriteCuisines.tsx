@@ -20,53 +20,27 @@ export interface FavouriteCuisineItem {
   imageUrl: string;
 }
 
-const CUISINE_ITEMS: FavouriteCuisineItem[] = [
-  {
-    id: 'fc-1',
-    title: 'Pre-Order Platters 👑',
-    imageUrl:
-      'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=700&q=80',
-  },
-  {
-    id: 'fc-2',
-    title: 'Breakfast ☕',
-    imageUrl:
-      'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?auto=format&fit=crop&w=700&q=80',
-  },
-  {
-    id: 'fc-3',
-    title: 'Evening Snacks 🥟',
-    imageUrl:
-      'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=700&q=80',
-  },
-  {
-    id: 'fc-4',
-    title: 'Late Night Cravings 🌙',
-    imageUrl:
-      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=700&q=80',
-  },
-  {
-    id: 'fc-5',
-    title: 'Desserts & Sweets 🍨',
-    imageUrl:
-      'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=700&q=80',
-  },
-];
-
 interface FoodFavouriteCuisinesProps {
+  categories?: FavouriteCuisineItem[];
   onCuisinePress?: (item: FavouriteCuisineItem) => void;
   onAllCuisinesPress?: () => void;
 }
 
 export const FoodFavouriteCuisines: React.FC<FoodFavouriteCuisinesProps> = ({
+  categories,
   onCuisinePress,
   onAllCuisinesPress,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
   const scrollX = useRef<number>(0);
+
+  const displayCuisines = categories && categories.length > 0 ? categories : [];
+  if (displayCuisines.length === 0) {
+    return null;
+  }
 
   const cardWidth = width >= 640 ? 250 : 220;
   const cardHeight = width >= 640 ? 320 : 285;
@@ -168,7 +142,7 @@ export const FoodFavouriteCuisines: React.FC<FoodFavouriteCuisinesProps> = ({
           gap: 16,
         }}
       >
-        {CUISINE_ITEMS.map((item) => (
+        {displayCuisines.map((item) => (
           <TouchableOpacity
             key={item.id}
             activeOpacity={0.9}
@@ -221,7 +195,7 @@ export const FoodFavouriteCuisines: React.FC<FoodFavouriteCuisinesProps> = ({
                 numberOfLines={2}
                 className="text-white text-lg sm:text-xl font-black drop-shadow-md leading-tight"
               >
-                {item.title}
+                {isBangla && (item as any).titleBn ? (item as any).titleBn : item.title}
               </Text>
 
               {/* Orange EXPLORE -> Link */}

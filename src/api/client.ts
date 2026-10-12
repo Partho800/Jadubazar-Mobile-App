@@ -56,19 +56,34 @@ export async function apiRequest<T = any>(
   }
 
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const fullUrl = `${baseUrl}${cleanEndpoint}`;
+  const normalizedBase = baseUrl.endsWith('/api/ecommerce')
+    ? baseUrl
+    : `${baseUrl}/api/ecommerce`;
+  const finalPath = cleanEndpoint.startsWith('/api/ecommerce')
+    ? cleanEndpoint.slice('/api/ecommerce'.length)
+    : cleanEndpoint;
+  const fullUrl = `${normalizedBase}${finalPath.startsWith('/') ? finalPath : `/${finalPath}`}`;
 
   try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
     const fetchOptions: RequestInit = {
       method,
       headers: resolvedHeaders,
+      signal: controller.signal,
     };
 
     if (body !== undefined && method !== 'GET') {
       fetchOptions.body = typeof body === 'string' ? body : JSON.stringify(body);
     }
 
-    const response = await fetch(fullUrl, fetchOptions);
+    let response: Response;
+    try {
+      response = await fetch(fullUrl, fetchOptions);
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     // 3. Handle 401 Unauthorized
     if (response.status === 401) {

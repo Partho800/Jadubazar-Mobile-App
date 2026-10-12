@@ -19,6 +19,7 @@ import { useUser } from '../../../context/UserContext';
 import { fonts } from '../../../theme/theme';
 import { DefaultUserAvatar } from '../DefaultUserAvatar';
 import { AppText as Text } from '../AppText';
+import { useLogoutMutation } from '../../../api/rtk/authApi';
 
 interface MenuDrawerModalProps {
   onNavigateToTab?: (tabName: string) => void;
@@ -30,6 +31,7 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
   const { isBangla } = useLanguage();
   const { user, isLoggedIn, loginUser, logoutUser } = useUser();
   const { activeCategoryColor } = useCategory();
+  const [logoutMutation] = useLogoutMutation();
 
   // Profile Menu active item state
   const [activeMenuItem, setActiveMenuItem] = useState<string>('settings');
@@ -310,9 +312,12 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
                       {/* LOG OUT BUTTON */}
                       <TouchableOpacity
                         activeOpacity={0.8}
-                        onPress={() => {
+                        onPress={async () => {
                           closeMenuDrawer();
-                          logoutUser();
+                          try {
+                            await logoutMutation().unwrap();
+                          } catch (e) {}
+                          await logoutUser();
                           rootNavigate('MainTabs', { screen: 'HomeTab' });
                         }}
                         className={`flex-row items-center gap-3.5 px-3.5 py-3 rounded-xl mt-2 ${

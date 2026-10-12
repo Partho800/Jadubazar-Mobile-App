@@ -22,7 +22,7 @@ export interface FoodDishItem {
   id: string;
   name: string;
   category: string;
-  filterCategory: 'platters' | 'breakfast' | 'evening';
+  filterCategory?: 'platters' | 'breakfast' | 'evening';
   price: number;
   originalPrice?: number;
   rating: number;
@@ -36,7 +36,7 @@ export interface FoodDishItem {
   prepTime?: string;
 }
 
-const SPECIAL_DISHES: FoodDishItem[] = foodData.specialDishes as FoodDishItem[];
+const SPECIAL_DISHES: FoodDishItem[] = (foodData.specialDishes as FoodDishItem[]) || [];
 
 const FILTER_PILLS = [
   { id: 'f1', label: 'All Dishes', iconName: 'restaurant-outline' },
@@ -46,16 +46,18 @@ const FILTER_PILLS = [
 ];
 
 interface FoodPopularSpecialsProps {
+  dishes?: FoodDishItem[];
   onAddToCart?: (item: FoodDishItem) => void;
   onViewAllPress?: () => void;
 }
 
 export const FoodPopularSpecials: React.FC<FoodPopularSpecialsProps> = ({
+  dishes,
   onAddToCart,
   onViewAllPress,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { t, isBangla } = useLanguage();
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { width } = useWindowDimensions();
@@ -80,7 +82,11 @@ export const FoodPopularSpecials: React.FC<FoodPopularSpecialsProps> = ({
   };
 
   // Filter products based on selected tab
-  const filteredDishes = SPECIAL_DISHES.filter((dish) => {
+  const sourceDishes = dishes && dishes.length > 0 ? dishes : SPECIAL_DISHES;
+  if (sourceDishes.length === 0) {
+    return null;
+  }
+  const filteredDishes = sourceDishes.filter((dish) => {
     if (activeFilter === 'f2') return dish.filterCategory === 'platters';
     if (activeFilter === 'f3') return dish.filterCategory === 'breakfast';
     if (activeFilter === 'f4') return dish.filterCategory === 'evening';
@@ -315,7 +321,7 @@ export const FoodPopularSpecials: React.FC<FoodPopularSpecialsProps> = ({
                       numberOfLines={1}
                       className="text-slate-900 text-base sm:text-lg font-black flex-1"
                     >
-                      {item.name}
+                      {isBangla && (item as any).nameBn ? (item as any).nameBn : item.name}
                     </Text>
                     <View className="w-3.5 h-3.5 border border-red-600 items-center justify-center p-0.5 shrink-0">
                       <View className="w-1.5 h-1.5 rounded-full bg-red-600" />

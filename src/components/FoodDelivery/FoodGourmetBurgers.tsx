@@ -33,24 +33,33 @@ export interface FastFoodDishItem {
   prepTime?: string;
 }
 
-const FAST_FOOD_DISHES: FastFoodDishItem[] = foodData.fastFoodDishes as FastFoodDishItem[];
+import { useLanguage } from '../../context/LanguageContext';
+
+const FAST_FOOD_DISHES: FastFoodDishItem[] = (foodData.fastFoodDishes as FastFoodDishItem[]) || [];
 
 interface FoodGourmetBurgersProps {
+  items?: FastFoodDishItem[];
   onAddToCart?: (item: FastFoodDishItem) => void;
   onViewAllPress?: () => void;
 }
 
 export const FoodGourmetBurgers: React.FC<FoodGourmetBurgersProps> = ({
+  items,
   onAddToCart,
   onViewAllPress,
 }) => {
   const { isDarkMode } = useTheme();
+  const { isBangla } = useLanguage();
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
   const scrollX = useRef<number>(0);
   const { isWishlisted, toggleWishlist } = useWishlist();
-
   const { openProductDetails } = useProduct();
+
+  const displayItems = items && items.length > 0 ? items : FAST_FOOD_DISHES;
+  if (displayItems.length === 0) {
+    return null;
+  }
   const cardWidth = width >= 640 ? 260 : 225;
   const cardStep = cardWidth + 16;
 
@@ -146,7 +155,7 @@ export const FoodGourmetBurgers: React.FC<FoodGourmetBurgersProps> = ({
           gap: 16,
         }}
       >
-        {FAST_FOOD_DISHES.map((item) => {
+        {displayItems.map((item) => {
           const isFaved = isWishlisted(item.id);
           return (
             <TouchableOpacity
@@ -255,7 +264,7 @@ export const FoodGourmetBurgers: React.FC<FoodGourmetBurgersProps> = ({
                       numberOfLines={1}
                       className="text-slate-900 text-base sm:text-lg font-black flex-1"
                     >
-                      {item.name}
+                      {isBangla && (item as any).nameBn ? (item as any).nameBn : item.name}
                     </Text>
                     <View className="w-3.5 h-3.5 border border-red-600 items-center justify-center p-0.5 shrink-0">
                       <View className="w-1.5 h-1.5 rounded-full bg-red-600" />

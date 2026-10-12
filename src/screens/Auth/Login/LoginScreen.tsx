@@ -18,6 +18,7 @@ import { AppText as Text } from '../../../components/common/AppText';
 import { GoogleIcon } from '../../../components/common/GoogleIcon';
 import { useGoogleSignIn } from '../useGoogleSignIn';
 import { authService } from '../../../api/services/auth.service';
+import { useLoginMutation, useRegisterMutation } from '../../../api/rtk/authApi';
 import { storage } from '../../../storage/storage';
 
 export const LoginScreen: React.FC = () => {
@@ -28,6 +29,9 @@ export const LoginScreen: React.FC = () => {
   const initialTab =
     route.name === 'Register' || route.params?.tab === 'register' ? 'register' : 'login';
 
+  const [loginMutation, { isLoading: isRtkLoginLoading }] = useLoginMutation();
+  const [registerMutation, { isLoading: isRtkRegisterLoading }] = useRegisterMutation();
+
   const [activeTab, setActiveTab] = useState<'login' | 'register'>(initialTab);
   const [emailOrPhone, setEmailOrPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -36,6 +40,8 @@ export const LoginScreen: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const isSubmitting = isLoading || isRtkLoginLoading || isRtkRegisterLoading;
 
   const { signIn: googleSignIn } = useGoogleSignIn({
     onSuccess: (googleUser) => {
@@ -101,10 +107,15 @@ export const LoginScreen: React.FC = () => {
     setIsLoading(true);
     try {
       if (activeTab === 'login') {
-        const res = await authService.login({
+        const res = await loginMutation({
           emailOrPhone: emailOrPhone.trim(),
           password: password,
-        });
+        }).unwrap();
+
+        if (!res?.token) {
+          const errMsg = res?.error || res?.message || 'Invalid email/phone or password';
+          throw new Error(typeof errMsg === 'string' ? errMsg : 'Invalid email/phone or password');
+        }
 
         const identifier = emailOrPhone.trim().toLowerCase();
         let cachedProfile: any = null;
@@ -160,7 +171,7 @@ export const LoginScreen: React.FC = () => {
           password: password,
         };
 
-        const res = await authService.register(regPayload);
+        const res = await registerMutation(regPayload).unwrap();
 
         // Cache registration details locally so they can never be lost
         const registeredProfile = {
@@ -186,7 +197,18 @@ export const LoginScreen: React.FC = () => {
         if (cleanEmail) formattedUser.email = cleanEmail;
         if (cleanPhone) formattedUser.phone = cleanPhone;
 
-        loginUser(formattedUser, res.token);
+        let token = res.token;
+        if (!token) {
+          try {
+            const loginRes = await loginMutation({
+              emailOrPhone: cleanEmail || cleanPhone || cleanName,
+              password: password,
+            }).unwrap();
+            token = loginRes?.token;
+          } catch (e) {}
+        }
+
+        loginUser(formattedUser, token);
 
         // Immediate redirect to Dashboard upon registration
         navigation.navigate('MainTabs', {
@@ -447,9 +469,9 @@ export const LoginScreen: React.FC = () => {
           className="h-[54px] bg-[#FFBE00] rounded-2xl justify-center items-center mb-6"
           onPress={handleAuthSubmit}
           activeOpacity={0.88}
-          disabled={isLoading}
+          disabled={isSubmitting}
         >
-          {isLoading ? (
+          {isSubmitting ? (
             <ActivityIndicator size="small" color="#000000" />
           ) : (
             <Text className="text-black text-base font-black">

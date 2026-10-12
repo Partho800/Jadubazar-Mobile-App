@@ -7,6 +7,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
 import { RiderChatModal } from '../../components/order/RiderChatModal';
+import { useGetOrderByIdQuery, useGetRiderByOrderQuery } from '../../api/rtk/orderApi';
 
 export const OrderTrackingScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -16,9 +17,16 @@ export const OrderTrackingScreen: React.FC = () => {
 
   const orderId = route.params?.orderId || 'JB-670457';
   const estimatedDelivery = route.params?.estimatedDelivery || (isBangla ? '৪৫ মিনিট' : '45 Minutes');
-  const riderName = 'Abul Hasan';
-  const riderPhone = '+8801712345678';
-  const riderAvatar = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
+
+  const { data: orderDetails } = useGetOrderByIdQuery(orderId, { skip: !orderId });
+  const { data: liveRider } = useGetRiderByOrderQuery(orderId, { skip: !orderId });
+
+  const riderName = liveRider?.name || orderDetails?.rider?.name || 'Abul Hasan';
+  const riderPhone = liveRider?.phone || orderDetails?.rider?.phone || '+8801712345678';
+  const riderAvatar =
+    liveRider?.avatar ||
+    orderDetails?.rider?.avatar ||
+    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
 
   const [currentStep] = useState<number>(2); // 1 = Confirmed, 2 = Preparing, 3 = Ready, 4 = Out for Delivery, 5 = Delivered
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);

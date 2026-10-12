@@ -153,23 +153,25 @@ export const SupportChatFloatingButton: React.FC = () => {
             styles.floatingButton,
             {
               backgroundColor: activeCategoryColor,
+              alignItems: 'center',
+              justifyContent: 'center',
             },
           ]}
-          className="cursor-pointer active:scale-95 transition-all items-center justify-center shadow-lg"
         >
           <Ionicons name="chatbubbles" size={23} color="#FFFFFF" />
           {/* Online green indicator dot */}
-          <View className="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-white absolute top-0.5 right-0.5" />
+          <View style={styles.onlineDot} />
         </TouchableOpacity>
       </View>
 
       {/* LIVE SUPPORT CHAT MODAL */}
-      <Modal
-        visible={isOpen}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setIsOpen(false)}
-      >
+      {isOpen && (
+        <Modal
+          visible={isOpen}
+          animationType="slide"
+          transparent={true}
+          onRequestClose={() => setIsOpen(false)}
+        >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={{ flex: 1 }}
@@ -417,6 +419,7 @@ export const SupportChatFloatingButton: React.FC = () => {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      )}
     </>
   );
 };
@@ -426,6 +429,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: Platform.OS === 'ios' ? 96 : 88,
     right: 16,
+    width: 50,
+    height: 50,
     zIndex: 9999,
   },
   floatingButton: {
@@ -436,5 +441,16 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 6,
+  },
+  onlineDot: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#34D399',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
 });

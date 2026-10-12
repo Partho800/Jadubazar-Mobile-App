@@ -18,6 +18,7 @@ import { Header } from '../../components/common/Header/Header';
 import { EmptyBagCard } from '../../components/common/EmptyBagCard';
 import { cartStore, CartItem } from '../../store/cartStore';
 import { AppText as Text } from '../../components/common/AppText';
+import { useValidateCartMutation } from '../../api/rtk/orderApi';
 
 export const CartScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -104,6 +105,8 @@ export const CartScreen: React.FC = () => {
     );
   };
 
+  const [validateCart] = useValidateCartMutation();
+
   const handleCheckout = () => {
     if (!isLoggedIn) {
       openMenuDrawer();
@@ -117,6 +120,17 @@ export const CartScreen: React.FC = () => {
       );
       return;
     }
+
+    try {
+      validateCart({
+        items: cartItems.filter((i) => selectedIds.includes(i.id)).map((i) => ({
+          id: i.id,
+          quantity: i.quantity,
+          price: i.price,
+        })),
+      }).catch((e) => console.log('[Cart] Validation note:', e));
+    } catch (e) {}
+
     try {
       navigation.navigate('CheckoutTab');
     } catch (e) {

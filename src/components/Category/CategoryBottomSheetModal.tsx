@@ -11,6 +11,7 @@ import {
   Dimensions,
   Platform,
   Animated,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useCategory, CATEGORY_COLORS } from '../../context/CategoryContext';
@@ -18,6 +19,12 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { rootNavigate } from '../../navigation/navigationRef';
 import { AppText as Text } from '../common/AppText';
+import { retailService } from '../../api/services/retail.service';
+import { foodService } from '../../api/services/food.service';
+import { useGetRetailCategoriesQuery } from '../../api/rtk/retailApi';
+import { useGetFoodCategoriesQuery } from '../../api/rtk/foodApi';
+
+import categoriesData from '../../data/categories.json';
 
 export interface SubCategoryItem {
   id: string;
@@ -36,13 +43,7 @@ export interface MainCategoryConfig {
   subcategories: SubCategoryItem[];
 }
 
-export const MAIN_CATEGORIES_DATA: Record<string, MainCategoryConfig> = {
-  food: { id: 'food', labelKey: 'foodDelivery', title: 'Food Delivery', subtitle: 'Delicious meals from top rated kitchens', color: '#FF6B00', subcategories: [] },
-  grocery: { id: 'grocery', labelKey: 'grocery', title: 'Grocery', subtitle: 'Fresh daily essentials & groceries delivered fast', color: '#059669', subcategories: [] },
-  ecommerce: { id: 'ecommerce', labelKey: 'ecommerce', title: 'E-Commerce', subtitle: 'Trending products, fashion & smart gadgets', color: '#2563EB', subcategories: [] },
-  pharmacy: { id: 'pharmacy', labelKey: 'pharmacy', title: 'Pharmacy', subtitle: 'Authentic medicines and healthcare essentials', color: '#009689', subcategories: [] },
-  services: { id: 'services', labelKey: 'services', title: 'Home Services', subtitle: 'Expert appliance repairs & cleanings at doorstep', color: '#432DD7', subcategories: [] },
-};
+export const MAIN_CATEGORIES_DATA: Record<string, MainCategoryConfig> = categoriesData as Record<string, MainCategoryConfig>;
 
 const TOP_CATEGORIES_ORDER = ['food', 'grocery', 'ecommerce', 'pharmacy', 'services'];
 const screenHeight = Dimensions.get('window').height;
@@ -111,6 +112,91 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
   const [selectedCatKey, setSelectedCatKey] = useState<string>(activeCategory || 'food');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isVisible, setIsVisible] = useState<boolean>(isCategorySheetOpen);
+  const [dynamicSubcategories, setDynamicSubcategories] = useState<Record<string, SubCategoryItem[]>>({});
+  const [isLoadingSubcats, setIsLoadingSubcats] = useState<boolean>(false);
+
+  const { data: rtkRetailCategories } = useGetRetailCategoriesQuery();
+  const { data: rtkFoodCategories } = useGetFoodCategoriesQuery();
+
+  // Sync RTK query categories when available
+  useEffect(() => {
+    const nextDynamic: Record<string, SubCategoryItem[]> = {};
+
+    if (rtkRetailCategories?.categories && Array.isArray(rtkRetailCategories.categories)) {
+      nextDynamic.ecommerce = rtkRetailCategories.categories.map((cat: any) => ({
+        id: cat.slug || cat.id,
+        name: cat.name,
+        nameBN: cat.nameBn,
+        imageUrl: cat.imageUrl,
+      }));
+    }
+
+    if (rtkFoodCategories && Array.isArray(rtkFoodCategories) && rtkFoodCategories.length > 0) {
+      nextDynamic.food = rtkFoodCategories.map((cat: any) => ({
+        id: cat.slug || cat.id,
+        name: cat.name || cat.title,
+        nameBN: cat.nameBn || cat.titleBn,
+        imageUrl: cat.imageUrl,
+      }));
+    }
+
+    if (Object.keys(nextDynamic).length > 0) {
+      setDynamicSubcategories((prev) => ({
+        ...prev,
+        ...nextDynamic,
+      }));
+      setIsLoadingSubcats(false);
+    }
+  }, [rtkRetailCategories, rtkFoodCategories]);
+
+  // Fetch dynamic categories from API (Retail & Food) fallback
+  useEffect(() => {
+    let isMounted = true;
+    setIsLoadingSubcats(true);
+
+    Promise.allSettled([
+      retailService.getCategories(),
+      foodService.getCategories(),
+    ])
+      .then(([retailRes, foodRes]) => {
+        if (!isMounted) return;
+
+        const nextDynamic: Record<string, SubCategoryItem[]> = {};
+
+        if (retailRes.status === 'fulfilled' && retailRes.value.success && Array.isArray(retailRes.value.categories)) {
+          nextDynamic.ecommerce = retailRes.value.categories.map((cat: any) => ({
+            id: cat.slug || cat.id,
+            name: cat.name,
+            nameBN: cat.nameBn,
+            imageUrl: cat.imageUrl,
+          }));
+        }
+
+        if (foodRes.status === 'fulfilled' && Array.isArray(foodRes.value) && foodRes.value.length > 0) {
+          nextDynamic.food = foodRes.value.map((cat: any) => ({
+            id: cat.slug || cat.id,
+            name: cat.name || cat.title,
+            nameBN: cat.nameBn || cat.titleBn,
+            imageUrl: cat.imageUrl,
+          }));
+        }
+
+        setDynamicSubcategories((prev) => ({
+          ...prev,
+          ...nextDynamic,
+        }));
+      })
+      .catch((err) => {
+        console.warn('[CategoryBottomSheetModal] Failed to load categories:', err);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingSubcats(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const translateY = useRef(new Animated.Value(screenHeight)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -163,10 +249,14 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
     });
   }, [closeCategorySheet, backdropOpacity, translateY]);
 
-  const currentCategoryData = useMemo(
-    () => MAIN_CATEGORIES_DATA[selectedCatKey] || MAIN_CATEGORIES_DATA.food,
-    [selectedCatKey]
-  );
+  const currentCategoryData = useMemo(() => {
+    const base = MAIN_CATEGORIES_DATA[selectedCatKey] || MAIN_CATEGORIES_DATA.food;
+    const dynamicList = dynamicSubcategories[selectedCatKey];
+    return {
+      ...base,
+      subcategories: dynamicList && dynamicList.length > 0 ? dynamicList : base.subcategories,
+    };
+  }, [selectedCatKey, dynamicSubcategories]);
 
   const handleCategoryTabPress = useCallback(
     (catId: string) => {
@@ -440,7 +530,21 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
             contentContainerStyle={{ paddingBottom: 24 }}
             showsVerticalScrollIndicator={true}
           >
-            {filteredSubcategories.length === 0 ? (
+            {isLoadingSubcats && filteredSubcategories.length === 0 ? (
+              <View className="items-center justify-center py-12">
+                <ActivityIndicator
+                  size="small"
+                  color={CATEGORY_COLORS[selectedCatKey] || '#2563EB'}
+                />
+                <Text
+                  className={`text-xs font-semibold text-center mt-3 ${
+                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  {isBangla ? 'ক্যাটাগরি লোড হচ্ছে...' : 'Loading categories...'}
+                </Text>
+              </View>
+            ) : filteredSubcategories.length === 0 ? (
               <View className="items-center justify-center py-10">
                 <Ionicons
                   name="search-outline"

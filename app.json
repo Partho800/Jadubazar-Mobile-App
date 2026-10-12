@@ -59,7 +59,9 @@
         {
           "locationAlwaysAndWhenInUsePermission": "Allow JaduBazar to use your location for delivery address detection."
         }
-      ]
+      ],
+      "expo-asset",
+      "expo-font"
     ]
   }
 }

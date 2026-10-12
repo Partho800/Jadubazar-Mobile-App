@@ -195,6 +195,8 @@ export const HeaderCategoryBar: React.FC<HeaderCategoryBarProps> = ({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled={true}
         contentContainerStyle={styles.categoryScrollContainer}
       >
         {CATEGORIES.map((cat) => {

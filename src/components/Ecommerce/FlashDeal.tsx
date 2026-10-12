@@ -5,10 +5,12 @@ import {
   ScrollView,
   Image,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useProduct } from '../../context/ProductContext';
+import { useCategory } from '../../context/CategoryContext';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
 
@@ -42,9 +44,18 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
   title,
   countdown,
 }) => {
+  const navigation = useNavigation<any>();
+  const { setActiveCategory } = useCategory();
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { openProductDetails } = useProduct();
+
+  const handleViewAll = () => {
+    setActiveCategory('ecommerce');
+    try {
+      navigation.navigate('OffersTab');
+    } catch (e) {}
+  };
 
   const [timeLeft, setTimeLeft] = useState({
     days: countdown?.days ?? 0,
@@ -88,30 +99,72 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
 
   const formatNumber = (num: number) => (num < 10 ? `0${num}` : `${num}`);
 
+const DEFAULT_FLASH_PRODUCTS: DealProduct[] = [
+  {
+    id: 'p1',
+    brand: 'APPLE',
+    name: 'iPhone 15 Pro Max 256GB',
+    discountBadge: '81% OFF',
+    originalPrice: '৳155,000',
+    salePrice: '৳125,000',
+    rating: 5,
+    image: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80',
+  },
+  {
+    id: 'p2',
+    brand: 'SAMSUNG',
+    name: 'Galaxy Watch 6 Classic',
+    discountBadge: '45% OFF',
+    originalPrice: '৳45,000',
+    salePrice: '৳28,500',
+    rating: 5,
+    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+  },
+  {
+    id: 'p3',
+    brand: 'SONY',
+    name: 'WH-1000XM5 Wireless Headphone',
+    discountBadge: '30% OFF',
+    originalPrice: '৳38,000',
+    salePrice: '৳29,900',
+    rating: 5,
+    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+  },
+  {
+    id: 'p4',
+    brand: 'NATIVE',
+    name: 'Leather Everyday Wallet',
+    discountBadge: '25% OFF',
+    originalPrice: '৳6,500',
+    salePrice: '৳4,800',
+    rating: 5,
+    image: 'https://images.unsplash.com/photo-1627123424574-724758594e93?auto=format&fit=crop&w=600&q=80',
+  },
+];
+
   const displayProducts: DealProduct[] =
     items && Array.isArray(items) && items.length > 0
       ? items.map((prod) => {
-          const norm = mapRetailProduct(prod);
-          return {
-            id: norm.id,
-            brand: norm.brand,
-            name: isBangla && norm.titleBn ? norm.titleBn : norm.title,
-            discountBadge: norm.discountBadge || (norm.discount ? `${norm.discount} OFF` : 'DEAL'),
-            originalPrice: norm.oldPrice,
-            salePrice: norm.price,
-            rating: norm.rating,
-            image: norm.imageUrl,
-          };
-        })
-      : [];
+        const norm = mapRetailProduct(prod);
+        return {
+          id: norm.id,
+          brand: norm.brand,
+          name: isBangla && norm.titleBn ? norm.titleBn : norm.title,
+          discountBadge: norm.discountBadge || (norm.discount ? `${norm.discount} OFF` : 'DEAL'),
+          originalPrice: norm.oldPrice,
+          salePrice: norm.price,
+          rating: norm.rating,
+          image: norm.imageUrl,
+        };
+      })
+      : DEFAULT_FLASH_PRODUCTS;
 
   return (
     <View
-      className={`rounded-3xl border p-4 mx-4 mb-6 ${
-        isDarkMode
+      className={`rounded-3xl border p-4 mx-4 mb-6 ${isDarkMode
           ? 'bg-slate-900 border-slate-800'
           : 'bg-blue-50/60 border-blue-100'
-      }`}
+        }`}
     >
       {/* Sleek Single-Row Header */}
       <View className="flex-row items-center justify-between mb-4 gap-2 flex-wrap">
@@ -160,7 +213,8 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
 
         <TouchableOpacity
           activeOpacity={0.7}
-          className="flex-row items-center px-2.5 py-1 rounded-xl bg-blue-600/10"
+          onPress={handleViewAll}
+          className="flex-row items-center px-2.5 py-1 rounded-xl bg-blue-600/10 cursor-pointer"
         >
           <Text className="text-xs font-extrabold text-blue-600 mr-0.5">
             {t('viewAll')}
@@ -174,6 +228,8 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled={true}
           contentContainerStyle={{ gap: 14, paddingRight: 4 }}
         >
           {displayProducts.map((prod) => (
@@ -193,11 +249,10 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
                 })
               }
               style={{ borderRadius: 14 }}
-              className={`w-[190px] h-[270px] border relative overflow-hidden shadow-sm ${
-                isDarkMode
+              className={`w-[190px] h-[270px] border relative overflow-hidden shadow-sm ${isDarkMode
                   ? 'bg-slate-800 border-slate-700'
                   : 'bg-white border-slate-200'
-              }`}
+                }`}
             >
               {prod.discountBadge ? (
                 <View className="absolute top-0 left-3 z-10">
@@ -223,9 +278,8 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
                 </Text>
                 <Text
                   numberOfLines={2}
-                  className={`text-xs font-bold leading-4 mt-0.5 ${
-                    isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                  }`}
+                  className={`text-xs font-bold leading-4 mt-0.5 ${isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                    }`}
                 >
                   {prod.name}
                 </Text>
@@ -246,9 +300,8 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
                   {prod.originalPrice}
                 </Text>
                 <Text
-                  className={`text-base font-black ${
-                    isDarkMode ? 'text-sky-400' : 'text-blue-700'
-                  }`}
+                  className={`text-base font-black ${isDarkMode ? 'text-sky-400' : 'text-blue-700'
+                    }`}
                 >
                   {prod.salePrice}
                 </Text>

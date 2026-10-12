@@ -18,6 +18,7 @@ import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
 import { useWishlist } from '../../hooks/useWishlist';
+import { ecommerceData } from '../../data/productsData';
 import { mapRetailProduct } from '../../api/services/retail.service';
 
 export interface BeautyProductItem {
@@ -55,7 +56,7 @@ export const BeautyCosmetics: React.FC<BeautyCosmeticsProps> = ({
   const displayProducts: BeautyProductItem[] =
     items && Array.isArray(items) && items.length > 0
       ? items.map(mapRetailProduct)
-      : [];
+      : (ecommerceData?.beautyCosmetics || []);
 
   const handleViewAll = () => {
     setActiveCategory('ecommerce');
@@ -181,13 +182,15 @@ export const BeautyCosmetics: React.FC<BeautyCosmeticsProps> = ({
       {/* Horizontal Scroll Product List or Empty State */}
       {displayProducts.length > 0 ? (
         <ScrollView
-        ref={scrollViewRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        contentContainerStyle={{ paddingLeft: 16, paddingRight: 8, gap: 14 }}
-      >
+          ref={scrollViewRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled={true}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={{ paddingLeft: 16, paddingRight: 8, gap: 14 }}
+        >
         {displayProducts.map((item) => {
           const isFav = isWishlisted(item.id);
           return (

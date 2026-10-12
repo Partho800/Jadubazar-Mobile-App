@@ -15,6 +15,7 @@ import { cartStore } from '../../store/cartStore';
 import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
+import { useGetRetailProductDetailQuery } from '../../api/rtk/retailApi';
 
 export const ProductDetailView: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -23,9 +24,16 @@ export const ProductDetailView: React.FC = () => {
   const { selectedProduct, closeProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
 
-  const product = selectedProduct || DEFAULT_IPHONE_PRODUCT;
+  const productSlug = (selectedProduct as any)?.slug || (selectedProduct?.id && !selectedProduct.id.startsWith('prod-') ? selectedProduct.id : '');
+  const { data: detailData } = useGetRetailProductDetailQuery(productSlug, {
+    skip: !productSlug,
+  });
 
-  const sizes = product.sizes || DEFAULT_IPHONE_PRODUCT.sizes || [];
+  const baseProduct = selectedProduct || DEFAULT_IPHONE_PRODUCT;
+  const product: any = detailData?.product ? { ...baseProduct, ...detailData.product } : baseProduct;
+
+  const sizes: { label?: string; price?: string; oldPrice?: string }[] =
+    product.sizes || DEFAULT_IPHONE_PRODUCT.sizes || [];
   const [selectedSizeIndex, setSelectedSizeIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const isFavorite = isWishlisted(product.id);
@@ -278,7 +286,7 @@ export const ProductDetailView: React.FC = () => {
 
           {/* Horizontal / Wrap Size Pills */}
           <View className="flex-row flex-wrap gap-2.5 mb-4">
-            {sizes.map((sz, idx) => {
+            {sizes.map((sz: any, idx: number) => {
               const isSelected = idx === selectedSizeIndex;
               return (
                 <TouchableOpacity

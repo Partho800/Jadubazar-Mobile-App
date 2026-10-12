@@ -18,6 +18,7 @@ import { useCategory } from '../../context/CategoryContext';
 import { requestCallPermission } from '../../utils/permissionHelper';
 import { AppText as Text } from '../common/AppText';
 import { DefaultUserAvatar } from '../common/DefaultUserAvatar';
+import { useSendRiderMessageMutation } from '../../api/rtk/orderApi';
 
 export interface ChatMessage {
   id: string;
@@ -47,6 +48,7 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
   const { isBangla } = useLanguage();
   const { activeCategoryColor } = useCategory();
 
+  const [sendRiderMessageMutation] = useSendRiderMessageMutation();
   const [inputText, setInputText] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -131,6 +133,13 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
 
     setMessages((prev) => [...prev, newMsg]);
     if (!textToSend) setInputText('');
+
+    // Dispatch message to backend via RTK mutation
+    if (orderId) {
+      sendRiderMessageMutation({ orderId, message: text.trim() }).catch((err) =>
+        console.log('[RiderChatModal] Message send note:', err)
+      );
+    }
 
     // Simulated Rider reply
     setTimeout(() => {

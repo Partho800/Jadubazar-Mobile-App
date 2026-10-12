@@ -121,6 +121,71 @@ const CATEGORY_BN_MAP: Record<string, string> = {
   'flash-deals': 'ফ্ল্যাশ ডিল',
 };
 
+const DEFAULT_RETAIL_BANNER = {
+  badge: 'NEW COLLECTION 2026',
+  badgeBn: 'নতুন কালেকশন ২০২৬',
+  title: 'Elevate Your Everyday Accessories',
+  titleBn: 'আপনার প্রতিদিনের অ্যাক্সেসরিজ উন্নত করুন',
+  subtitle: 'Explore the most curated collection of modern lifestyle gear, smart electronics, and essentials with fast doorstep delivery.',
+  subtitleBn: 'সেরা টেক গ্যাজেট, আধুনিক ফ্যাশন পোশাক এবং প্রিমিয়াম অ্যাক্সেসরিজ উপভোগ করুন দ্রুত হোম ডেলিভারিতে।',
+  ctaPrimary: {
+    label: 'Shop Now',
+    labelBn: 'এখনই কিনুন',
+    link: '/products?mode=ecommerce',
+  },
+  ctaSecondary: {
+    label: 'Explore Deals',
+    labelBn: 'অফারসমূহ দেখুন',
+    link: '/products?mode=ecommerce&promo=flash',
+  },
+  reviewsScore: 4.9,
+  reviewsCount: '12,400+ Verified Buyers',
+  reviewsCountBn: '১২,৪০০+ ভেরিফাইড ক্রেতা',
+  bgImage: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80',
+  showPromoBadge: true,
+  promoBadgePrefix: 'Up To',
+  promoBadgePrefixBn: 'সর্বোচ্চ',
+  promoBadgeValue: '50%',
+  promoBadgeValueBn: '৫০%',
+  promoBadgeSuffix: 'Off',
+  promoBadgeSuffixBn: 'ছাড়',
+  promoBadgeBg: '#eb9824',
+};
+
+const DEFAULT_TOP_BANNER = {
+  banner1: {
+    badge: 'Limited Time Offer',
+    badgeBn: 'সীমিত সময়ের অফার',
+    title: 'Up To 70% Off',
+    titleBn: '৭০% পর্যন্ত ছাড়',
+    subtitle: 'Limited time discount on our signature tech and luxury lifestyle selections.',
+    subtitleBn: 'সীমিত সময়ের জন্য বিশেষ ছাড় প্রিমিয়াম গ্যাজেট ও লাইফস্টাইল সামগ্রীতে।',
+    ctaText: 'Shop Sale',
+    ctaTextBn: 'অফার দেখুন',
+    link: '/products?mode=ecommerce&promo=flash',
+    hoursLeft: 14,
+    minutesLeft: 45,
+    secondsLeft: 45,
+    gradient: 'from-blue-600 to-indigo-900',
+    image: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=800&auto=format&fit=crop&q=80',
+  },
+  banner2: {
+    badge: 'New Season Fits',
+    badgeBn: 'নতুন সিজন কালেকশন',
+    title: 'Trendy Fashion & Apparel',
+    titleBn: 'ট্রেন্ডি ফ্যাশন ও পোশাক',
+    subtitle: 'Upgrade your wardrobe with latest clothing, shoes, and luxury fits',
+    subtitleBn: 'আধুনিক পোশাক, ট্রেন্ডি জুতো ও প্রিমিয়াম ফ্যাশন কালেকশন',
+    ctaText: 'Explore Now',
+    ctaTextBn: 'কালেকশন দেখুন',
+    link: '/products?mode=ecommerce&category=fashion',
+    discountBadge: '70% Off',
+    discountBadgeBn: '৭০% ছাড়',
+    gradient: 'from-orange-500 to-rose-700',
+    image: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&auto=format&fit=crop&q=80',
+  },
+};
+
 export function mapRetailProduct(raw: any) {
   if (!raw) return raw;
   const id = String(raw.id || raw._id || Math.random().toString(36).substring(7));
@@ -215,12 +280,20 @@ export function mapRetailProduct(raw: any) {
       typeof raw.reviewsCount === 'number'
         ? raw.reviewsCount
         : typeof raw.reviews === 'number'
-        ? raw.reviews
-        : 24,
+          ? raw.reviews
+          : 24,
     discount: String(discount).replace(/\s*off/i, '').trim(),
     discountBadge,
-    weight: raw.weight || raw.unit || '',
-    description: raw.description || '',
+    weight: typeof raw.weight === 'string'
+      ? raw.weight
+      : typeof raw.unit === 'object' && raw.unit !== null
+        ? String(raw.unit.symbol || raw.unit.details || '')
+        : typeof raw.unit === 'string'
+          ? raw.unit
+          : typeof raw.weight === 'number'
+            ? `${raw.weight}g`
+            : '',
+    description: typeof raw.description === 'string' ? raw.description : '',
     colors: Array.isArray(raw.colors) ? raw.colors : [],
     sizes: Array.isArray(raw.sizes) ? raw.sizes : [],
     availableStock: raw.availableStock,
@@ -275,8 +348,8 @@ export const retailService = {
       const list = Array.isArray(res?.megaMenu)
         ? res.megaMenu
         : Array.isArray(res?.data?.megaMenu)
-        ? res.data.megaMenu
-        : [];
+          ? res.data.megaMenu
+          : [];
       if (list.length > 0) {
         await storage.setItem(STORAGE_KEY_RETAIL_CATALOG, JSON.stringify(list));
       }
@@ -286,7 +359,7 @@ export const retailService = {
       try {
         const cached = await storage.getItem(STORAGE_KEY_RETAIL_CATALOG);
         if (cached) return JSON.parse(cached);
-      } catch (err) {}
+      } catch (err) { }
       return [];
     }
   },
@@ -315,10 +388,33 @@ export const retailService = {
         megaMenuList = await this.getMegaMenu();
       }
 
-      const normalized: RetailHomeResponse =
+      let cachedHome: RetailHomeResponse | null = null;
+      if (!homeDataRaw || !homeDataRaw.banner) {
+        try {
+          const cachedStr = await storage.getItem(STORAGE_KEY_RETAIL_HOME);
+          if (cachedStr) {
+            cachedHome = JSON.parse(cachedStr);
+          }
+        } catch (e) {}
+      }
+
+      const rawPayload =
         homeDataRaw?.data && typeof homeDataRaw.data === 'object' && !Array.isArray(homeDataRaw.data)
           ? { ...homeDataRaw, ...homeDataRaw.data }
-          : homeDataRaw || ({} as any);
+          : homeDataRaw || {};
+
+      const normalized: RetailHomeResponse = {
+        success: true,
+        ...(cachedHome || {}),
+        ...rawPayload,
+      };
+
+      if (!normalized.banner || !normalized.banner.title) {
+        normalized.banner = cachedHome?.banner || DEFAULT_RETAIL_BANNER;
+      }
+      if (!normalized.topBanner || !normalized.topBanner.banner1) {
+        normalized.topBanner = cachedHome?.topBanner || DEFAULT_TOP_BANNER;
+      }
 
       // Category lookups from API catalog
       const techGadgets = megaMenuList.find(
@@ -421,6 +517,42 @@ export const retailService = {
         ];
       }
 
+      // 10. Fallback: If still empty (e.g. megaMenu was empty), fetch from live /retail/products
+      if (
+        (!normalized.flashDeals.items || normalized.flashDeals.items.length === 0) &&
+        (!normalized.gadgets || normalized.gadgets.length === 0)
+      ) {
+        try {
+          const prodsRes = await this.getProducts({ limit: 20 });
+          if (Array.isArray(prodsRes.products) && prodsRes.products.length > 0) {
+            if (!normalized.flashDeals.items?.length) {
+              normalized.flashDeals.items = prodsRes.products.slice(0, 8);
+            }
+            if (!normalized.gadgets?.length) {
+              normalized.gadgets = prodsRes.products.slice(0, 8);
+            }
+            if (!normalized.fashion?.length) {
+              normalized.fashion = prodsRes.products.slice(4, 12);
+            }
+            if (!normalized.newArrivals?.length) {
+              normalized.newArrivals = prodsRes.products.slice(0, 10);
+            }
+            if (!normalized.bestSellers?.length) {
+              normalized.bestSellers = prodsRes.products.slice(2, 6);
+            }
+            if (!normalized.accessories?.length) {
+              normalized.accessories = prodsRes.products.slice(6, 12);
+            }
+            if (!normalized.beauty?.length) {
+              normalized.beauty = prodsRes.products.slice(8, 14);
+            }
+            if (!normalized.homeDecoration?.length) {
+              normalized.homeDecoration = prodsRes.products.slice(10, 16);
+            }
+          }
+        } catch (prodErr) {}
+      }
+
       // Resolve Banner Images
       if (normalized?.banner?.bgImage) {
         normalized.banner.bgImage = resolveImageUrl(normalized.banner.bgImage);
@@ -447,7 +579,10 @@ export const retailService = {
       } catch (cacheErr) {}
 
       return {
-        success: false,
+        success: true,
+        banner: DEFAULT_RETAIL_BANNER,
+        topBanner: DEFAULT_TOP_BANNER,
+        flashDeals: { items: [] },
         categories: [],
         gadgets: [],
         newArrivals: [],
@@ -512,8 +647,8 @@ export const retailService = {
       const fetchedProducts = Array.isArray(data?.products)
         ? data.products
         : Array.isArray(data?.data)
-        ? data.data
-        : [];
+          ? data.data
+          : [];
 
       if (fetchedProducts.length > 0) {
         return {
@@ -660,8 +795,8 @@ export const retailService = {
       const cats = Array.isArray(data?.categories)
         ? data.categories
         : Array.isArray(data?.data)
-        ? data.data
-        : [];
+          ? data.data
+          : [];
 
       if (cats.length > 0) {
         await storage.setItem(STORAGE_KEY_RETAIL_CATEGORIES, JSON.stringify(cats));
@@ -693,7 +828,7 @@ export const retailService = {
     try {
       const cached = await storage.getItem(STORAGE_KEY_RETAIL_CATEGORIES);
       if (cached) return { success: true, categories: JSON.parse(cached) };
-    } catch (e) {}
+    } catch (e) { }
 
     return { success: false, categories: [] };
   },
@@ -715,8 +850,8 @@ export const retailService = {
       const b = Array.isArray(data?.brands)
         ? data.brands
         : Array.isArray(data?.data)
-        ? data.data
-        : [];
+          ? data.data
+          : [];
 
       if (b.length > 0) {
         await storage.setItem(STORAGE_KEY_RETAIL_BRANDS, JSON.stringify(b));
@@ -759,12 +894,12 @@ export const retailService = {
       const items = Array.isArray(data?.flashDeals)
         ? data.flashDeals
         : Array.isArray(data?.products)
-        ? data.products
-        : Array.isArray(data?.data)
-        ? data.data
-        : [];
+          ? data.products
+          : Array.isArray(data?.data)
+            ? data.data
+            : [];
       if (items.length > 0) return items;
-    } catch (e) {}
+    } catch (e) { }
 
     const menu = await this.getMegaMenu();
     const fdCat = menu.find((c) => c.slug === 'flash-deals' || c.id === 'flash-deals');
@@ -784,12 +919,12 @@ export const retailService = {
       const items = Array.isArray(data?.bestSellers)
         ? data.bestSellers
         : Array.isArray(data?.products)
-        ? data.products
-        : Array.isArray(data?.data)
-        ? data.data
-        : [];
+          ? data.products
+          : Array.isArray(data?.data)
+            ? data.data
+            : [];
       if (items.length > 0) return items;
-    } catch (e) {}
+    } catch (e) { }
 
     const all = await this.getAllCatalogProducts();
     return all.filter((p) => (p.rating ?? 0) >= 4.8 || p.badge).slice(0, limit);
@@ -808,12 +943,12 @@ export const retailService = {
       const items = Array.isArray(data?.newArrivals)
         ? data.newArrivals
         : Array.isArray(data?.products)
-        ? data.products
-        : Array.isArray(data?.data)
-        ? data.data
-        : [];
+          ? data.products
+          : Array.isArray(data?.data)
+            ? data.data
+            : [];
       if (items.length > 0) return items;
-    } catch (e) {}
+    } catch (e) { }
 
     const menu = await this.getMegaMenu();
     const shoes = menu.find((c) => c.slug === 'shoes-footwear');

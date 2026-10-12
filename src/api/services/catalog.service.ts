@@ -9,6 +9,7 @@
  */
 
 import { retailService } from './retail.service';
+import { foodService } from './food.service';
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
 
@@ -21,6 +22,14 @@ export const catalogService = {
   getRetailCategories: () => retailService.getCategories(),
   getRetailBrands: () => retailService.getBrands(),
 
+  // Food Delivery Vertical
+  food: foodService,
+  getFoodRestaurants: (filter?: any) => foodService.getRestaurants(filter),
+  getFoodRestaurantDetail: (slug: string) => foodService.getRestaurantDetail(slug),
+  getFoodDishes: (filter?: any) => foodService.getDishes(filter),
+  getFoodCategories: () => foodService.getCategories(),
+  getFoodPageFeed: () => foodService.getFoodPageFeed(),
+
   // Grocery Vertical
   getGroceryHome: () =>
     apiRequest(API_ENDPOINTS.CATALOG.GROCERY.HOME, { method: 'GET', requiresAuth: false }),
@@ -28,16 +37,6 @@ export const catalogService = {
     apiRequest(API_ENDPOINTS.CATALOG.GROCERY.PRODUCTS, { method: 'GET', requiresAuth: false }),
   getGroceryCategories: () =>
     apiRequest(API_ENDPOINTS.CATALOG.GROCERY.CATEGORIES, { method: 'GET', requiresAuth: false }),
-
-  // Food Delivery Vertical
-  getFoodRestaurants: () =>
-    apiRequest(API_ENDPOINTS.CATALOG.FOOD.RESTAURANTS, { method: 'GET', requiresAuth: false }),
-  getFoodRestaurantDetail: (slug: string) =>
-    apiRequest(API_ENDPOINTS.CATALOG.FOOD.RESTAURANT_DETAIL(slug), { method: 'GET', requiresAuth: false }),
-  getFoodDishes: () =>
-    apiRequest(API_ENDPOINTS.CATALOG.FOOD.DISHES, { method: 'GET', requiresAuth: false }),
-  getFoodCategories: () =>
-    apiRequest(API_ENDPOINTS.CATALOG.FOOD.CATEGORIES, { method: 'GET', requiresAuth: false }),
 
   // Pharmacy Vertical
   getPharmacyProducts: () =>
@@ -54,4 +53,4 @@ export const catalogService = {
     apiRequest(API_ENDPOINTS.CATALOG.SERVICES.SLOTS, { method: 'GET', requiresAuth: false }),
 };
 
-export { retailService };
+export { retailService, foodService };

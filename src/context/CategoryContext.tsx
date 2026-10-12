@@ -16,17 +16,10 @@ const STORAGE_KEY = 'activeCategory';
 const VALID_CATEGORIES = ['ecommerce', 'grocery', 'food', 'pharmacy', 'services'];
 
 const getInitialCategory = (): string => {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved && VALID_CATEGORIES.includes(saved)) {
-        return saved;
-      }
-    }
-  } catch (e) {
-    console.error('Error reading initial category from localStorage:', e);
-  }
-  return 'ecommerce'; // Default to E-Commerce for first-time website visitors!
+  // On mobile (React Native / Expo Go), window.localStorage does not exist.
+  // We always start with 'ecommerce' and load the saved value asynchronously
+  // in the CategoryProvider useEffect via AsyncStorage (storage.getItem).
+  return 'ecommerce';
 };
 
 interface CategoryContextType {
@@ -63,14 +56,7 @@ export const CategoryProvider: React.FC<{ children: ReactNode }> = ({ children }
     setActiveCategoryState(category);
     setActiveSubCategory(null); // Reset subcategory when category changes
     setIsCategoryLoading(false);
-
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(STORAGE_KEY, category);
-      }
-    } catch (e) {
-      console.error('Error writing category to localStorage:', e);
-    }
+    // Persist via cross-platform AsyncStorage wrapper (works on mobile & web)
     storage.setItem(STORAGE_KEY, category);
   }, []);
 

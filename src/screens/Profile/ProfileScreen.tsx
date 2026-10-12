@@ -27,6 +27,14 @@ import { DefaultUserAvatar } from '../../components/common/DefaultUserAvatar';
 import { storage } from '../../storage/storage';
 import { authService } from '../../api/services/auth.service';
 import { addressService } from '../../api/services/address.service';
+import { useChangePasswordMutation } from '../../api/rtk/authApi';
+import {
+  useGetAddressesQuery,
+  useAddAddressMutation,
+  useUpdateAddressMutation,
+  useDeleteAddressMutation,
+  useSetDefaultAddressMutation,
+} from '../../api/rtk/addressApi';
 
 export interface SavedAddressItem {
   id: string;
@@ -128,11 +136,34 @@ export const ProfileScreen: React.FC = () => {
     return matchesFilter && matchesSearch;
   });
 
+  // RTK Query Hooks for Auth & Addresses
+  const [changePasswordMutation, { isLoading: isRtkChangingPassword }] = useChangePasswordMutation();
+  const { data: rtkAddresses, isLoading: isRtkAddressesLoading, refetch: refetchAddresses } = useGetAddressesQuery();
+  const [addAddressMutation] = useAddAddressMutation();
+  const [updateAddressMutation] = useUpdateAddressMutation();
+  const [deleteAddressMutation] = useDeleteAddressMutation();
+  const [setDefaultAddressMutation] = useSetDefaultAddressMutation();
+
   // Saved Addresses State (Populated from backend API with offline cache)
   const [savedAddresses, setSavedAddresses] = useState<SavedAddressItem[]>([]);
   const [isAddressLoading, setIsAddressLoading] = useState(false);
   const [isAddressSaving, setIsAddressSaving] = useState(false);
   const [isDefaultCheckbox, setIsDefaultCheckbox] = useState(false);
+
+  // Sync RTK Addresses cache with screen state
+  useEffect(() => {
+    if (rtkAddresses && Array.isArray(rtkAddresses)) {
+      const mapped: SavedAddressItem[] = rtkAddresses.map((a: any) => ({
+        id: String(a.id),
+        title: a.title || 'Home',
+        icon: (a.title === 'Home' ? 'home-outline' : a.title === 'Office' ? 'briefcase-outline' : 'location-outline') as keyof typeof Ionicons.glyphMap,
+        addressLine: a.addressLine || '',
+        isDefault: Boolean(a.isDefault),
+      }));
+      setSavedAddresses(mapped);
+      updateUser({ savedAddressesCount: mapped.length });
+    }
+  }, [rtkAddresses, updateUser]);
 
   // Add/Edit Address Form State
   const [isAddingAddress, setIsAddingAddress] = useState(false);
@@ -143,6 +174,7 @@ export const ProfileScreen: React.FC = () => {
   const loadAddresses = useCallback(async () => {
     try {
       setIsAddressLoading(true);
+      await refetchAddresses();
       const list = await addressService.getAddresses();
       setSavedAddresses(list);
       updateUser({ savedAddressesCount: list.length });
@@ -151,7 +183,7 @@ export const ProfileScreen: React.FC = () => {
     } finally {
       setIsAddressLoading(false);
     }
-  }, [updateUser]);
+  }, [refetchAddresses, updateUser]);
 
   useEffect(() => {
     if (activeTab === 'addresses') {
@@ -207,10 +239,10 @@ export const ProfileScreen: React.FC = () => {
     }
     setIsChangingPassword(true);
     try {
-      const res = await authService.changePassword({
+      const res = await changePasswordMutation({
         currentPassword: currentPassword.trim(),
         newPassword: newPassword.trim(),
-      });
+      }).unwrap();
       Alert.alert(
         isBangla ? 'সফল হয়েছে' : 'Success',
         res?.message || (isBangla ? 'পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে।' : 'Password changed successfully.')
@@ -222,7 +254,7 @@ export const ProfileScreen: React.FC = () => {
     } catch (err: any) {
       Alert.alert(
         isBangla ? 'ব্যর্থ হয়েছে' : 'Failed',
-        err.message || (isBangla ? 'পাসওয়ার্ড পরিবর্তন করা যায়নি।' : 'Failed to change password.')
+        err?.data?.message || err?.message || (isBangla ? 'পাসওয়ার্ড পরিবর্তন করা যায়নি।' : 'Failed to change password.')
       );
     } finally {
       setIsChangingPassword(false);
@@ -314,9 +346,12 @@ export const ProfileScreen: React.FC = () => {
 
   const handleSetDefaultAddress = async (id: string) => {
     try {
-      await addressService.setDefaultAddress(id);
+      await setDefaultAddressMutation(id).unwrap();
     } catch (e) {
-      console.warn('Backend setDefault failed, updating locally:', e);
+      console.warn('Backend setDefault failed, attempting fallback:', e);
+      try {
+        await addressService.setDefaultAddress(id);
+      } catch (err) {}
     }
     setSavedAddresses((prev) =>
       prev.map((a) => ({
@@ -337,9 +372,12 @@ export const ProfileScreen: React.FC = () => {
 
     const executeDelete = async () => {
       try {
-        await addressService.deleteAddress(id);
+        await deleteAddressMutation(id).unwrap();
       } catch (e) {
-        console.warn('Backend delete address failed, removing locally:', e);
+        console.warn('Backend delete address failed, attempting fallback:', e);
+        try {
+          await addressService.deleteAddress(id);
+        } catch (err) {}
       }
       setSavedAddresses((prev) => {
         const updated = prev.filter((a) => a.id !== id);
@@ -387,15 +425,18 @@ export const ProfileScreen: React.FC = () => {
     setIsAddressSaving(true);
     try {
       if (editingAddressId) {
-        // Update existing address (PATCH /api/ecommerce/client/addresses/[id])
-        await addressService.updateAddress(editingAddressId, {
-          title: newLabel,
-          addressLine: newAddressDetails.trim(),
-          isDefault: isDefaultCheckbox,
-        });
+        // Update existing address via RTK Query (PATCH /api/ecommerce/client/addresses/[id])
+        await updateAddressMutation({
+          id: editingAddressId,
+          data: {
+            title: newLabel,
+            addressLine: newAddressDetails.trim(),
+            isDefault: isDefaultCheckbox,
+          },
+        }).unwrap();
 
         if (isDefaultCheckbox) {
-          await addressService.setDefaultAddress(editingAddressId).catch(() => {});
+          await setDefaultAddressMutation(editingAddressId).unwrap().catch(() => {});
         }
 
         setSavedAddresses((prev) =>
@@ -419,13 +460,13 @@ export const ProfileScreen: React.FC = () => {
         }
         setEditingAddressId(null);
       } else {
-        // Add new address (POST /api/ecommerce/client/addresses)
+        // Add new address via RTK Query (POST /api/ecommerce/client/addresses)
         const isFirstOrChecked = isDefaultCheckbox || savedAddresses.length === 0;
-        const created = await addressService.addAddress({
+        const created: any = await addAddressMutation({
           title: newLabel,
           addressLine: newAddressDetails.trim(),
           isDefault: isFirstOrChecked,
-        });
+        }).unwrap();
 
         const newAddr: SavedAddressItem = {
           id: created?.id || `addr-${Date.now()}`,
@@ -463,7 +504,7 @@ export const ProfileScreen: React.FC = () => {
       console.warn('Error saving address:', err);
       Alert.alert(
         isBangla ? 'ত্রুটি' : 'Error',
-        err?.message || (isBangla ? 'ঠিকানা সংরক্ষণ করতে ব্যর্থ হয়েছে।' : 'Failed to save address.')
+        err?.data?.message || err?.message || (isBangla ? 'ঠিকানা সংরক্ষণ করতে ব্যর্থ হয়েছে।' : 'Failed to save address.')
       );
     } finally {
       setIsAddressSaving(false);

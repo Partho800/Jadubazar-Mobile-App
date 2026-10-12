@@ -1,0 +1,93 @@
+/**
+ * On-Demand Services Vertical RTK Query Endpoints
+ */
+
+import { baseApi } from './baseApi';
+import { API_ENDPOINTS } from '../endpoints';
+
+export interface ServiceItem {
+  id: string;
+  categoryTag?: string;
+  title: string;
+  description?: string;
+  rating?: number;
+  duration?: string;
+  price?: number | string;
+  imageUrl?: string;
+  [key: string]: any;
+}
+
+export interface ServiceSlot {
+  id: string;
+  label: string;
+  time?: string;
+  available?: boolean;
+}
+
+export interface BookServicePayload {
+  serviceId: string;
+  date: string;
+  slotId?: string;
+  time?: string;
+  notes?: string;
+  addressId?: string;
+  address?: string;
+}
+
+export const servicesApi = baseApi.injectEndpoints({
+  endpoints: (builder) => ({
+    getServicesCatalog: builder.query<any, { category?: string; search?: string } | void>({
+      query: (filter) => {
+        const queryParts: string[] = [];
+        if (filter?.category) queryParts.push(`category=${encodeURIComponent(filter.category)}`);
+        if (filter?.search) queryParts.push(`search=${encodeURIComponent(filter.search)}`);
+        const qs = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
+        return {
+          url: `${API_ENDPOINTS.CATALOG.SERVICES.SERVICES}${qs}`,
+          method: 'GET',
+        };
+      },
+      providesTags: ['Services'],
+    }),
+
+    getServiceSlots: builder.query<{ date?: string; slots: ServiceSlot[] }, { serviceId?: string; date?: string } | void>({
+      query: (params) => {
+        const queryParts: string[] = [];
+        if (params?.serviceId) queryParts.push(`serviceId=${encodeURIComponent(params.serviceId)}`);
+        if (params?.date) queryParts.push(`date=${encodeURIComponent(params.date)}`);
+        const qs = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
+        return {
+          url: `${API_ENDPOINTS.CATALOG.SERVICES.SLOTS}${qs}`,
+          method: 'GET',
+        };
+      },
+      transformResponse: (res: any) => {
+        const slots = Array.isArray(res?.slots)
+          ? res.slots
+          : Array.isArray(res)
+          ? res
+          : [];
+        return {
+          date: res?.date,
+          slots,
+        };
+      },
+      providesTags: ['ServiceSlots'],
+    }),
+
+    bookService: builder.mutation<any, BookServicePayload>({
+      query: (payload) => ({
+        url: API_ENDPOINTS.CATALOG.SERVICES.BOOK,
+        method: 'POST',
+        body: payload,
+      }),
+      invalidatesTags: ['Orders', 'ServiceSlots'],
+    }),
+  }),
+});
+
+export const {
+  useGetServicesCatalogQuery,
+  useGetServiceSlotsQuery,
+  useBookServiceMutation,
+} = servicesApi;

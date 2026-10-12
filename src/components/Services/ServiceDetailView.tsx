@@ -8,12 +8,17 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useService } from '../../context/ServiceContext';
 import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
+import { useGetServiceSlotsQuery } from '../../api/rtk/servicesApi';
 
 export const ServiceDetailView: React.FC = () => {
   const navigation = useNavigation<any>();
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
   const { selectedService, closeServiceDetails } = useService();
+  const { data: slotsData } = useGetServiceSlotsQuery(
+    selectedService?.id ? { serviceId: selectedService.id } : undefined,
+    { skip: !selectedService?.id }
+  );
 
   // Booking Interactive State
   const [selectedDateIndex, setSelectedDateIndex] = useState<number>(0);

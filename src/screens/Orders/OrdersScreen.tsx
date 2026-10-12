@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -14,6 +14,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
 import { cartStore } from '../../store/cartStore';
+import { useGetOrdersQuery, useCancelOrderMutation } from '../../api/rtk/orderApi';
 
 export interface OrderProduct {
   id: string;
@@ -47,9 +48,44 @@ export const OrdersScreen: React.FC = () => {
   const { isBangla, t } = useLanguage();
   const navigation = useNavigation<any>();
 
+  const { data: rtkOrders, isLoading: isOrdersLoading } = useGetOrdersQuery();
+  const [cancelOrderMutation] = useCancelOrderMutation();
+
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PROCESSING' | 'DELIVERED' | 'CANCELLED'>('ALL');
   const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<OrderRecord | null>(null);
+
+  useEffect(() => {
+    if (rtkOrders && Array.isArray(rtkOrders) && rtkOrders.length > 0) {
+      const mapped: OrderRecord[] = rtkOrders.map((o: any) => ({
+        id: o.id || o._id || String(Math.random()),
+        orderNumber: o.orderNumber || o.orderId || String(o.id || '').slice(-6).toUpperCase() || 'JB-1001',
+        date: o.date || (o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Today'),
+        status: (o.status?.toUpperCase() === 'DELIVERED' ? 'DELIVERED' : o.status?.toUpperCase() === 'CANCELLED' ? 'CANCELLED' : 'PROCESSING') as any,
+        statusTextEn: o.status || 'Processing',
+        statusTextBn: o.status === 'DELIVERED' ? 'ডেলিভারি সম্পন্ন' : o.status === 'CANCELLED' ? 'বাতিল করা হয়েছে' : 'প্রক্রিয়াধীন রয়েছে',
+        items: Array.isArray(o.items)
+          ? o.items.map((i: any) => ({
+              id: i.id || i.productId || String(Math.random()),
+              name: i.name || i.title || 'Product',
+              nameBn: i.nameBn || i.name || 'পণ্য',
+              quantity: i.quantity || 1,
+              price: i.price || 0,
+              image: i.image || i.imageUrl || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=400&q=80',
+            }))
+          : [],
+        subtotal: o.subtotal || o.total || 0,
+        deliveryFee: o.deliveryFee || 45,
+        discount: o.discount || 0,
+        totalAmount: o.totalAmount || o.total || 0,
+        paymentMethod: o.paymentMethod || 'Cash on Delivery',
+        paymentMethodBn: o.paymentMethod === 'bkash' ? 'বিকাশ' : o.paymentMethod === 'nagad' ? 'নগদ' : 'ক্যাশ অন ডেলিভারি',
+        deliveryAddress: o.deliveryAddress || 'Dhaka, Bangladesh',
+        expectedDelivery: o.expectedDelivery || 'Today within 45 mins',
+      }));
+      setOrders(mapped);
+    }
+  }, [rtkOrders]);
 
   const filteredOrders = orders.filter((order) => {
     if (activeTab === 'ALL') return true;
@@ -462,7 +498,29 @@ export const OrdersScreen: React.FC = () => {
                                   : 'Are you sure you want to cancel this order?',
                                 [
                                   { text: isBangla ? 'না' : 'No', style: 'cancel' },
-                                  { text: isBangla ? 'হ্যাঁ, বাতিল করুন' : 'Yes, Cancel', style: 'destructive' },
+                                  {
+                                    text: isBangla ? 'হ্যাঁ, বাতিল করুন' : 'Yes, Cancel',
+                                    style: 'destructive',
+                                    onPress: async () => {
+                                      try {
+                                        await cancelOrderMutation(order.id).unwrap();
+                                      } catch (e) {
+                                        console.log('[OrdersScreen] cancelOrder fallback note:', e);
+                                      }
+                                      setOrders((prev) =>
+                                        prev.map((o) =>
+                                          o.id === order.id
+                                            ? {
+                                                ...o,
+                                                status: 'CANCELLED',
+                                                statusTextEn: 'Cancelled',
+                                                statusTextBn: 'বাতিল করা হয়েছে',
+                                              }
+                                            : o
+                                        )
+                                      );
+                                    },
+                                  },
                                 ]
                               )
                             }

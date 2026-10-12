@@ -31,24 +31,33 @@ export interface PreOrderPlatterItem {
   timeTag?: string;
 }
 
-const PREORDER_PLATTERS: PreOrderPlatterItem[] = foodData.preorderPlatters as PreOrderPlatterItem[];
+import { useLanguage } from '../../context/LanguageContext';
+
+const PREORDER_PLATTERS: PreOrderPlatterItem[] = (foodData.preorderPlatters as PreOrderPlatterItem[]) || [];
 
 interface FoodPreOrderPlattersProps {
+  platters?: PreOrderPlatterItem[];
   onPreOrderPress?: (item: PreOrderPlatterItem) => void;
   onViewAllPress?: () => void;
 }
 
 export const FoodPreOrderPlatters: React.FC<FoodPreOrderPlattersProps> = ({
+  platters,
   onPreOrderPress,
   onViewAllPress,
 }) => {
   const { isDarkMode } = useTheme();
+  const { isBangla } = useLanguage();
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
   const scrollX = useRef<number>(0);
   const { isWishlisted, toggleWishlist } = useWishlist();
-
   const { openProductDetails } = useProduct();
+
+  const displayPlatters = platters && platters.length > 0 ? platters : PREORDER_PLATTERS;
+  if (displayPlatters.length === 0) {
+    return null;
+  }
   const cardWidth = width >= 640 ? 250 : 220;
   const cardStep = cardWidth + 16;
 
@@ -140,7 +149,7 @@ export const FoodPreOrderPlatters: React.FC<FoodPreOrderPlattersProps> = ({
             alignItems: 'stretch',
           }}
         >
-          {PREORDER_PLATTERS.map((item, index) => {
+          {displayPlatters.map((item, index) => {
             const isFaved = isWishlisted(item.id);
             const isLast = index === PREORDER_PLATTERS.length - 1;
             return (
@@ -246,7 +255,7 @@ export const FoodPreOrderPlatters: React.FC<FoodPreOrderPlattersProps> = ({
                         numberOfLines={1}
                         className="text-slate-900 text-sm sm:text-base font-black flex-1"
                       >
-                        {item.name}
+                        {isBangla && (item as any).nameBn ? (item as any).nameBn : item.name}
                       </Text>
                       <View className="w-3.5 h-3.5 border border-red-600 items-center justify-center p-0.5 shrink-0">
                         <View className="w-1.5 h-1.5 rounded-full bg-red-600" />

@@ -15,6 +15,7 @@ import { ServicesLaundryDoorstep } from './ServicesLaundryDoorstep';
 import { ServicesSubscriptionPackages } from './ServicesSubscriptionPackages';
 import { ServicesAssuranceGuarantee } from './ServicesAssuranceGuarantee';
 import { useService } from '../../context/ServiceContext';
+import { useGetServicesCatalogQuery } from '../../api/rtk/servicesApi';
 
 interface ServicesPageProps {
   onExploreServicesPress?: () => void;
@@ -30,6 +31,7 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
   onServiceBookPress,
 }) => {
   const { openServiceDetails } = useService();
+  const { data: servicesData } = useGetServicesCatalogQuery();
 
   const handleServiceCardClick = (serviceOrId?: any) => {
     if (serviceOrId && typeof serviceOrId === 'object') {

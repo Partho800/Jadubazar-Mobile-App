@@ -6,29 +6,17 @@ import { PermissionsAndroid, Platform, Alert } from 'react-native';
  * Handles Android runtime permission popups and iOS/Web permission dialogs.
  */
 export const requestAppStartupPermissions = async (): Promise<boolean> => {
+  // Run safely in background without blocking the UI thread or Expo Go event loop
   try {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    console.log('Location permission status on startup:', status);
-
-    if (Platform.OS === 'android') {
-      const permissionsToRequest: any[] = [
-        PermissionsAndroid.PERMISSIONS.CALL_PHONE,
-      ];
-
-      // Add camera and storage permissions if available
-      if (PermissionsAndroid.PERMISSIONS.CAMERA) {
-        permissionsToRequest.push(PermissionsAndroid.PERMISSIONS.CAMERA);
-      }
-      if (PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE) {
-        permissionsToRequest.push(PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE);
-      }
-
-      await PermissionsAndroid.requestMultiple(permissionsToRequest);
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== Location.PermissionStatus.GRANTED) {
+      // Non-blocking request only if not already determined
+      const req = await Location.requestForegroundPermissionsAsync();
+      return req.status === Location.PermissionStatus.GRANTED;
     }
-
-    return status === Location.PermissionStatus.GRANTED;
+    return true;
   } catch (err) {
-    console.warn('App startup permissions error:', err);
+    // Silently ignore startup permission check in Expo Go
     return false;
   }
 };

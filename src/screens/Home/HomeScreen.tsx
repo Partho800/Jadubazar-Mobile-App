@@ -6,9 +6,8 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { HeaderTopBar, HeaderCategoryBar } from '../../components/common/Header/Header';
 import { EcommercePage } from '../../components/Ecommerce/EcommercePage';
 import { GroceryPage } from '../../components/Grocery/GroceryPage';
@@ -34,6 +33,7 @@ const PharmacyPageMemo   = React.memo(PharmacyPage);
 const ServicesPageMemo   = React.memo(ServicesPage);
 
 export const HomeScreen: React.FC = () => {
+  const navigation = useNavigation<any>();
   const { theme, isDarkMode } = useTheme();
   const { selectedProduct, closeProductDetails } = useProduct();
   const { selectedService, closeServiceDetails } = useService();
@@ -43,64 +43,12 @@ export const HomeScreen: React.FC = () => {
   const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
-  // Scroll direction detection for hiding/showing category bar
-  const categoryBarAnim = useRef(new Animated.Value(1)).current;
-  const lastScrollY = useRef(0);
-  const isBarVisible = useRef(true);
-
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const currentY = event.nativeEvent.contentOffset.y;
-      const diff = currentY - lastScrollY.current;
-
-      // Always show at top of page
-      if (currentY <= 15) {
-        if (!isBarVisible.current) {
-          isBarVisible.current = true;
-          Animated.timing(categoryBarAnim, {
-            toValue: 1,
-            duration: 200,
-            useNativeDriver: false,
-          }).start();
-        }
-      } else if (diff > 10 && currentY > 50) {
-        // Scrolling DOWN -> Hide bar
-        if (isBarVisible.current) {
-          isBarVisible.current = false;
-          Animated.timing(categoryBarAnim, {
-            toValue: 0,
-            duration: 200,
-            useNativeDriver: false,
-          }).start();
-        }
-      } else if (diff < -10) {
-        // Scrolling UP -> Show bar
-        if (!isBarVisible.current) {
-          isBarVisible.current = true;
-          Animated.timing(categoryBarAnim, {
-            toValue: 1,
-            duration: 200,
-            useNativeDriver: false,
-          }).start();
-        }
-      }
-
-      lastScrollY.current = currentY;
-    },
-    [categoryBarAnim]
-  );
-
   const handleCategoryChange = useCallback(
     (catId: string) => {
       if (catId === activeCategory && !selectedProduct && !selectedService) return;
 
       if (selectedProduct) closeProductDetails();
       if (selectedService) closeServiceDetails();
-
-      // Instantly ensure bar is visible on category switch
-      isBarVisible.current = true;
-      categoryBarAnim.setValue(1);
-      lastScrollY.current = 0;
 
       // 1. Instantly activate category tab pill (0ms response)
       setActiveCategory(catId);
@@ -121,8 +69,24 @@ export const HomeScreen: React.FC = () => {
         }).start();
       }, 140);
     },
-    [activeCategory, selectedProduct, selectedService, fadeAnim, closeProductDetails, closeServiceDetails, setActiveCategory, categoryBarAnim]
+    [activeCategory, selectedProduct, selectedService, fadeAnim, closeProductDetails, closeServiceDetails, setActiveCategory]
   );
+
+  const handleShopCollection = useCallback(() => {
+    try {
+      navigation.navigate('CategoriesTab');
+    } catch (e) {
+      console.warn('Navigation error:', e);
+    }
+  }, [navigation]);
+
+  const handleExploreDeals = useCallback(() => {
+    try {
+      navigation.navigate('OffersTab');
+    } catch (e) {
+      console.warn('Navigation error:', e);
+    }
+  }, [navigation]);
 
   useEffect(() => {
     if (selectedProduct || selectedService) {
@@ -134,47 +98,23 @@ export const HomeScreen: React.FC = () => {
   const isActive = (cat: CategoryKey) => activeCategory === cat && !showDetailView;
   const catColor = CATEGORY_COLORS[activeCategory] || '#2563EB';
 
-  const categoryBarHeight = categoryBarAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 52],
-  });
-
-  const categoryBarOpacity = categoryBarAnim.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0, 0.2, 1],
-  });
-
-  const categoryBarTranslateY = categoryBarAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-52, 0],
-  });
-
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <HeaderTopBar onMenuPress={() => {}} />
+      <HeaderTopBar />
 
-      <Animated.View
-        style={{
-          maxHeight: categoryBarHeight,
-          opacity: categoryBarOpacity,
-          transform: [{ translateY: categoryBarTranslateY }],
-          overflow: 'hidden',
-          zIndex: 9,
-        }}
-      >
-        <HeaderCategoryBar
-          activeCategory={activeCategory}
-          onCategoryChange={handleCategoryChange}
-        />
-      </Animated.View>
+      <HeaderCategoryBar
+        activeCategory={activeCategory}
+        onCategoryChange={handleCategoryChange}
+      />
 
       <ScrollView
         ref={scrollViewRef}
+        style={{ flex: 1 }}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled={true}
       >
 
         {/* Product / Service Detail View */}
@@ -190,10 +130,16 @@ export const HomeScreen: React.FC = () => {
             ) : (
               <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
                 {activeCategory === 'ecommerce' && (
-                  <EcommercePageMemo onShopCollectionPress={() => {}} onExploreDealsPress={() => {}} />
+                  <EcommercePageMemo
+                    onShopCollectionPress={handleShopCollection}
+                    onExploreDealsPress={handleExploreDeals}
+                  />
                 )}
                 {activeCategory === 'grocery' && (
-                  <GroceryPageMemo onShopNowPress={() => {}} onExploreDealsPress={() => {}} />
+                  <GroceryPageMemo
+                    onShopNowPress={handleShopCollection}
+                    onExploreDealsPress={handleExploreDeals}
+                  />
                 )}
                 {activeCategory === 'food' && <FoodPageMemo />}
                 {activeCategory === 'pharmacy' && <PharmacyPageMemo />}

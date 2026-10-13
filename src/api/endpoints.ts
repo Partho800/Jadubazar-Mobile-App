@@ -28,6 +28,16 @@ export const API_ENDPOINTS = {
   // Offers & Promotions
   OFFERS: '/offers',
 
+  // Global Unified Search: (GET /api/ecommerce/search)
+  SEARCH: {
+    BASE: '/search',
+    QUERY: (query: string, vertical?: string) => {
+      const q = encodeURIComponent(query.trim());
+      const v = vertical ? `&vertical=${encodeURIComponent(vertical)}` : '';
+      return `/search?q=${q}&search=${q}&query=${q}${v}`;
+    },
+  },
+
   // Cart & Promotions
   CART: {
     VALIDATE: '/cart/validate',

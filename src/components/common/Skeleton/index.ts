@@ -7,3 +7,4 @@ export * from './FoodDeliverySkeleton';
 export * from './PharmacySkeleton';
 export * from './ServicesSkeleton';
 export * from './VerticalPageSkeleton';
+export * from './SearchSkeleton';

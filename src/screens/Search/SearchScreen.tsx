@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -19,255 +19,24 @@ import { useService } from '../../context/ServiceContext';
 import { ProductDetailView } from '../../components/product/ProductDetailView';
 import { ServiceDetailView } from '../../components/Services/ServiceDetailView';
 import { AppText as Text } from '../../components/common/AppText';
-import { useGetRetailProductsQuery } from '../../api/rtk/retailApi';
-import { useGetFoodDishesQuery } from '../../api/rtk/foodApi';
+import { SearchSkeleton } from '../../components/common/Skeleton';
+import {
+  useSearchGlobalQuery,
+  SearchProductItem,
+} from '../../api/rtk/searchApi';
+import { resolveImageUrl } from '../../api/config';
 
-export interface SearchProductItem {
-  id: string;
-  name: string;
-  categoryKey: 'food' | 'grocery' | 'ecommerce' | 'pharmacy' | 'services';
-  categoryLabel: string;
-  price: number;
-  priceFormatted: string;
-  oldPriceFormatted?: string;
-  imageUrl: string;
-  rating: number;
-  reviews: number;
-  brand?: string;
-  description: string;
-}
-
-const SEARCH_DATABASE: SearchProductItem[] = [
-  // FOOD
-  {
-    id: 'search-f1',
-    name: 'Kacchi Biryani Platter',
-    categoryKey: 'food',
-    categoryLabel: 'FOOD',
-    price: 350,
-    priceFormatted: '৳350',
-    oldPriceFormatted: '৳420',
-    imageUrl: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=400&q=80',
-    rating: 4.9,
-    reviews: 240,
-    brand: 'Sultans Dine',
-    description: 'Authentic Basmati Mutton Kacchi Biryani with Aloo and Salad.',
-  },
-  {
-    id: 'search-f2',
-    name: 'Gourmet Cheese Burger',
-    categoryKey: 'food',
-    categoryLabel: 'FOOD',
-    price: 220,
-    priceFormatted: '৳220',
-    oldPriceFormatted: '৳260',
-    imageUrl: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=400&q=80',
-    rating: 4.8,
-    reviews: 180,
-    brand: 'Takeout',
-    description: 'Juicy double beef patty with melted cheddar cheese and special sauce.',
-  },
-  {
-    id: 'search-f3',
-    name: 'Italian Pepperoni Pizza 12"',
-    categoryKey: 'food',
-    categoryLabel: 'FOOD',
-    price: 650,
-    priceFormatted: '৳650',
-    oldPriceFormatted: '৳750',
-    imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=400&q=80',
-    rating: 4.7,
-    reviews: 310,
-    brand: 'Pizza Guy',
-    description: 'Freshly baked thin crust pizza topped with beef pepperoni and mozzarella.',
-  },
-  {
-    id: 'search-f4',
-    name: 'Crispy Fried Chicken Combo',
-    categoryKey: 'food',
-    categoryLabel: 'FOOD',
-    price: 290,
-    priceFormatted: '৳290',
-    oldPriceFormatted: '৳340',
-    imageUrl: 'https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?auto=format&fit=crop&w=400&q=80',
-    rating: 4.8,
-    reviews: 145,
-    brand: 'KFC',
-    description: '2 pcs crispy fried chicken with french fries and soft drink.',
-  },
-
-  // GROCERY
-  {
-    id: 'search-g1',
-    name: 'Fresh Organic Vegetables Pack (1kg)',
-    categoryKey: 'grocery',
-    categoryLabel: 'GROCERY',
-    price: 120,
-    priceFormatted: '৳120',
-    oldPriceFormatted: '৳150',
-    imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=400&q=80',
-    rating: 4.9,
-    reviews: 520,
-    brand: 'Jadubazar Farm',
-    description: 'Farm fresh broccoli, carrots, tomatoes and green spinach.',
-  },
-  {
-    id: 'search-g2',
-    name: 'Fresh Red Apples (1kg)',
-    categoryKey: 'grocery',
-    categoryLabel: 'GROCERY',
-    price: 240,
-    priceFormatted: '৳240',
-    oldPriceFormatted: '৳280',
-    imageUrl: 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?auto=format&fit=crop&w=400&q=80',
-    rating: 4.8,
-    reviews: 380,
-    brand: 'Fresh Imports',
-    description: 'Sweet, crisp and juicy red Fuji apples imported fresh daily.',
-  },
-  {
-    id: 'search-g3',
-    name: 'Pure Cow Milk (1 Liter)',
-    categoryKey: 'grocery',
-    categoryLabel: 'GROCERY',
-    price: 90,
-    priceFormatted: '৳90',
-    oldPriceFormatted: '৳100',
-    imageUrl: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=400&q=80',
-    rating: 4.9,
-    reviews: 890,
-    brand: 'Aarong Dairy',
-    description: 'Pasteurized 100% pure liquid cow milk rich in calcium.',
-  },
-  {
-    id: 'search-g4',
-    name: 'Fortune Sunflower Oil (5L)',
-    categoryKey: 'grocery',
-    categoryLabel: 'GROCERY',
-    price: 780,
-    priceFormatted: '৳780',
-    oldPriceFormatted: '৳850',
-    imageUrl: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=400&q=80',
-    rating: 4.9,
-    reviews: 410,
-    brand: 'Fortune',
-    description: 'Healthy refined sunflower cooking oil for daily family meals.',
-  },
-
-  // E-COMMERCE
-  {
-    id: 'search-e1',
-    name: 'iPhone 14 Pro Max 256GB',
-    categoryKey: 'ecommerce',
-    categoryLabel: 'ECOMMERCE',
-    price: 145000,
-    priceFormatted: '৳1,45,000',
-    oldPriceFormatted: '৳1,55,000',
-    imageUrl: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=400&q=80',
-    rating: 4.9,
-    reviews: 620,
-    brand: 'Apple',
-    description: 'Dynamic Island, Always-On Super Retina display, 48MP Camera system.',
-  },
-  {
-    id: 'search-e2',
-    name: 'Wireless Noise Cancelling Headphones',
-    categoryKey: 'ecommerce',
-    categoryLabel: 'ECOMMERCE',
-    price: 4500,
-    priceFormatted: '৳4,500',
-    oldPriceFormatted: '৳5,200',
-    imageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
-    rating: 4.8,
-    reviews: 290,
-    brand: 'Sony',
-    description: 'Deep bass, active noise cancellation with 30-hour battery life.',
-  },
-  {
-    id: 'search-e3',
-    name: 'Men Casual Cotton Slim Shirt',
-    categoryKey: 'ecommerce',
-    categoryLabel: 'ECOMMERCE',
-    price: 1290,
-    priceFormatted: '৳1,290',
-    oldPriceFormatted: '৳1,690',
-    imageUrl: 'https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?auto=format&fit=crop&w=400&q=80',
-    rating: 4.7,
-    reviews: 175,
-    brand: 'Ecstasy',
-    description: '100% breathable premium cotton shirt for work and casual wear.',
-  },
-
-  // PHARMACY
-  {
-    id: 'search-p1',
-    name: 'Paracetamol 500mg (100 Tablets)',
-    categoryKey: 'pharmacy',
-    categoryLabel: 'PHARMACY',
-    price: 120,
-    priceFormatted: '৳120',
-    oldPriceFormatted: '৳140',
-    imageUrl: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=400&q=80',
-    rating: 4.9,
-    reviews: 740,
-    brand: 'Square Pharma',
-    description: 'Fast acting fever and pain relief tablets.',
-  },
-  {
-    id: 'search-p2',
-    name: 'Digital Blood Pressure Monitor',
-    categoryKey: 'pharmacy',
-    categoryLabel: 'PHARMACY',
-    price: 2450,
-    priceFormatted: '৳2,450',
-    oldPriceFormatted: '৳2,800',
-    imageUrl: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=400&q=80',
-    rating: 4.8,
-    reviews: 210,
-    brand: 'Omron',
-    description: 'Accurate automatic arm blood pressure & pulse monitor.',
-  },
-
-  // SERVICES
-  {
-    id: 'search-s1',
-    name: 'Electrical Wiring Repair Service',
-    categoryKey: 'services',
-    categoryLabel: 'SERVICES',
-    price: 850,
-    priceFormatted: '৳850',
-    oldPriceFormatted: '৳1,000',
-    imageUrl: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=400&q=80',
-    rating: 4.9,
-    reviews: 320,
-    brand: 'Expert Technician',
-    description: 'Certified electrician for short circuit fixing, wiring, and DB box repair.',
-  },
-  {
-    id: 'search-s2',
-    name: 'Split AC Cleaning & Servicing',
-    categoryKey: 'services',
-    categoryLabel: 'SERVICES',
-    price: 1200,
-    priceFormatted: '৳1,200',
-    oldPriceFormatted: '৳1,500',
-    imageUrl: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=400&q=80',
-    rating: 4.9,
-    reviews: 450,
-    brand: 'Cool Care',
-    description: 'Jet wash cleaning, gas checkup, and cooling efficiency optimization.',
-  },
-];
+export type { SearchProductItem };
 
 const POPULAR_SEARCH_TAGS = [
   'Biryani',
-  'Fresh Vegetables',
-  'iPhone 14',
+  'Mustard Oil',
+  'Umbrella',
   'Paracetamol',
   'AC Servicing',
   'Burger',
-  'Milk',
-  'Headphones',
+  'Fresh Produce',
+  'Electronics',
   'Pizza',
   'Electrical Wiring',
 ];
@@ -280,7 +49,22 @@ export const SearchScreen: React.FC = () => {
   const { selectedService, openServiceDetails, closeServiceDetails } = useService();
 
   const [query, setQuery] = useState<string>('');
+  const [selectedVertical, setSelectedVertical] = useState<
+    'all' | 'ecommerce' | 'grocery' | 'food' | 'pharmacy' | 'services'
+  >('all');
   const [addedItemId, setAddedItemId] = useState<string | null>(null);
+
+  const trimmedQuery = query.trim();
+
+  // Unified Search Query connecting directly to live backend (GET /api/ecommerce/search)
+  const {
+    data: searchResults = [],
+    isLoading,
+    isFetching,
+  } = useSearchGlobalQuery(
+    { query: trimmedQuery, vertical: selectedVertical },
+    { skip: !trimmedQuery }
+  );
 
   const handleSelectTag = (tag: string) => {
     setQuery(tag);
@@ -332,82 +116,6 @@ export const SearchScreen: React.FC = () => {
     }
   };
 
-  const trimmedQuery = query.trim();
-  const { data: rtkRetailSearch } = useGetRetailProductsQuery(
-    { search: trimmedQuery, limit: 15 },
-    { skip: !trimmedQuery }
-  );
-  const { data: rtkFoodSearch } = useGetFoodDishesQuery(
-    { search: trimmedQuery, limit: 15 },
-    { skip: !trimmedQuery }
-  );
-
-  const liveResults: SearchProductItem[] = useMemo(() => {
-    const list: SearchProductItem[] = [];
-    if (rtkRetailSearch?.products && Array.isArray(rtkRetailSearch.products)) {
-      rtkRetailSearch.products.forEach((p: any) => {
-        list.push({
-          id: String(p.id),
-          name: p.title || p.name,
-          categoryKey: 'ecommerce',
-          categoryLabel: 'ECOMMERCE',
-          price: p.price || 0,
-          priceFormatted: `৳${p.price || 0}`,
-          oldPriceFormatted: p.oldPrice ? `৳${p.oldPrice}` : undefined,
-          imageUrl: p.imageUrl || '',
-          rating: p.rating || 4.5,
-          reviews: p.reviewsCount || 10,
-          brand: p.brand,
-          description: p.description || '',
-        });
-      });
-    }
-    if (rtkFoodSearch && Array.isArray(rtkFoodSearch)) {
-      rtkFoodSearch.forEach((d: any) => {
-        list.push({
-          id: String(d.id),
-          name: d.name || d.title,
-          categoryKey: 'food',
-          categoryLabel: 'FOOD',
-          price: d.price || 0,
-          priceFormatted: `৳${d.price || 0}`,
-          oldPriceFormatted: d.prevPrice ? `৳${d.prevPrice}` : undefined,
-          imageUrl: d.imageUrl || '',
-          rating: d.rating || 4.8,
-          reviews: d.reviews || 25,
-          brand: d.restaurantName,
-          description: d.description || '',
-        });
-      });
-    }
-    return list;
-  }, [rtkRetailSearch, rtkFoodSearch]);
-
-  const localFilteredItems = useMemo(() => {
-    if (!trimmedQuery) return [];
-    const q = trimmedQuery.toLowerCase();
-    return SEARCH_DATABASE.filter((item) =>
-      item.name.toLowerCase().includes(q) ||
-      item.categoryLabel.toLowerCase().includes(q) ||
-      (item.brand && item.brand.toLowerCase().includes(q)) ||
-      item.description.toLowerCase().includes(q)
-    );
-  }, [trimmedQuery]);
-
-  // Combine live results + local items (deduplicated by name)
-  const filteredItems = useMemo(() => {
-    const seen = new Set<string>();
-    const combined: SearchProductItem[] = [];
-    [...liveResults, ...localFilteredItems].forEach((item) => {
-      const key = item.name.toLowerCase().trim();
-      if (!seen.has(key)) {
-        seen.add(key);
-        combined.push(item);
-      }
-    });
-    return combined;
-  }, [liveResults, localFilteredItems]);
-
   if (selectedProduct) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -429,6 +137,15 @@ export const SearchScreen: React.FC = () => {
       </View>
     );
   }
+
+  const VERTICAL_TABS = [
+    { key: 'all' as const, label: isBangla ? 'সব' : 'All' },
+    { key: 'ecommerce' as const, label: isBangla ? 'ই-কমার্স' : 'Retail' },
+    { key: 'grocery' as const, label: isBangla ? 'মুদি' : 'Grocery' },
+    { key: 'food' as const, label: isBangla ? 'খাবার' : 'Food' },
+    { key: 'pharmacy' as const, label: isBangla ? 'ফার্মেসি' : 'Pharmacy' },
+    { key: 'services' as const, label: isBangla ? 'সার্ভিস' : 'Services' },
+  ];
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -480,7 +197,7 @@ export const SearchScreen: React.FC = () => {
           contentContainerStyle={styles.scrollContent}
         >
           {/* EMPTY QUERY STATE: Show Popular Searches */}
-          {!query.trim() && (
+          {!trimmedQuery && (
             <View style={styles.emptyQuerySection}>
               <View style={styles.popularHeader}>
                 <Ionicons
@@ -549,8 +266,18 @@ export const SearchScreen: React.FC = () => {
             </View>
           )}
 
+          {/* LOADING SKELETON STATE */}
+          {Boolean(trimmedQuery && (isLoading || isFetching)) && (
+            <SearchSkeleton />
+          )}
+
           {/* NO MATCHES STATE */}
-          {query.trim().length > 0 && filteredItems.length === 0 && (
+          {Boolean(
+            trimmedQuery &&
+              !isLoading &&
+              !isFetching &&
+              searchResults.length === 0
+          ) && (
             <View style={styles.noResultsState}>
               <Ionicons
                 name="alert-circle-outline"
@@ -577,8 +304,9 @@ export const SearchScreen: React.FC = () => {
           )}
 
           {/* SEARCH RESULTS LIST FEED */}
-          {query.trim().length > 0 && filteredItems.length > 0 && (
+          {Boolean(trimmedQuery && !isLoading && searchResults.length > 0) && (
             <View style={styles.resultsFeed}>
+              {/* Count Header */}
               <Text
                 style={[
                   styles.resultsHeaderCount,
@@ -589,7 +317,7 @@ export const SearchScreen: React.FC = () => {
                   <>
                     "{query}" এর জন্য মোট{' '}
                     <Text style={{ fontWeight: '900', color: isDarkMode ? '#F8FAFC' : '#0F172A' }}>
-                      {filteredItems.length}
+                      {searchResults.length}
                     </Text>{' '}
                     টি ফলাফল পাওয়া গেছে
                   </>
@@ -597,15 +325,70 @@ export const SearchScreen: React.FC = () => {
                   <>
                     Found{' '}
                     <Text style={{ fontWeight: '900', color: isDarkMode ? '#F8FAFC' : '#0F172A' }}>
-                      {filteredItems.length}
+                      {searchResults.length}
                     </Text>{' '}
                     results for "{query}"
                   </>
                 )}
               </Text>
 
-              {filteredItems.map((item) => {
+              {/* Vertical Category Filter Pills */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterTabsRow}
+              >
+                {VERTICAL_TABS.map((tab) => {
+                  const isSelected = selectedVertical === tab.key;
+                  const activeColor =
+                    tab.key === 'all'
+                      ? '#2563EB'
+                      : CATEGORY_COLORS[tab.key] || '#2563EB';
+
+                  return (
+                    <TouchableOpacity
+                      key={tab.key}
+                      onPress={() => setSelectedVertical(tab.key)}
+                      style={[
+                        styles.filterTabPill,
+                        {
+                          backgroundColor: isSelected
+                            ? activeColor
+                            : isDarkMode
+                            ? '#1E293B'
+                            : '#F1F5F9',
+                          borderColor: isSelected
+                            ? activeColor
+                            : isDarkMode
+                            ? '#334155'
+                            : '#E2E8F0',
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterTabText,
+                          {
+                            color: isSelected
+                              ? '#FFFFFF'
+                              : isDarkMode
+                              ? '#94A3B8'
+                              : '#64748B',
+                            fontWeight: isSelected ? '800' : '600',
+                          },
+                        ]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              {/* Product Cards Feed */}
+              {searchResults.map((item) => {
                 const catColor = CATEGORY_COLORS[item.categoryKey] || '#2563EB';
+                const imageUri = resolveImageUrl(item.imageUrl);
 
                 return (
                   <TouchableOpacity
@@ -622,11 +405,30 @@ export const SearchScreen: React.FC = () => {
                   >
                     {/* Thumbnail Image */}
                     <View style={styles.cardImageWrapper}>
-                      <Image
-                        source={{ uri: item.imageUrl }}
-                        style={styles.cardImage}
-                        resizeMode="cover"
-                      />
+                      {imageUri ? (
+                        <Image
+                          source={{ uri: imageUri }}
+                          style={styles.cardImage}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            styles.cardImage,
+                            {
+                              backgroundColor: isDarkMode ? '#334155' : '#E2E8F0',
+                              justifyContent: 'center',
+                              alignItems: 'center',
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name="image-outline"
+                            size={28}
+                            color={isDarkMode ? '#64748B' : '#94A3B8'}
+                          />
+                        </View>
+                      )}
                     </View>
 
                     {/* Card Content Details */}
@@ -673,7 +475,7 @@ export const SearchScreen: React.FC = () => {
                           { color: isDarkMode ? '#94A3B8' : '#64748B' },
                         ]}
                       >
-                        {item.description}
+                        {item.description || item.brand || item.categoryLabel}
                       </Text>
 
                       <View style={styles.cardPriceRow}>
@@ -815,7 +617,21 @@ const styles = StyleSheet.create({
   resultsHeaderCount: {
     fontSize: 13,
     fontWeight: '600',
-    marginBottom: 14,
+    marginBottom: 10,
+  },
+  filterTabsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingBottom: 14,
+  },
+  filterTabPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  filterTabText: {
+    fontSize: 12,
   },
   resultCard: {
     flexDirection: 'row',

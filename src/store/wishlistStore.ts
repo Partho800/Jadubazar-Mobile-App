@@ -1,14 +1,9 @@
 import { storage } from '../storage/storage';
 import { store } from './index';
 import { hydrateWishlist } from './slices/wishlistSlice';
+import { wishlistApi, WishlistItem } from '../api/rtk/wishlistApi';
 
-export interface WishlistItem {
-  id: string;
-  name: string;
-  price: number;
-  image: string;
-  inStock: boolean;
-}
+export type { WishlistItem };
 
 const STORAGE_KEY = 'wishlist_items';
 
@@ -26,7 +21,7 @@ class WishlistStore {
       if (saved) {
         this.items = JSON.parse(saved);
         store.dispatch(hydrateWishlist(this.items.map((i) => ({ ...i }))));
-        this.notify();
+        this.listeners.forEach((listener) => listener());
       }
     } catch (e) {
       console.error('WishlistStore init error:', e);
@@ -54,16 +49,34 @@ class WishlistStore {
   }
 
   private notify() {
-    this.listeners.forEach((listener) => listener());
     this.save();
+    this.listeners.forEach((listener) => listener());
+  }
+
+  syncFromApi(items: WishlistItem[]) {
+    this.items = items.map((i) => ({ ...i }));
+    this.save();
+    this.listeners.forEach((listener) => listener());
   }
 
   toggleWishlist(item: WishlistItem) {
-    if (this.isInWishlist(item.id)) {
+    const isPresent = this.isInWishlist(item.id);
+    if (isPresent) {
       this.items = this.items.filter((i) => i.id !== item.id);
+      // Dispatch live API DELETE /api/ecommerce/client/wishlist/:id
+      store.dispatch(wishlistApi.endpoints.removeFromWishlist.initiate(item.id));
     } else {
       this.items = [...this.items, { ...item }];
+      // Dispatch live API POST /api/ecommerce/client/wishlist
+      store.dispatch(wishlistApi.endpoints.addToWishlist.initiate(item));
     }
+    this.notify();
+  }
+
+  clear() {
+    this.items = [];
+    // Dispatch live API DELETE /api/ecommerce/client/wishlist
+    store.dispatch(wishlistApi.endpoints.clearWishlist.initiate());
     this.notify();
   }
 }

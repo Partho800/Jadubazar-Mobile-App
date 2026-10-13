@@ -12,60 +12,44 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
-import { wishlistStore, WishlistItem } from '../../store/wishlistStore';
+import { wishlistStore } from '../../store/wishlistStore';
 import { cartStore } from '../../store/cartStore';
-
-// SAMPLE SEED ITEMS IF WISHLIST IS INITIALLY EMPTY
-const SEED_WISHLIST_ITEMS: WishlistItem[] = [
-  {
-    id: 'w-1',
-    name: 'Pure Organic Mustard Oil 1L (সরিষার তেল)',
-    price: 320,
-    image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=400',
-    inStock: true,
-  },
-  {
-    id: 'w-2',
-    name: 'Fresh Premium Katabon Honey 500g',
-    price: 550,
-    image: 'https://images.unsplash.com/photo-1587049352847-4a222e784d38?w=400',
-    inStock: true,
-  },
-  {
-    id: 'w-3',
-    name: 'Wireless Active Noise Canceling Earbuds',
-    price: 3200,
-    image: 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=400',
-    inStock: true,
-  },
-  {
-    id: 'w-4',
-    name: 'Organic Green Tea Leaves 250g',
-    price: 280,
-    image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?w=400',
-    inStock: true,
-  },
-];
+import {
+  useGetWishlistQuery,
+  useRemoveFromWishlistMutation,
+  useClearWishlistMutation,
+  WishlistItem,
+} from '../../api/rtk/wishlistApi';
+import { resolveImageUrl } from '../../api/config';
+import { ShimmerBox } from '../../components/common/Skeleton';
 
 export const WishlistScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
-  const { isBangla, t } = useLanguage();
+  const { isBangla } = useLanguage();
   const navigation = useNavigation<any>();
+
+  // Live API Query: GET /api/ecommerce/client/wishlist
+  const { data: apiWishlist = [], isLoading, isFetching } = useGetWishlistQuery();
+  const [removeItemMutation] = useRemoveFromWishlistMutation();
+  const [clearWishlistMutation] = useClearWishlistMutation();
 
   const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>(wishlistStore.getItems());
 
+  // Keep local store in sync with live API data
   useEffect(() => {
-    // If store is empty on load, populate with initial seed items for demo
-    if (wishlistStore.getItems().length === 0) {
-      SEED_WISHLIST_ITEMS.forEach((item) => {
-        wishlistStore.toggleWishlist(item);
-      });
+    if (apiWishlist && apiWishlist.length > 0) {
+      wishlistStore.syncFromApi(apiWishlist);
+      setWishlistItems(apiWishlist);
     }
-    setWishlistItems(wishlistStore.getItems());
+  }, [apiWishlist]);
 
-    return wishlistStore.subscribe(() => {
+  // Subscribe to changes in wishlistStore
+  useEffect(() => {
+    setWishlistItems(wishlistStore.getItems());
+    const unsubscribe = wishlistStore.subscribe(() => {
       setWishlistItems([...wishlistStore.getItems()]);
     });
+    return unsubscribe;
   }, []);
 
   const handleAddToCart = (item: WishlistItem) => {
@@ -108,8 +92,11 @@ export const WishlistScreen: React.FC = () => {
     );
   };
 
-  const handleRemoveItem = (item: WishlistItem) => {
+  const handleRemoveItem = async (item: WishlistItem) => {
     wishlistStore.toggleWishlist(item);
+    try {
+      await removeItemMutation(item.id);
+    } catch {}
   };
 
   const handleClearAll = () => {
@@ -123,13 +110,18 @@ export const WishlistScreen: React.FC = () => {
         {
           text: isBangla ? 'হ্যাঁ, মুছুন' : 'Yes, Clear All',
           style: 'destructive',
-          onPress: () => {
-            wishlistItems.forEach((item) => wishlistStore.toggleWishlist(item));
+          onPress: async () => {
+            wishlistStore.clear();
+            try {
+              await clearWishlistMutation();
+            } catch {}
           },
         },
       ]
     );
   };
+
+  const cardBg = isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200';
 
   return (
     <View
@@ -196,8 +188,30 @@ export const WishlistScreen: React.FC = () => {
           </View>
         </View>
 
+        {/* LOADING SHIMMER STATE */}
+        {isLoading && wishlistItems.length === 0 && (
+          <View className="px-4 pt-4 gap-3.5">
+            {[1, 2, 3].map((i) => (
+              <View
+                key={i}
+                className={`p-3.5 rounded-3xl border flex-row items-center gap-3.5 ${cardBg}`}
+              >
+                <ShimmerBox width={80} height={80} borderRadius={16} />
+                <View className="flex-1 justify-between h-20 py-1">
+                  <ShimmerBox width="85%" height={16} borderRadius={6} />
+                  <ShimmerBox width="40%" height={20} borderRadius={6} />
+                  <View className="flex-row gap-2">
+                    <ShimmerBox width="70%" height={32} borderRadius={12} />
+                    <ShimmerBox width={36} height={32} borderRadius={12} />
+                  </View>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
         {/* TOP BULK ACTIONS BAR (IF WISHLIST HAS ITEMS) */}
-        {wishlistItems.length > 0 && (
+        {!isLoading && wishlistItems.length > 0 && (
           <View className="px-4 pt-4 flex-row items-center justify-between gap-3">
             <TouchableOpacity
               activeOpacity={0.8}
@@ -226,112 +240,125 @@ export const WishlistScreen: React.FC = () => {
         )}
 
         {/* WISHLIST ITEMS GRID */}
-        <View className="px-4 pt-4">
-          {wishlistItems.length === 0 ? (
-            <View
-              className={`p-10 rounded-3xl items-center justify-center border mt-4 ${
-                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
-              }`}
-            >
-              <View className="w-20 h-20 rounded-full bg-rose-500/10 items-center justify-center mb-4">
-                <Ionicons name="heart-dislike-outline" size={40} color="#F43F5E" />
-              </View>
-              <Text
-                className={`text-lg font-black text-center ${
-                  isDarkMode ? 'text-slate-100' : 'text-slate-900'
+        {!isLoading && (
+          <View className="px-4 pt-4">
+            {wishlistItems.length === 0 ? (
+              <View
+                className={`p-10 rounded-3xl items-center justify-center border mt-4 ${
+                  isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
                 }`}
               >
-                {isBangla ? 'আপনার উইশলিস্ট খালি!' : 'Your Wishlist is Empty!'}
-              </Text>
-              <Text
-                className={`text-xs font-medium text-center mt-1.5 px-6 leading-5 ${
-                  isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
-              >
-                {isBangla
-                  ? 'আপনার পছন্দের পণ্যসমূহ সহজে সংরক্ষণ করতে পণ্যের ওপর হার্ট আইকন ক্লিক করুন।'
-                  : 'Save your favorite items by tapping the heart icon on any product page.'}
-              </Text>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => navigation.navigate('HomeTab')}
-                className="mt-6 bg-amber-500 px-6 py-3 rounded-2xl flex-row items-center gap-2 shadow-md shadow-amber-500/20"
-              >
-                <Ionicons name="cart-outline" size={18} color="#0F172A" />
-                <Text className="text-xs font-black text-slate-900">
-                  {isBangla ? 'পণ্য ব্রাউজ করুন' : 'Start Shopping'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View className="gap-3.5">
-              {wishlistItems.map((item) => (
-                <View
-                  key={item.id}
-                  className={`p-3.5 rounded-3xl border flex-row items-center gap-3.5 shadow-sm ${
-                    isDarkMode
-                      ? 'bg-slate-800 border-slate-700'
-                      : 'bg-white border-slate-200'
+                <View className="w-20 h-20 rounded-full bg-rose-500/10 items-center justify-center mb-4">
+                  <Ionicons name="heart-dislike-outline" size={40} color="#F43F5E" />
+                </View>
+                <Text
+                  className={`text-lg font-black text-center ${
+                    isDarkMode ? 'text-slate-100' : 'text-slate-900'
                   }`}
                 >
-                  <View className="relative">
-                    <Image
-                      source={{ uri: item.image }}
-                      className="w-20 h-20 rounded-2xl bg-slate-100"
-                    />
-                    <View className="absolute top-1 left-1 bg-emerald-500 px-1.5 py-0.5 rounded-md">
-                      <Text className="text-[9px] font-black text-white">
-                        {isBangla ? 'স্টকে আছে' : 'In Stock'}
-                      </Text>
-                    </View>
-                  </View>
+                  {isBangla ? 'আপনার উইশলিস্ট খালি!' : 'Your Wishlist is Empty!'}
+                </Text>
+                <Text
+                  className={`text-xs font-medium text-center mt-1.5 px-6 leading-5 ${
+                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  {isBangla
+                    ? 'আপনার পছন্দের পণ্যসমূহ সহজে সংরক্ষণ করতে পণ্যের ওপর হার্ট আইকন ক্লিক করুন।'
+                    : 'Save your favorite items by tapping the heart icon on any product page.'}
+                </Text>
 
-                  <View className="flex-1 justify-between h-20 py-0.5">
-                    <View>
-                      <Text
-                        numberOfLines={2}
-                        className={`text-sm font-bold leading-5 ${
-                          isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                        }`}
-                      >
-                        {item.name}
-                      </Text>
-                      <Text className="text-base font-black text-amber-500 mt-1">
-                        ৳{item.price}
-                      </Text>
-                    </View>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => navigation.navigate('HomeTab')}
+                  className="mt-6 bg-amber-500 px-6 py-3 rounded-2xl flex-row items-center gap-2 shadow-md shadow-amber-500/20"
+                >
+                  <Ionicons name="cart-outline" size={18} color="#0F172A" />
+                  <Text className="text-xs font-black text-slate-900">
+                    {isBangla ? 'পণ্য ব্রাউজ করুন' : 'Start Shopping'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View className="gap-3.5">
+                {wishlistItems.map((item) => {
+                  const resolvedImg = resolveImageUrl(item.image);
 
-                    <View className="flex-row items-center gap-2 mt-2">
-                      <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={() => handleAddToCart(item)}
-                        className="flex-1 bg-amber-500 py-2 rounded-xl flex-row items-center justify-center gap-1.5"
-                      >
-                        <Ionicons name="cart" size={14} color="#0F172A" />
-                        <Text className="text-xs font-black text-slate-900">
-                          {isBangla ? 'কার্টে যোগ করুন' : 'Add to Cart'}
-                        </Text>
-                      </TouchableOpacity>
+                  return (
+                    <View
+                      key={item.id}
+                      className={`p-3.5 rounded-3xl border flex-row items-center gap-3.5 shadow-sm ${
+                        isDarkMode
+                          ? 'bg-slate-800 border-slate-700'
+                          : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <View className="relative">
+                        {resolvedImg ? (
+                          <Image
+                            source={{ uri: resolvedImg }}
+                            className="w-20 h-20 rounded-2xl bg-slate-100"
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <View className="w-20 h-20 rounded-2xl bg-slate-200 items-center justify-center">
+                            <Ionicons name="heart" size={24} color="#F43F5E" />
+                          </View>
+                        )}
+                        <View className="absolute top-1 left-1 bg-emerald-500 px-1.5 py-0.5 rounded-md">
+                          <Text className="text-[9px] font-black text-white">
+                            {isBangla ? 'স্টকে আছে' : 'In Stock'}
+                          </Text>
+                        </View>
+                      </View>
 
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={() => handleRemoveItem(item)}
-                        className={`w-9 h-9 rounded-xl border items-center justify-center ${
-                          isDarkMode
-                            ? 'bg-rose-950/40 border-rose-900/60'
-                            : 'bg-rose-50 border-rose-200'
-                        }`}
-                      >
-                        <Ionicons name="trash-outline" size={17} color="#F43F5E" />
-                      </TouchableOpacity>
+                      <View className="flex-1 justify-between h-20 py-0.5">
+                        <View>
+                          <Text
+                            numberOfLines={2}
+                            className={`text-sm font-bold leading-5 ${
+                              isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                            }`}
+                          >
+                            {item.name}
+                          </Text>
+                          <Text className="text-base font-black text-amber-500 mt-1">
+                            ৳{item.price}
+                          </Text>
+                        </View>
+
+                        <View className="flex-row items-center gap-2 mt-2">
+                          <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => handleAddToCart(item)}
+                            className="flex-1 bg-amber-500 py-2 rounded-xl flex-row items-center justify-center gap-1.5"
+                          >
+                            <Ionicons name="cart" size={14} color="#0F172A" />
+                            <Text className="text-xs font-black text-slate-900">
+                              {isBangla ? 'কার্টে যোগ করুন' : 'Add to Cart'}
+                            </Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => handleRemoveItem(item)}
+                            className={`w-9 h-9 rounded-xl border items-center justify-center ${
+                              isDarkMode
+                                ? 'bg-rose-950/40 border-rose-900/60'
+                                : 'bg-rose-50 border-rose-200'
+                            }`}
+                          >
+                            <Ionicons name="trash-outline" size={17} color="#F43F5E" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
                     </View>
-                  </View>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        )}
       </ScrollView>
     </View>
   );

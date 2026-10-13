@@ -25,6 +25,12 @@ export const API_ENDPOINTS = {
     SET_DEFAULT: (id: string) => `/client/addresses/${id}/default`,
   },
 
+  // Customer Wishlist (GET, POST, DELETE /api/ecommerce/client/wishlist)
+  WISHLIST: {
+    BASE: '/client/wishlist',
+    BY_ID: (id: string | number) => `/client/wishlist/${id}`,
+  },
+
   // Offers & Promotions
   OFFERS: '/offers',
 
@@ -36,6 +42,16 @@ export const API_ENDPOINTS = {
       const v = vertical ? `&vertical=${encodeURIComponent(vertical)}` : '';
       return `/search?q=${q}&search=${q}&query=${q}${v}`;
     },
+  },
+
+  // File & Image Upload (POST /api/ecommerce/upload - Multipart form-data)
+  UPLOAD: '/upload',
+
+  // Payment Gateway (POST /api/ecommerce/payments/initiate & callback)
+  PAYMENTS: {
+    INITIATE: '/payments/initiate',
+    CALLBACK: '/payments/callback',
+    STATUS: (transactionId: string) => `/payments/status/${transactionId}`,
   },
 
   // Cart & Promotions

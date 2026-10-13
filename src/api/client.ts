@@ -75,7 +75,17 @@ export async function apiRequest<T = any>(
     };
 
     if (body !== undefined && method !== 'GET') {
-      fetchOptions.body = typeof body === 'string' ? body : JSON.stringify(body);
+      const isFormData =
+        body instanceof FormData ||
+        (body && typeof body === 'object' && body.constructor && body.constructor.name === 'FormData') ||
+        (body && typeof (body as any).append === 'function');
+
+      if (isFormData) {
+        delete resolvedHeaders['Content-Type'];
+        fetchOptions.body = body;
+      } else {
+        fetchOptions.body = typeof body === 'string' ? body : JSON.stringify(body);
+      }
     }
 
     let response: Response;

@@ -16,6 +16,20 @@ export const OrderSuccessScreen: React.FC = () => {
   const orderId = route.params?.orderId || 'JB-670457';
   const totalAmount = route.params?.totalAmount || 195;
   const estimatedDelivery = route.params?.estimatedDelivery || (isBangla ? '৪৫ মিনিট' : '45 Minutes');
+  const transactionId = route.params?.transactionId;
+  const paymentMethod = route.params?.paymentMethod;
+  const paymentStatus = route.params?.paymentStatus || (transactionId ? 'paid' : 'pending');
+
+  const paymentLabel =
+    paymentMethod === 'bkash'
+      ? 'bKash'
+      : paymentMethod === 'nagad'
+      ? 'Nagad'
+      : paymentMethod === 'card'
+      ? 'Credit/Debit Card (SSLCommerz)'
+      : isBangla
+      ? 'ক্যাশ অন ডেলিভারি (COD)'
+      : 'Cash on Delivery (COD)';
 
   const handleTrackOrder = () => {
     try {
@@ -125,6 +139,76 @@ export const OrderSuccessScreen: React.FC = () => {
                 >
                   ৳{totalAmount}
                 </Text>
+              </View>
+
+              {paymentMethod && (
+                <View className="flex-row items-center justify-between">
+                  <Text
+                    className={`text-xs sm:text-sm font-semibold ${
+                      isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {isBangla ? 'পেমেন্ট পদ্ধতি' : 'Payment Method'}
+                  </Text>
+                  <Text
+                    className={`text-xs sm:text-sm font-bold ${
+                      isDarkMode ? 'text-slate-200' : 'text-slate-800'
+                    }`}
+                  >
+                    {paymentLabel}
+                  </Text>
+                </View>
+              )}
+
+              {transactionId && (
+                <View className="flex-row items-center justify-between">
+                  <Text
+                    className={`text-xs sm:text-sm font-semibold ${
+                      isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {isBangla ? 'ট্রানজ্যাকশন আইডি' : 'Transaction ID'}
+                  </Text>
+                  <Text
+                    className={`text-xs font-mono font-bold ${
+                      isDarkMode ? 'text-amber-400' : 'text-amber-600'
+                    }`}
+                  >
+                    {transactionId}
+                  </Text>
+                </View>
+              )}
+
+              <View className="flex-row items-center justify-between">
+                <Text
+                  className={`text-xs sm:text-sm font-semibold ${
+                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  {isBangla ? 'পেমেন্ট স্ট্যাটাস' : 'Payment Status'}
+                </Text>
+                <View
+                  style={{
+                    backgroundColor: paymentStatus === 'paid' ? '#10B98120' : '#F59E0B20',
+                    borderColor: paymentStatus === 'paid' ? '#10B98150' : '#F59E0B50',
+                  }}
+                  className="px-2.5 py-0.5 rounded-full border"
+                >
+                  <Text
+                    style={{
+                      color: paymentStatus === 'paid' ? '#10B981' : '#F59E0B',
+                    }}
+                    className="text-[11px] font-black uppercase tracking-wider"
+                  >
+                    {paymentStatus === 'paid'
+                      ? isBangla
+                        ? 'পরিশোধিত (PAID)'
+                        : 'PAID'
+                      : isBangla
+                      ? 'বাকি (UNPAID)'
+                      : 'PENDING'}
+                  </Text>
+                </View>
               </View>
 
               <View className="flex-row items-center justify-between">

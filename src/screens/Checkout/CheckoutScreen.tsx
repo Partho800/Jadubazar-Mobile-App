@@ -26,6 +26,8 @@ import { AppText as Text } from '../../components/common/AppText';
 import { addressService } from '../../api/services/address.service';
 import { useGetAddressesQuery } from '../../api/rtk/addressApi';
 import { useValidateCouponMutation, useCreateOrderMutation } from '../../api/rtk/orderApi';
+import { useInitiatePaymentMutation } from '../../api/rtk/paymentApi';
+import { PaymentGatewayModal } from '../../components/Checkout/PaymentGatewayModal';
 
 export const CheckoutScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -38,6 +40,15 @@ export const CheckoutScreen: React.FC = () => {
   const { data: rtkAddresses } = useGetAddressesQuery();
   const [validateCouponMutation] = useValidateCouponMutation();
   const [createOrderMutation, { isLoading: isCreatingOrder }] = useCreateOrderMutation();
+  const [initiatePaymentMutation] = useInitiatePaymentMutation();
+
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
+  const [paymentSession, setPaymentSession] = useState<{
+    orderId: string;
+    amount: number;
+    transactionId: string;
+    paymentMethod: 'bkash' | 'nagad' | 'card' | 'sslcommerz';
+  } | null>(null);
 
   // Cart State
   const [cartItems, setCartItems] = useState<CartItem[]>(cartStore.getItems());
@@ -296,7 +307,7 @@ export const CheckoutScreen: React.FC = () => {
     }
   };
 
-  const handlePlaceOrder = () => {
+  const handlePlaceOrder = async () => {
     setValidationError(null);
 
     if (!isLoggedIn) {
@@ -363,10 +374,109 @@ export const CheckoutScreen: React.FC = () => {
     const newOrderId = `JB-${Math.floor(100000 + Math.random() * 900000)}`;
     const finalAmount = grandTotal;
 
-    // Dispatch live order creation to ERP backend
+    const deliveryAddr =
+      addressOption === 'saved'
+        ? savedAddress
+        : addressOption === 'location'
+        ? detectedAddress
+        : customAddress;
+
+    const orderPayload = {
+      orderId: newOrderId,
+      items: selectedItems.map((item) => ({
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity,
+      })),
+      customer: {
+        name: fullName.trim(),
+        email: emailAddress.trim() || user?.email,
+        phone: user?.phone,
+      },
+      deliveryAddress: deliveryAddr,
+      paymentMethod,
+      subtotal,
+      deliveryCharge,
+      discount: appliedDiscount,
+      total: finalAmount,
+      notes: orderNotes.trim() || undefined,
+    };
+
+    // 1. If Cash on Delivery (COD), place order directly
+    if (paymentMethod === 'cod') {
+      try {
+        createOrderMutation({
+          ...orderPayload,
+          paymentStatus: 'pending',
+        }).catch((e) => console.log('[Checkout] createOrder background dispatch note:', e));
+      } catch (e) {}
+
+      cartStore.clearCart();
+
+      try {
+        navigation.navigate('OrderSuccessTab', {
+          orderId: newOrderId,
+          totalAmount: finalAmount,
+          paymentMethod: 'cod',
+          paymentStatus: 'pending',
+          estimatedDelivery: isBangla ? '৪৫ মিনিট' : '45 Minutes',
+        });
+      } catch (e) {
+        console.log('Navigation error:', e);
+        setIsSuccessModalOpen(true);
+      }
+      return;
+    }
+
+    // 2. For Digital MFS / Gateway (bKash / Nagad / SSLCommerz): Initiate Payment Session
+    try {
+      const initRes = await initiatePaymentMutation({
+        orderId: newOrderId,
+        amount: finalAmount,
+        paymentMethod,
+        customer: {
+          name: fullName.trim(),
+          email: emailAddress.trim() || user?.email,
+          phone: user?.phone,
+        },
+      }).unwrap();
+
+      setPaymentSession({
+        orderId: newOrderId,
+        amount: finalAmount,
+        transactionId: initRes?.transactionId || `TRX-${paymentMethod.toUpperCase()}-${Date.now()}`,
+        paymentMethod: paymentMethod as any,
+      });
+      setIsPaymentModalOpen(true);
+    } catch (err) {
+      console.warn('[Checkout] initiatePayment fallback session:', err);
+      setPaymentSession({
+        orderId: newOrderId,
+        amount: finalAmount,
+        transactionId: `TRX-${paymentMethod.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`,
+        paymentMethod: paymentMethod as any,
+      });
+      setIsPaymentModalOpen(true);
+    }
+  };
+
+  const handlePaymentSuccess = (result: { transactionId: string; paymentMethod: string }) => {
+    setIsPaymentModalOpen(false);
+
+    const deliveryAddr =
+      addressOption === 'saved'
+        ? savedAddress
+        : addressOption === 'location'
+        ? detectedAddress
+        : customAddress;
+
+    const currentOrderId = paymentSession?.orderId || `JB-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    // Dispatch live order creation to ERP backend with verified 'paid' status and transaction ID
     try {
       createOrderMutation({
-        orderId: newOrderId,
+        orderId: currentOrderId,
         items: selectedItems.map((item) => ({
           id: item.id,
           name: item.name,
@@ -378,17 +488,14 @@ export const CheckoutScreen: React.FC = () => {
           email: emailAddress.trim() || user?.email,
           phone: user?.phone,
         },
-        deliveryAddress:
-          addressOption === 'saved'
-            ? savedAddress
-            : addressOption === 'location'
-            ? detectedAddress
-            : customAddress,
-        paymentMethod,
+        deliveryAddress: deliveryAddr,
+        paymentMethod: result.paymentMethod,
+        paymentStatus: 'paid',
+        transactionId: result.transactionId,
         subtotal,
         deliveryCharge,
         discount: appliedDiscount,
-        total: finalAmount,
+        total: grandTotal,
         notes: orderNotes.trim() || undefined,
       }).catch((e) => console.log('[Checkout] createOrder background dispatch note:', e));
     } catch (e) {}
@@ -397,8 +504,11 @@ export const CheckoutScreen: React.FC = () => {
 
     try {
       navigation.navigate('OrderSuccessTab', {
-        orderId: newOrderId,
-        totalAmount: finalAmount,
+        orderId: currentOrderId,
+        totalAmount: grandTotal,
+        transactionId: result.transactionId,
+        paymentMethod: result.paymentMethod,
+        paymentStatus: 'paid',
         estimatedDelivery: isBangla ? '৪৫ মিনিট' : '45 Minutes',
       });
     } catch (e) {
@@ -1423,6 +1533,19 @@ export const CheckoutScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
+
+      {/* DIGITAL PAYMENT GATEWAY MODAL (bKash / Nagad / SSLCommerz) */}
+      {paymentSession && (
+        <PaymentGatewayModal
+          visible={isPaymentModalOpen}
+          orderId={paymentSession.orderId}
+          amount={paymentSession.amount}
+          paymentMethod={paymentSession.paymentMethod}
+          transactionId={paymentSession.transactionId}
+          onClose={() => setIsPaymentModalOpen(false)}
+          onSuccess={handlePaymentSuccess}
+        />
+      )}
     </View>
   );
 };

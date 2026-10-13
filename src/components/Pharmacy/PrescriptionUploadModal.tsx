@@ -19,6 +19,7 @@ import { AppText as Text } from '../common/AppText';
 import { pharmacyService, PrescriptionSubmitResponse } from '../../api/services/pharmacy.service';
 import { useSubmitPrescriptionMutation } from '../../api/rtk/pharmacyApi';
 import { storage } from '../../storage/storage';
+import { uploadService } from '../../api/services/upload.service';
 
 interface PrescriptionUploadModalProps {
   visible: boolean;
@@ -147,13 +148,30 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
         return;
       }
 
+      // 1. Upload prescription image via POST /api/ecommerce/upload (Multipart form-data)
+      let finalFileUrl = imageUri || undefined;
+      if (imageUri) {
+        try {
+          const uploadRes = await uploadService.uploadFile({
+            uri: imageUri,
+            folder: 'prescriptions',
+          });
+          if (uploadRes?.url) {
+            finalFileUrl = uploadRes.url;
+          }
+        } catch (uploadErr) {
+          console.warn('[PrescriptionUploadModal] Upload fallback to local imageUri:', uploadErr);
+        }
+      }
+
+      // 2. Submit prescription to ERP with uploaded URL
       let res: PrescriptionSubmitResponse;
       try {
         res = await submitPrescriptionMutation({
           patientName: patientName.trim() || user?.name || 'Customer',
           patientAge: patientAge.trim() || undefined,
-          fileUrl: imageUri || undefined,
-          image: imageUri || undefined,
+          fileUrl: finalFileUrl,
+          image: finalFileUrl,
           notes: notes.trim() || undefined,
           contactNumber: contactNumber.trim() || user?.phone || undefined,
           deliveryAddress: deliveryAddress.trim() || undefined,
@@ -163,8 +181,8 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
         res = await pharmacyService.submitPrescription({
           patientName: patientName.trim() || user?.name || 'Customer',
           patientAge: patientAge.trim() || undefined,
-          fileUrl: imageUri || undefined,
-          image: imageUri || undefined,
+          fileUrl: finalFileUrl,
+          image: finalFileUrl,
           notes: notes.trim() || undefined,
           contactNumber: contactNumber.trim() || user?.phone || undefined,
           deliveryAddress: deliveryAddress.trim() || undefined,

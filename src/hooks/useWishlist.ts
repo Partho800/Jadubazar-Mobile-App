@@ -3,6 +3,8 @@ import { wishlistStore, WishlistItem } from '../store/wishlistStore';
 import { useUser } from '../context/UserContext';
 import { useMenuDrawer } from '../context/MenuDrawerContext';
 
+import { resolveImageUrl } from '../api/config';
+
 export interface ToggleWishlistItemInput {
   id: string;
   name?: string;
@@ -42,14 +44,13 @@ export const useWishlist = () => {
         ? rawPrice
         : parseFloat(String(rawPrice || 0).replace(/[^0-9.]/g, '')) || 0;
 
+    const rawImg = item.imageUrl || item.image || '';
+
     const wishlistItem: WishlistItem = {
       id: item.id,
       name: item.title || item.name || 'Product',
       price: numericPrice,
-      image:
-        item.imageUrl ||
-        item.image ||
-        'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=800&q=80',
+      image: resolveImageUrl(rawImg),
       inStock: item.inStock !== undefined ? item.inStock : true,
     };
 

@@ -36,6 +36,8 @@ import {
   useDeleteAddressMutation,
   useSetDefaultAddressMutation,
 } from '../../api/rtk/addressApi';
+import * as ImagePicker from 'expo-image-picker';
+import { uploadService } from '../../api/services/upload.service';
 
 export interface SavedAddressItem {
   id: string;
@@ -208,6 +210,94 @@ export const ProfileScreen: React.FC = () => {
       loadAddresses();
     }
   }, [activeTab, loadAddresses]);
+
+  // Profile Avatar Upload State (POST /api/ecommerce/upload - Multipart form-data)
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+
+  const handlePickAndUploadAvatar = async (useCamera: boolean) => {
+    try {
+      if (useCamera) {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            isBangla ? 'ক্যামেরা অনুমতি প্রয়োজন' : 'Permission Required',
+            isBangla ? 'ক্যামেরা ব্যবহারের অনুমতি দিন।' : 'Camera permission is required.'
+          );
+          return;
+        }
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            isBangla ? 'গ্যালারি অনুমতি প্রয়োজন' : 'Permission Required',
+            isBangla ? 'গ্যালারি ব্যবহারের অনুমতি দিন।' : 'Media library permission is required.'
+          );
+          return;
+        }
+      }
+
+      const pickerFn = useCamera
+        ? ImagePicker.launchCameraAsync
+        : ImagePicker.launchImageLibraryAsync;
+
+      const result = await pickerFn({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        setIsUploadingAvatar(true);
+
+        // Upload avatar using POST /api/ecommerce/upload (Multipart form-data)
+        const uploadRes = await uploadService.uploadFile({
+          uri: asset.uri,
+          folder: 'avatars',
+        });
+
+        if (uploadRes?.url) {
+          updateUser({ avatar: uploadRes.url });
+          Alert.alert(
+            isBangla ? 'সফল হয়েছে!' : 'Success!',
+            isBangla
+              ? 'প্রোফাইল ছবি সফলভাবে আপডেট করা হয়েছে।'
+              : 'Profile photo updated successfully.'
+          );
+        }
+      }
+    } catch (err) {
+      console.warn('[ProfileScreen] Avatar upload error:', err);
+      Alert.alert(
+        isBangla ? 'আপলোড ব্যর্থ' : 'Upload Failed',
+        isBangla ? 'ছবি আপলোড করতে সমস্যা হয়েছে।' : 'Could not upload profile picture.'
+      );
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+  const handleOpenPhotoOptions = () => {
+    Alert.alert(
+      isBangla ? 'প্রোফাইল ছবি পরিবর্তন' : 'Change Profile Photo',
+      isBangla ? 'ছবি আপলোড করার উৎস নির্বাচন করুন:' : 'Choose photo source:',
+      [
+        {
+          text: isBangla ? 'ক্যামেরা' : 'Camera',
+          onPress: () => handlePickAndUploadAvatar(true),
+        },
+        {
+          text: isBangla ? 'গ্যালারি' : 'Gallery',
+          onPress: () => handlePickAndUploadAvatar(false),
+        },
+        {
+          text: isBangla ? 'বাতিল' : 'Cancel',
+          style: 'cancel',
+        },
+      ]
+    );
+  };
 
   // Start editing an address
   const handleStartEditAddress = (item: SavedAddressItem) => {
@@ -725,12 +815,14 @@ export const ProfileScreen: React.FC = () => {
                 isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'
               }`}
             >
-              <DefaultUserAvatar
-                uri={user.avatar}
-                size={54}
-                isDarkMode={isDarkMode}
-                borderColor="#F59E0B"
-              />
+              <TouchableOpacity activeOpacity={0.85} onPress={handleOpenPhotoOptions}>
+                <DefaultUserAvatar
+                  uri={user.avatar}
+                  size={54}
+                  isDarkMode={isDarkMode}
+                  borderColor="#F59E0B"
+                />
+              </TouchableOpacity>
               <View className="flex-1">
                 <Text
                   className={`text-lg font-black tracking-tight ${
@@ -1016,17 +1108,15 @@ export const ProfileScreen: React.FC = () => {
                 />
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  onPress={() => {
-                    Alert.alert(
-                      isBangla ? 'ছবি পরিবর্তন' : 'Change Photo',
-                      isBangla
-                        ? 'গ্যালারি বা ক্যামেরা থেকে প্রোফাইল ছবি যুক্ত করতে চান?'
-                        : 'Upload a custom profile photo from gallery or camera?'
-                    );
-                  }}
+                  disabled={isUploadingAvatar}
+                  onPress={handleOpenPhotoOptions}
                   className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-amber-500 items-center justify-center border-2 border-white shadow-sm"
                 >
-                  <Ionicons name="camera" size={13} color="#FFFFFF" />
+                  {isUploadingAvatar ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="camera" size={13} color="#FFFFFF" />
+                  )}
                 </TouchableOpacity>
               </View>
               <Text

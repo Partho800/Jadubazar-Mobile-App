@@ -23,8 +23,6 @@ export interface WeightVariant {
   oldPrice?: number;
 }
 
-import { groceryData } from '../../data/productsData';
-
 export interface UnileverProduct {
   id: string;
   brand: string;
@@ -39,16 +37,16 @@ export interface UnileverProduct {
   variants?: WeightVariant[];
 }
 
-const UNILEVER_PRODUCTS: UnileverProduct[] = (groceryData.unileverWeek as UnileverProduct[]) || [];
-
 interface GroceryUnileverWeekProps {
   onAddToCart?: (product: UnileverProduct) => void;
   onViewAllPress?: () => void;
+  products?: UnileverProduct[];
 }
 
 export const GroceryUnileverWeek: React.FC<GroceryUnileverWeekProps> = ({
   onAddToCart,
   onViewAllPress,
+  products,
 }) => {
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
@@ -59,6 +57,13 @@ export const GroceryUnileverWeek: React.FC<GroceryUnileverWeekProps> = ({
   const { isWishlisted, toggleWishlist } = useWishlist();
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
+
+  const productList: UnileverProduct[] =
+    Array.isArray(products) ? products : [];
+
+  if (productList.length === 0) {
+    return null;
+  }
 
   const cardStep = width >= 640 ? 246 : 168;
 
@@ -176,7 +181,7 @@ export const GroceryUnileverWeek: React.FC<GroceryUnileverWeekProps> = ({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
       >
-        {UNILEVER_PRODUCTS.map((item) => {
+        {productList.map((item) => {
           const currentVariant = selectedVariants[item.id] || {
             weight: item.weight,
             price: item.price,

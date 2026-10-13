@@ -23,6 +23,7 @@ import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
 import { RiderChatModal } from '../../components/order/RiderChatModal';
 import { wishlistStore } from '../../store/wishlistStore';
+import { reviewService, formatReviewDate } from '../../api/services/review.service';
 import { DefaultUserAvatar } from '../../components/common/DefaultUserAvatar';
 import { storage } from '../../storage/storage';
 import { authService } from '../../api/services/auth.service';
@@ -113,6 +114,23 @@ export const ProfileScreen: React.FC = () => {
     const unsubscribe = wishlistStore.subscribe(() => {
       setWishlistCount(wishlistStore.getItems().length);
     });
+
+    // Load persisted user submitted reviews
+    reviewService.getUserReviews().then((revs) => {
+      if (revs && revs.length > 0) {
+        setUserReviews(
+          revs.map((r) => ({
+            id: r.id,
+            itemName: r.productTitle || r.restaurantName || 'Product',
+            category: r.category ? r.category.toUpperCase() : 'ECOMMERCE',
+            date: r.date,
+            rating: r.rating,
+            comment: r.comment,
+          }))
+        );
+      }
+    });
+
     return () => unsubscribe();
   }, [isFocused]);
 
@@ -1717,7 +1735,9 @@ export const ProfileScreen: React.FC = () => {
                       >
                         {review.itemName}
                       </Text>
-                      <Text className="text-xs font-bold text-slate-400">{review.date}</Text>
+                      <Text className="text-xs font-bold text-slate-400">
+                        {formatReviewDate(review.date, isBangla)}
+                      </Text>
                     </View>
                     <Text className="text-[10px] font-black tracking-wider text-slate-400 uppercase mt-0.5 mb-2">
                       {review.category}

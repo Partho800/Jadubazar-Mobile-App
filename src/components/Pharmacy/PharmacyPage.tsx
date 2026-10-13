@@ -16,6 +16,7 @@ import { PharmacyProductSections } from './PharmacyProductSections';
 import { PharmacyHealthcareServices } from './PharmacyHealthcareServices';
 import { PharmacyTrustFeatures } from './PharmacyTrustFeatures';
 import { PrescriptionUploadModal } from './PrescriptionUploadModal';
+import { PharmacySkeleton } from '../common/Skeleton';
 
 interface PharmacyPageProps {
   onShopMedicinesPress?: () => void;
@@ -87,6 +88,10 @@ export const PharmacyPage: React.FC<PharmacyPageProps> = ({
   };
 
   const presBanner = pharmacyFeed?.prescriptionBanner;
+
+  if (isLoading && !pharmacyFeed) {
+    return <PharmacySkeleton />;
+  }
 
   return (
     <View className="flex-1 w-full">

@@ -327,6 +327,8 @@ export function mapRetailCategory(raw: any, index: number = 0) {
 
   return {
     id,
+    name,
+    nameBn,
     titleKey: `cat_${id}`,
     titleEn: name,
     titleBn: nameBn,

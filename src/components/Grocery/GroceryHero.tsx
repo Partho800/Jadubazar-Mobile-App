@@ -9,54 +9,98 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { resolveImageUrl } from '../../api/config';
 import { AppText as Text } from '../common/AppText';
 
 interface GroceryHeroProps {
   onShopNowPress?: () => void;
   onExploreDealsPress?: () => void;
+  banner?: any;
 }
 
 export const GroceryHero: React.FC<GroceryHeroProps> = ({
   onShopNowPress,
   onExploreDealsPress,
+  banner,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
 
-  const isWide = width >= 768;
+  const isBengali = isBangla;
 
-  const features = [
+  const defaultFeatures = [
     {
       id: 'fresh',
       icon: 'shield-checkmark-outline' as keyof typeof Ionicons.glyphMap,
-      titleKey: 'fresh100Title',
-      subKey: 'fresh100Sub',
+      title: t('fresh100Title'),
+      sub: t('fresh100Sub'),
     },
     {
       id: 'delivery',
       icon: 'car-outline' as keyof typeof Ionicons.glyphMap,
-      titleKey: 'freeDeliveryTitle',
-      subKey: 'freeDeliverySub',
+      title: t('freeDeliveryTitle'),
+      sub: t('freeDeliverySub'),
     },
     {
       id: 'payment',
       icon: 'card-outline' as keyof typeof Ionicons.glyphMap,
-      titleKey: 'securePaymentTitle',
-      subKey: 'securePaymentSub',
+      title: t('securePaymentTitle'),
+      sub: t('securePaymentSub'),
     },
     {
       id: 'returns',
       icon: 'refresh-outline' as keyof typeof Ionicons.glyphMap,
-      titleKey: 'easyReturnsTitle',
-      subKey: 'easyReturnsSubTitle',
+      title: t('easyReturnsTitle'),
+      sub: t('easyReturnsSubTitle'),
     },
   ];
+
+  const features =
+    Array.isArray(banner?.trustFeatures) && banner.trustFeatures.length > 0
+      ? banner.trustFeatures.map((f: any, idx: number) => {
+          let iconName: keyof typeof Ionicons.glyphMap = 'shield-checkmark-outline';
+          if (f.icon === 'Truck') iconName = 'car-outline';
+          else if (f.icon === 'CreditCard') iconName = 'card-outline';
+          else if (f.icon === 'RotateCcw') iconName = 'refresh-outline';
+          return {
+            id: f.id || String(idx),
+            icon: iconName,
+            title: isBengali ? (f.titleBn || f.title) : f.title,
+            sub: isBengali ? (f.subtitleBn || f.subtitle) : f.subtitle,
+          };
+        })
+      : defaultFeatures;
+
+  const resolvedBgImage = banner?.bgImage ? resolveImageUrl(banner.bgImage) : null;
+  const imageSource = resolvedBgImage
+    ? { uri: resolvedBgImage }
+    : require('../../assets/images/grocery-hero-bg.jpg');
+
+  const bannerBadge = isBengali
+    ? banner?.badgeBn || banner?.badge || t('eatFreshLiveHealthy')
+    : banner?.badge || t('eatFreshLiveHealthy');
+
+  const bannerTitle = isBengali
+    ? banner?.titleBn || banner?.title
+    : banner?.title;
+
+  const bannerSubtitle = isBengali
+    ? banner?.subtitleBn || banner?.subtitle || t('groceryHeroSub')
+    : banner?.subtitle || t('groceryHeroSub');
+
+  const ctaPrimaryText = isBengali
+    ? banner?.ctaPrimary?.labelBn || banner?.ctaPrimary?.label || t('shopNow')
+    : banner?.ctaPrimary?.label || t('shopNow');
+
+  const ctaSecondaryText = isBengali
+    ? banner?.ctaSecondary?.labelBn || banner?.ctaSecondary?.label || t('exploreDeals')
+    : banner?.ctaSecondary?.label || t('exploreDeals');
 
   return (
     <View className="w-full overflow-hidden relative">
       <ImageBackground
-        source={require('../../assets/images/grocery-hero-bg.jpg')}
+        source={imageSource}
         style={{ width: '100%', minHeight: 440 }}
         imageStyle={{ width: '100%', height: '100%', resizeMode: 'cover' }}
         resizeMode="cover"
@@ -102,21 +146,27 @@ export const GroceryHero: React.FC<GroceryHeroProps> = ({
                     isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
                   }`}
                 >
-                  {t('eatFreshLiveHealthy')}
+                  {bannerBadge}
                 </Text>
               </View>
 
-              {/* Main Headline (Strictly 2 lines on mobile) */}
+              {/* Main Headline */}
               <Text
                 className={`text-2xl sm:text-4xl font-black tracking-tight leading-tight mb-3 ${
                   isDarkMode ? 'text-slate-50' : 'text-slate-900'
                 }`}
               >
-                {t('groceryHeroHeadline1')}
-                {'\n'}
-                <Text className="text-emerald-600 font-black">
-                  {t('groceryHeroHeadline2')}
-                </Text>
+                {bannerTitle ? (
+                  bannerTitle
+                ) : (
+                  <>
+                    {t('groceryHeroHeadline1')}
+                    {'\n'}
+                    <Text className="text-emerald-600 font-black">
+                      {t('groceryHeroHeadline2')}
+                    </Text>
+                  </>
+                )}
               </Text>
 
               {/* Subtitle Description */}
@@ -125,10 +175,10 @@ export const GroceryHero: React.FC<GroceryHeroProps> = ({
                   isDarkMode ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
-                {t('groceryHeroSub')}
+                {bannerSubtitle}
               </Text>
 
-              {/* Action Buttons (Stay on 1 line on mobile) */}
+              {/* Action Buttons */}
               <View className="flex-row items-center gap-2.5 mb-7 w-full max-w-[480px]">
                 {/* Primary Button */}
                 <TouchableOpacity
@@ -140,7 +190,7 @@ export const GroceryHero: React.FC<GroceryHeroProps> = ({
                     numberOfLines={1}
                     className="text-white text-xs sm:text-sm font-black tracking-wide"
                   >
-                    {t('shopNow')}
+                    {ctaPrimaryText}
                   </Text>
                   <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
                 </TouchableOpacity>
@@ -161,7 +211,7 @@ export const GroceryHero: React.FC<GroceryHeroProps> = ({
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
-                    {t('exploreDeals')}
+                    {ctaSecondaryText}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -175,7 +225,7 @@ export const GroceryHero: React.FC<GroceryHeroProps> = ({
 
               {/* 4 Feature Badges Grid */}
               <View className="flex-row flex-wrap justify-between gap-y-3">
-                {features.map((item) => (
+                {features.map((item: any) => (
                   <View key={item.id} className="w-[48%] flex-row items-center gap-2">
                     <View
                       className={`w-11 h-11 rounded-full items-center justify-center ${
@@ -194,14 +244,14 @@ export const GroceryHero: React.FC<GroceryHeroProps> = ({
                           isDarkMode ? 'text-slate-50' : 'text-slate-900'
                         }`}
                       >
-                        {t(item.titleKey)}
+                        {item.title}
                       </Text>
                       <Text
                         className={`text-[11px] font-medium leading-4 ${
                           isDarkMode ? 'text-slate-400' : 'text-slate-500'
                         }`}
                       >
-                        {t(item.subKey)}
+                        {item.sub}
                       </Text>
                     </View>
                   </View>

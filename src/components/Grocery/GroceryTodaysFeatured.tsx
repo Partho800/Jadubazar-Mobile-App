@@ -37,18 +37,16 @@ export interface TodaysFeaturedProduct {
   variants?: WeightVariant[];
 }
 
-import { groceryData } from '../../data/productsData';
-
-const FEATURED_PRODUCTS: TodaysFeaturedProduct[] = (groceryData.todaysFeatured as TodaysFeaturedProduct[]) || [];
-
 interface GroceryTodaysFeaturedProps {
   onAddToCart?: (product: TodaysFeaturedProduct) => void;
   onViewAllPress?: () => void;
+  products?: TodaysFeaturedProduct[];
 }
 
 export const GroceryTodaysFeatured: React.FC<GroceryTodaysFeaturedProps> = ({
   onAddToCart,
   onViewAllPress,
+  products,
 }) => {
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
@@ -59,6 +57,13 @@ export const GroceryTodaysFeatured: React.FC<GroceryTodaysFeaturedProps> = ({
   const { isWishlisted, toggleWishlist } = useWishlist();
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
+
+  const productList: TodaysFeaturedProduct[] =
+    Array.isArray(products) ? products : [];
+
+  if (productList.length === 0) {
+    return null;
+  }
 
   const cardStep = width >= 640 ? 246 : 168;
 
@@ -168,7 +173,7 @@ export const GroceryTodaysFeatured: React.FC<GroceryTodaysFeaturedProps> = ({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
       >
-        {FEATURED_PRODUCTS.map((item) => {
+        {productList.map((item) => {
           const currentVariant = selectedVariants[item.id] || {
             weight: item.weight,
             price: item.price,

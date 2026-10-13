@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { storage } from '../storage/storage';
 import { authService } from '../api/services/auth.service';
 import { store } from '../store';
@@ -73,6 +73,11 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return storage.getItemSync(AUTH_STORAGE_KEY) === 'true';
   });
 
+  const userRef = useRef<UserProfile>(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
   useEffect(() => {
     // Restore session asynchronously from storage
     (async () => {
@@ -83,6 +88,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if ((savedAuth === 'true' || savedToken) && savedUser) {
           const parsed: UserProfile = JSON.parse(savedUser);
+          userRef.current = parsed;
           setUser(parsed);
           setIsLoggedIn(true);
           setGlobalIsLoggedIn(true);
@@ -93,32 +99,33 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
             authService.getCurrentUser().then((serverUser) => {
               if (serverUser) {
                 const formatted = authService.formatUserProfile(serverUser, parsed);
-                setUser((prev) => {
-                  const updated: UserProfile = {
-                    ...prev,
-                    ...formatted,
-                    // Preserve existing non-empty values if server returns blank or generic 'User'
-                    name: (formatted.name && formatted.name !== 'User') ? formatted.name : (prev.name || formatted.name || 'User'),
-                    firstName: (formatted.firstName && formatted.firstName !== 'User') ? formatted.firstName : (prev.firstName || prev.name?.split(' ')[0] || 'User'),
-                    email: formatted.email ? formatted.email : (prev.email || ''),
-                    phone: formatted.phone ? formatted.phone : (prev.phone || ''),
-                    address: formatted.address ? formatted.address : (prev.address || ''),
-                    dateOfBirth: formatted.dateOfBirth ? formatted.dateOfBirth : (prev.dateOfBirth || ''),
-                    avatar: formatted.avatar ? formatted.avatar : prev.avatar,
-                  };
-                  storage.setItem(USER_STORAGE_KEY, JSON.stringify(updated));
-                  store.dispatch(rtkUpdateProfile(updated));
+                const prev = userRef.current;
+                const updated: UserProfile = {
+                  ...prev,
+                  ...formatted,
+                  // Preserve existing non-empty values if server returns blank or generic 'User'
+                  name: (formatted.name && formatted.name !== 'User') ? formatted.name : (prev.name || formatted.name || 'User'),
+                  firstName: (formatted.firstName && formatted.firstName !== 'User') ? formatted.firstName : (prev.firstName || prev.name?.split(' ')[0] || 'User'),
+                  email: formatted.email ? formatted.email : (prev.email || ''),
+                  phone: formatted.phone ? formatted.phone : (prev.phone || ''),
+                  address: formatted.address ? formatted.address : (prev.address || ''),
+                  dateOfBirth: formatted.dateOfBirth ? formatted.dateOfBirth : (prev.dateOfBirth || ''),
+                  avatar: formatted.avatar ? formatted.avatar : prev.avatar,
+                };
 
-                  // Cache user details for future session restoration
-                  if (updated.email) {
-                    storage.setItem(`user_cache_${updated.email.toLowerCase()}`, JSON.stringify(updated));
-                  }
-                  if (updated.phone) {
-                    storage.setItem(`user_cache_${updated.phone}`, JSON.stringify(updated));
-                  }
+                userRef.current = updated;
+                setUser(updated);
 
-                  return updated;
-                });
+                storage.setItem(USER_STORAGE_KEY, JSON.stringify(updated));
+                store.dispatch(rtkUpdateProfile(updated));
+
+                // Cache user details for future session restoration
+                if (updated.email) {
+                  storage.setItem(`user_cache_${updated.email.toLowerCase()}`, JSON.stringify(updated));
+                }
+                if (updated.phone) {
+                  storage.setItem(`user_cache_${updated.phone}`, JSON.stringify(updated));
+                }
               }
             }).catch(() => {
               // Silently ignore background refresh errors
@@ -132,81 +139,83 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const updateUser = (updatedFields: Partial<UserProfile>) => {
-    setUser((prev) => {
-      const newName =
-        updatedFields.name !== undefined && updatedFields.name !== ''
-          ? updatedFields.name
-          : prev.name;
-      const computedFirstName =
-        updatedFields.firstName || newName.trim().split(' ')[0] || newName;
+    const prev = userRef.current;
+    const newName =
+      updatedFields.name !== undefined && updatedFields.name !== ''
+        ? updatedFields.name
+        : prev.name;
+    const computedFirstName =
+      updatedFields.firstName || newName.trim().split(' ')[0] || newName;
 
-      const updated: UserProfile = {
-        ...prev,
-        ...updatedFields,
-        name: newName,
-        firstName: computedFirstName,
-      };
+    const updated: UserProfile = {
+      ...prev,
+      ...updatedFields,
+      name: newName,
+      firstName: computedFirstName,
+    };
 
-      storage.setItem(USER_STORAGE_KEY, JSON.stringify(updated));
-      store.dispatch(rtkUpdateProfile(updated));
+    userRef.current = updated;
+    setUser(updated);
 
-      // Cache updated profile by email and phone
-      if (updated.email) {
-        storage.setItem(`user_cache_${updated.email.toLowerCase()}`, JSON.stringify(updated));
-      }
-      if (updated.phone) {
-        storage.setItem(`user_cache_${updated.phone}`, JSON.stringify(updated));
-      }
+    storage.setItem(USER_STORAGE_KEY, JSON.stringify(updated));
+    store.dispatch(rtkUpdateProfile(updated));
 
-      return updated;
-    });
+    // Cache updated profile by email and phone
+    if (updated.email) {
+      storage.setItem(`user_cache_${updated.email.toLowerCase()}`, JSON.stringify(updated));
+    }
+    if (updated.phone) {
+      storage.setItem(`user_cache_${updated.phone}`, JSON.stringify(updated));
+    }
   };
 
   const loginUser = (userData?: Partial<UserProfile>, token?: string) => {
-    setUser((prev) => {
-      // Pick best name: incoming valid name > existing valid name > email prefix > 'User'
-      const existingName = prev.name && prev.name !== 'User' ? prev.name : '';
-      const incomingName = userData?.name && userData.name !== 'User' ? userData.name : '';
-      const rawName = incomingName || existingName || (userData?.email ? userData.email.split('@')[0] : prev.email ? prev.email.split('@')[0] : 'User');
-      const computedFirstName =
-        userData?.firstName && userData.firstName !== 'User'
-          ? userData.firstName
-          : rawName.trim().split(' ')[0] || rawName;
+    const prev = userRef.current;
+    // Pick best name: incoming valid name > existing valid name > email prefix > 'User'
+    const existingName = prev.name && prev.name !== 'User' ? prev.name : '';
+    const incomingName = userData?.name && userData.name !== 'User' ? userData.name : '';
+    const rawName =
+      incomingName ||
+      existingName ||
+      (userData?.email ? userData.email.split('@')[0] : prev.email ? prev.email.split('@')[0] : 'User');
+    const computedFirstName =
+      userData?.firstName && userData.firstName !== 'User'
+        ? userData.firstName
+        : rawName.trim().split(' ')[0] || rawName;
 
-      const newUser: UserProfile = {
-        id: userData?.id || prev.id || `usr-${Date.now().toString().slice(-5)}`,
-        name: rawName,
-        firstName: computedFirstName,
-        email: userData?.email || prev.email || '',
-        phone: userData?.phone || prev.phone || '',
-        dateOfBirth: userData?.dateOfBirth || prev.dateOfBirth || '',
-        avatar: userData?.avatar || prev.avatar,
-        address: userData?.address || prev.address || '',
-        isVerified: true,
-        savedAddressesCount: userData?.savedAddressesCount ?? prev.savedAddressesCount ?? 0,
-      };
+    const newUser: UserProfile = {
+      id: userData?.id || prev.id || `usr-${Date.now().toString().slice(-5)}`,
+      name: rawName,
+      firstName: computedFirstName,
+      email: userData?.email || prev.email || '',
+      phone: userData?.phone || prev.phone || '',
+      dateOfBirth: userData?.dateOfBirth || prev.dateOfBirth || '',
+      avatar: userData?.avatar || prev.avatar,
+      address: userData?.address || prev.address || '',
+      isVerified: true,
+      savedAddressesCount: userData?.savedAddressesCount ?? prev.savedAddressesCount ?? 0,
+    };
 
-      storage.setItem(AUTH_STORAGE_KEY, 'true');
-      storage.setItem(USER_STORAGE_KEY, JSON.stringify(newUser));
-      store.dispatch(setCredentials({ user: newUser, token }));
+    userRef.current = newUser;
+    setUser(newUser);
+    setIsLoggedIn(true);
+    setGlobalIsLoggedIn(true);
 
-      // Cache profile by email and phone for instant restoration on login
-      if (newUser.email) {
-        storage.setItem(`user_cache_${newUser.email.toLowerCase()}`, JSON.stringify(newUser));
-      }
-      if (newUser.phone) {
-        storage.setItem(`user_cache_${newUser.phone}`, JSON.stringify(newUser));
-      }
+    storage.setItem(AUTH_STORAGE_KEY, 'true');
+    storage.setItem(USER_STORAGE_KEY, JSON.stringify(newUser));
+    store.dispatch(setCredentials({ user: newUser, token }));
 
-      if (token) {
-        storage.setItem(AUTH_TOKEN_KEY, token);
-      }
+    // Cache profile by email and phone for instant restoration on login
+    if (newUser.email) {
+      storage.setItem(`user_cache_${newUser.email.toLowerCase()}`, JSON.stringify(newUser));
+    }
+    if (newUser.phone) {
+      storage.setItem(`user_cache_${newUser.phone}`, JSON.stringify(newUser));
+    }
 
-      setIsLoggedIn(true);
-      setGlobalIsLoggedIn(true);
-
-      return newUser;
-    });
+    if (token) {
+      storage.setItem(AUTH_TOKEN_KEY, token);
+    }
   };
 
   const logoutUser = async () => {

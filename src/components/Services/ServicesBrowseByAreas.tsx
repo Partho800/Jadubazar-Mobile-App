@@ -1,22 +1,27 @@
 import React from 'react';
-import { View, TouchableOpacity } from 'react-native';
+import { View, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
+import { resolveImageUrl } from '../../api/config';
 
 export interface ServiceAreaItem {
   id: string;
-  titleKey: string;
+  titleKey?: string;
   defaultTitle: string;
-  iconName: keyof typeof Ionicons.glyphMap;
-  iconColorLight: string;
-  iconColorDark: string;
-  bgColorLight: string;
-  bgColorDark: string;
+  name?: string;
+  nameBn?: string;
+  image?: string;
+  itemCount?: number;
+  iconName?: keyof typeof Ionicons.glyphMap;
+  iconColorLight?: string;
+  iconColorDark?: string;
+  bgColorLight?: string;
+  bgColorDark?: string;
 }
 
-const SERVICE_AREAS: ServiceAreaItem[] = [
+const FALLBACK_SERVICE_AREAS: ServiceAreaItem[] = [
   {
     id: 'home_cleaning',
     titleKey: 'areaHomeCleaning',
@@ -89,15 +94,33 @@ const SERVICE_AREAS: ServiceAreaItem[] = [
   },
 ];
 
+const getCategoryIcon = (slugOrName: string = ''): keyof typeof Ionicons.glyphMap => {
+  const s = slugOrName.toLowerCase();
+  if (s.includes('ac') || s.includes('cool')) return 'snow-outline';
+  if (s.includes('electr') || s.includes('wire')) return 'flash-outline';
+  if (s.includes('clean')) return 'sparkles-outline';
+  if (s.includes('pest') || s.includes('bug')) return 'shield-half-outline';
+  if (s.includes('plumb')) return 'water-outline';
+  if (s.includes('deal')) return 'pricetags-outline';
+  if (s.includes('paint') || s.includes('carpent')) return 'hammer-outline';
+  if (s.includes('care') || s.includes('salon')) return 'cut-outline';
+  return 'construct-outline';
+};
+
 interface ServicesBrowseByAreasProps {
+  categories?: any[];
   onAreaPress?: (areaId: string) => void;
 }
 
 export const ServicesBrowseByAreas: React.FC<ServicesBrowseByAreasProps> = ({
+  categories,
   onAreaPress,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { isBangla, t } = useLanguage();
+
+  const hasApiCategories = Array.isArray(categories) && categories.length > 0;
+  const displayItems = hasApiCategories ? categories : FALLBACK_SERVICE_AREAS;
 
   return (
     <View className="my-8 w-full max-w-[1100px] self-center px-4">
@@ -123,45 +146,75 @@ export const ServicesBrowseByAreas: React.FC<ServicesBrowseByAreasProps> = ({
         </Text>
       </View>
 
-      {/* 2. Grid Layout of Cards (2 Columns on mobile, 4 Columns on Desktop) */}
+      {/* 2. Grid Layout of Cards */}
       <View className="flex-row flex-wrap justify-between gap-y-4">
-        {SERVICE_AREAS.map((item) => (
-          <TouchableOpacity
-            key={item.id}
-            activeOpacity={0.85}
-            onPress={() => onAreaPress?.(item.id)}
-            className={`w-[48%] md:w-[23.5%] rounded-2xl p-5 items-center justify-center border shadow-xs ${
-              isDarkMode
-                ? 'bg-slate-900 border-slate-800'
-                : 'bg-white border-slate-100 shadow-slate-200/40'
-            }`}
-          >
-            {/* Centered Icon Badge */}
-            <View
-              className={`w-14 h-14 rounded-2xl items-center justify-center mb-3 ${
-                isDarkMode ? item.bgColorDark : item.bgColorLight
-              }`}
-            >
-              <Ionicons
-                name={item.iconName}
-                size={28}
-                color={isDarkMode ? item.iconColorDark : item.iconColorLight}
-              />
-            </View>
+        {displayItems.map((item: any) => {
+          const title = isBangla
+            ? (item.nameBn || item.name || (item.titleKey && t(item.titleKey) !== item.titleKey ? t(item.titleKey) : item.defaultTitle))
+            : (item.name || item.nameBn || (item.titleKey && t(item.titleKey) !== item.titleKey ? t(item.titleKey) : item.defaultTitle));
 
-            {/* Title Text */}
-            <Text
-              numberOfLines={2}
-              className={`text-xs sm:text-sm font-extrabold text-center tracking-tight leading-snug ${
-                isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
+          const imageUrl = item.image ? resolveImageUrl(item.image) : '';
+          const iconName = item.iconName || getCategoryIcon(item.slug || item.name || item.id);
+
+          return (
+            <TouchableOpacity
+              key={item.id || item.slug}
+              activeOpacity={0.85}
+              onPress={() => onAreaPress?.(item.id || item.slug)}
+              className={`w-[48%] md:w-[31.5%] lg:w-[15.5%] rounded-2xl p-4 items-center justify-center border shadow-xs ${
+                isDarkMode
+                  ? 'bg-slate-900 border-slate-800'
+                  : 'bg-white border-slate-100 shadow-slate-200/40'
               }`}
             >
-              {t(item.titleKey) !== item.titleKey
-                ? t(item.titleKey)
-                : item.defaultTitle}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              {/* Image or Centered Icon Badge */}
+              {imageUrl ? (
+                <View className="w-14 h-14 rounded-2xl overflow-hidden mb-3 bg-slate-100 dark:bg-slate-800 shadow-xs border border-slate-200/40 dark:border-slate-700">
+                  <Image
+                    source={{ uri: imageUrl }}
+                    className="w-full h-full"
+                    resizeMode="cover"
+                  />
+                </View>
+              ) : (
+                <View
+                  className={`w-14 h-14 rounded-2xl items-center justify-center mb-3 ${
+                    isDarkMode
+                      ? item.bgColorDark || 'bg-indigo-900/60'
+                      : item.bgColorLight || 'bg-indigo-100'
+                  }`}
+                >
+                  <Ionicons
+                    name={iconName}
+                    size={28}
+                    color={
+                      isDarkMode
+                        ? item.iconColorDark || '#A5B4FC'
+                        : item.iconColorLight || '#4F46E5'
+                    }
+                  />
+                </View>
+              )}
+
+              {/* Title Text */}
+              <Text
+                numberOfLines={2}
+                className={`text-xs sm:text-sm font-extrabold text-center tracking-tight leading-snug ${
+                  isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
+                }`}
+              >
+                {title}
+              </Text>
+
+              {/* Item Count if available */}
+              {item.itemCount !== undefined ? (
+                <Text className="text-[11px] font-semibold text-slate-400 mt-1">
+                  {item.itemCount} {isBangla ? 'সার্ভিস' : 'Services'}
+                </Text>
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );

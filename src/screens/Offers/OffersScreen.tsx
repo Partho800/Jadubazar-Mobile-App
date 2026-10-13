@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -8,6 +8,8 @@ import {
   SafeAreaView,
   Clipboard,
   Alert,
+  RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
@@ -15,12 +17,15 @@ import { useLanguage } from '../../context/LanguageContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
 import { useValidateCouponMutation } from '../../api/rtk/orderApi';
+import { useGetOffersQuery } from '../../api/rtk/offersApi';
 
 export interface OfferCouponItem {
   id: string;
   code: string;
   title: string;
+  titleBn?: string;
   description: string;
+  descriptionBn?: string;
   discountVal: string;
   discountSub: string;
   categoryTag: string;
@@ -29,6 +34,62 @@ export interface OfferCouponItem {
   expiry: string;
   leftBgColor: string;
 }
+
+const parseOfferItem = (item: any): OfferCouponItem => {
+  const rawCat = (item.categoryKey || item.category || item.categoryTag || 'all').toLowerCase();
+  let categoryKey: 'all' | 'ecommerce' | 'grocery' | 'food' | 'pharmacy' | 'services' = 'all';
+  if (rawCat.includes('ecom') || rawCat.includes('retail')) categoryKey = 'ecommerce';
+  else if (rawCat.includes('groc')) categoryKey = 'grocery';
+  else if (rawCat.includes('food') || rawCat.includes('rest')) categoryKey = 'food';
+  else if (rawCat.includes('pharm') || rawCat.includes('med')) categoryKey = 'pharmacy';
+  else if (rawCat.includes('serv')) categoryKey = 'services';
+
+  const categoryTag = item.categoryTag || (categoryKey === 'all' ? 'ALL' : categoryKey.toUpperCase());
+
+  const leftBgColor = item.leftBgColor || (
+    categoryKey === 'ecommerce' ? '#2563EB' :
+    categoryKey === 'grocery' ? '#059669' :
+    categoryKey === 'food' ? '#FF6B00' :
+    categoryKey === 'pharmacy' ? '#009689' :
+    categoryKey === 'services' ? '#432DD7' : '#4F46E5'
+  );
+
+  let discountVal = item.discountVal;
+  let discountSub = item.discountSub || 'OFF';
+  if (!discountVal) {
+    if (item.discountType === 'percentage' || item.type === 'percentage') {
+      discountVal = `${item.discountValue || item.discount || item.percentage || 10}%`;
+    } else if (item.discountType === 'shipping' || item.type === 'shipping') {
+      discountVal = 'FREE';
+      discountSub = 'SHIP';
+    } else if (item.discountValue || item.discount || item.amount) {
+      discountVal = `৳${item.discountValue || item.discount || item.amount}`;
+    } else {
+      discountVal = 'OFFER';
+    }
+  }
+
+  const rawMinOrder = item.minOrder || item.minOrderAmount || item.minSpend;
+  const minOrder = typeof rawMinOrder === 'number' ? `৳${rawMinOrder}` : (rawMinOrder || '৳0');
+
+  const expiry = item.expiry || item.expiryDate || item.validUntil || 'Active';
+
+  return {
+    id: String(item.id || item._id || item.code || Math.random()),
+    code: item.code || item.couponCode || 'PROMO',
+    title: item.title || item.name || 'Special Offer',
+    titleBn: item.titleBn || item.nameBn,
+    description: item.description || item.subTitle || item.details || '',
+    descriptionBn: item.descriptionBn || item.subTitleBn,
+    discountVal,
+    discountSub,
+    categoryTag,
+    categoryKey,
+    minOrder,
+    expiry,
+    leftBgColor,
+  };
+};
 
 const OFFERS_DATA: OfferCouponItem[] = [
   {
@@ -138,10 +199,38 @@ export const OffersScreen: React.FC = () => {
   const { t, isBangla } = useLanguage();
 
   const [validateCoupon] = useValidateCouponMutation();
+  const { data: offersResponse, isLoading, isFetching, refetch } = useGetOffersQuery();
 
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const activeOffers: OfferCouponItem[] = useMemo(() => {
+    const raw = offersResponse?.offers || offersResponse?.data || offersResponse;
+    let arr: any[] = [];
+    if (Array.isArray(raw)) {
+      arr = raw;
+    } else if (Array.isArray(raw?.offers)) {
+      arr = raw.offers;
+    } else if (Array.isArray((offersResponse as any)?.data?.offers)) {
+      arr = (offersResponse as any).data.offers;
+    }
+    if (arr.length > 0) {
+      return arr.map(parseOfferItem);
+    }
+    return OFFERS_DATA;
+  }, [offersResponse]);
+
+  const categoryTabs = useMemo(() => {
+    return [
+      { key: 'all', title: 'All Offers', icon: 'grid-outline', count: activeOffers.length },
+      { key: 'ecommerce', title: 'E-Commerce', icon: 'bag-handle-outline', count: activeOffers.filter((o) => o.categoryKey === 'ecommerce').length },
+      { key: 'grocery', title: 'Grocery', icon: 'cart-outline', count: activeOffers.filter((o) => o.categoryKey === 'grocery').length },
+      { key: 'food', title: 'Food', icon: 'restaurant-outline', count: activeOffers.filter((o) => o.categoryKey === 'food').length },
+      { key: 'pharmacy', title: 'Pharmacy', icon: 'medkit-outline', count: activeOffers.filter((o) => o.categoryKey === 'pharmacy').length },
+      { key: 'services', title: 'Services', icon: 'build-outline', count: activeOffers.filter((o) => o.categoryKey === 'services').length },
+    ];
+  }, [activeOffers]);
 
   const handleCopyCode = (code: string) => {
     try {
@@ -160,14 +249,24 @@ export const OffersScreen: React.FC = () => {
     }, 3000);
   };
 
-  const filteredOffers = OFFERS_DATA.filter((item) => {
-    const matchesTab = activeTab === 'all' || item.categoryKey === activeTab;
-    const matchesSearch =
-      item.code.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-      item.title.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.trim().toLowerCase());
-    return matchesTab && matchesSearch;
-  });
+  const filteredOffers = useMemo(() => {
+    return activeOffers.filter((item) => {
+      const matchesTab = activeTab === 'all' || item.categoryKey === activeTab;
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        item.code.toLowerCase().includes(q) ||
+        item.title.toLowerCase().includes(q) ||
+        (item.titleBn && item.titleBn.toLowerCase().includes(q)) ||
+        item.description.toLowerCase().includes(q) ||
+        (item.descriptionBn && item.descriptionBn.toLowerCase().includes(q));
+      return matchesTab && matchesSearch;
+    });
+  }, [activeOffers, activeTab, searchQuery]);
+
+  const apiStats = offersResponse?.stats || (offersResponse as any)?.data?.stats;
+  const totalOffersCount = apiStats?.activeOffersCount ?? activeOffers.length;
+  const totalSavingsText = apiStats?.totalSavingsText || (apiStats?.totalSavings ? `৳${apiStats.totalSavings}+` : '1025+');
 
   return (
     <View
@@ -180,6 +279,14 @@ export const OffersScreen: React.FC = () => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isFetching}
+            onRefresh={refetch}
+            tintColor={isDarkMode ? '#A5B4FC' : '#6366F1'}
+            colors={['#6366F1']}
+          />
+        }
       >
         {/* HERO SECTION matching user screenshot */}
         <View
@@ -244,7 +351,7 @@ export const OffersScreen: React.FC = () => {
                   { color: isDarkMode ? '#F8FAFC' : '#0F172A' },
                 ]}
               >
-                7
+                {totalOffersCount}
               </Text>
               <Text
                 style={[
@@ -258,7 +365,7 @@ export const OffersScreen: React.FC = () => {
 
             {/* Stat Card 2: Purple Filled Card */}
             <View style={styles.statCardPurple}>
-              <Text style={styles.statNumberWhite}>1025+</Text>
+              <Text style={styles.statNumberWhite}>{totalSavingsText}</Text>
               <Text style={styles.statLabelLight}>{isBangla ? 'সর্বমোট সাশ্রয়' : 'TOTAL SAVINGS'}</Text>
             </View>
           </View>
@@ -309,7 +416,7 @@ export const OffersScreen: React.FC = () => {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.tabsScrollContainer}
             >
-              {CATEGORY_TABS.map((tab) => {
+              {categoryTabs.map((tab) => {
                 const isActive = activeTab === tab.key;
                 const tabTitle = tab.key === 'all' ? t('allOffers') : t(tab.key === 'food' ? 'foodDelivery' : tab.key);
 
@@ -497,7 +604,7 @@ export const OffersScreen: React.FC = () => {
                       { color: isDarkMode ? '#F8FAFC' : '#0F172A' },
                     ]}
                   >
-                    {item.title}
+                    {isBangla ? (item.titleBn || item.title) : item.title}
                   </Text>
                   <Text
                     style={[
@@ -505,7 +612,7 @@ export const OffersScreen: React.FC = () => {
                       { color: isDarkMode ? '#94A3B8' : '#64748B' },
                     ]}
                   >
-                    {item.description}
+                    {isBangla ? (item.descriptionBn || item.description) : item.description}
                   </Text>
 
                   {/* Min Order Info */}

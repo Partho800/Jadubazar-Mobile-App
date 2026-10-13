@@ -6,18 +6,43 @@ import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
 
 interface ServicesSubscriptionPackagesProps {
-  onSelectMonthlyPlan?: () => void;
-  onSelectYearlyPlan?: () => void;
+  subscriptions?: any;
+  onSelectMonthlyPlan?: (plan?: any) => void;
+  onSelectYearlyPlan?: (plan?: any) => void;
 }
 
 export const ServicesSubscriptionPackages: React.FC<ServicesSubscriptionPackagesProps> = ({
+  subscriptions,
   onSelectMonthlyPlan,
   onSelectYearlyPlan,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { isBangla, t } = useLanguage();
 
-  const monthlyFeatures = [
+  const title = isBangla
+    ? (subscriptions?.titleBn || subscriptions?.title || (t('subHeadline') !== 'subHeadline' ? t('subHeadline') : 'Build Your Own Service Plan'))
+    : (subscriptions?.title || subscriptions?.titleBn || (t('subHeadline') !== 'subHeadline' ? t('subHeadline') : 'Build Your Own Service Plan'));
+
+  const subtitle = isBangla
+    ? (subscriptions?.subtitleBn || subscriptions?.subtitle || (t('subSubhead') !== 'subSubhead' ? t('subSubhead') : 'Flexible subscription plans designed for absolute peace of mind. Choose which services you receive each month with absolute pricing transparency.'))
+    : (subscriptions?.subtitle || subscriptions?.subtitleBn || (t('subSubhead') !== 'subSubhead' ? t('subSubhead') : 'Flexible subscription plans designed for absolute peace of mind. Choose which services you receive each month with absolute pricing transparency.'));
+
+  // Monthly Plan Info
+  const mPlan = subscriptions?.monthlyPlan;
+  const mTitle = isBangla
+    ? (mPlan?.nameBn || mPlan?.name || (t('monthlySubTitle') !== 'monthlySubTitle' ? t('monthlySubTitle') : 'Monthly Subscription'))
+    : (mPlan?.name || mPlan?.nameBn || (t('monthlySubTitle') !== 'monthlySubTitle' ? t('monthlySubTitle') : 'Monthly Subscription'));
+
+  const mSubtitle = isBangla
+    ? (mPlan?.subtitleBn || mPlan?.subtitle || (t('monthlySubDetail') !== 'monthlySubDetail' ? t('monthlySubDetail') : 'Flexible model • Cancel anytime'))
+    : (mPlan?.subtitle || mPlan?.subtitleBn || (t('monthlySubDetail') !== 'monthlySubDetail' ? t('monthlySubDetail') : 'Flexible model • Cancel anytime'));
+
+  const mPrice = mPlan?.price !== undefined ? `৳${mPlan.price.toLocaleString()}` : '৳1,499';
+  const mPeriod = isBangla
+    ? (mPlan?.periodBn || mPlan?.period || '/ মাস')
+    : (mPlan?.period || '/ month');
+
+  const monthlyFeatures: string[] = mPlan?.features || [
     t('mFeature1') !== 'mFeature1' ? t('mFeature1') : '4 customized service visits per month',
     t('mFeature2') !== 'mFeature2' ? t('mFeature2') : 'Base visit price around ৳400/visit included',
     t('mFeature3') !== 'mFeature3' ? t('mFeature3') : 'Technicians can add parts & extra tasks dynamically',
@@ -26,7 +51,26 @@ export const ServicesSubscriptionPackages: React.FC<ServicesSubscriptionPackages
     t('mFeature6') !== 'mFeature6' ? t('mFeature6') : 'Free rescheduling & priority bookings',
   ];
 
-  const yearlyFeatures = [
+  // Yearly Plan Info
+  const yPlan = subscriptions?.yearlyPlan;
+  const yTitle = isBangla
+    ? (yPlan?.nameBn || yPlan?.name || (t('yearlySubTitle') !== 'yearlySubTitle' ? t('yearlySubTitle') : 'Yearly Subscription'))
+    : (yPlan?.name || yPlan?.nameBn || (t('yearlySubTitle') !== 'yearlySubTitle' ? t('yearlySubTitle') : 'Yearly Subscription'));
+
+  const ySubtitle = isBangla
+    ? (yPlan?.subtitleBn || yPlan?.subtitle || (t('yearlySubDetail') !== 'yearlySubDetail' ? t('yearlySubDetail') : 'Billed annually • Saves ৳2,989'))
+    : (yPlan?.subtitle || yPlan?.subtitleBn || (t('yearlySubDetail') !== 'yearlySubDetail' ? t('yearlySubDetail') : 'Billed annually • Saves ৳2,989'));
+
+  const yPrice = yPlan?.price !== undefined ? `৳${yPlan.price.toLocaleString()}` : '৳14,999';
+  const yPeriod = isBangla
+    ? (yPlan?.periodBn || yPlan?.period || '/ বছর')
+    : (yPlan?.period || '/ year');
+
+  const savingsBadge = isBangla
+    ? (yPlan?.savingsBadgeBn || yPlan?.savingsBadge || (t('save17Percent') !== 'save17Percent' ? t('save17Percent') : 'SAVE 17%'))
+    : (yPlan?.savingsBadge || yPlan?.savingsBadgeBn || (t('save17Percent') !== 'save17Percent' ? t('save17Percent') : 'SAVE 17%'));
+
+  const yearlyFeatures: string[] = yPlan?.features || [
     t('yFeature1') !== 'yFeature1' ? t('yFeature1') : '48 total visits (4 per month for 12 months)',
     t('yFeature2') !== 'yFeature2' ? t('yFeature2') : '10 customizable visits + 38 standard bookings',
     t('yFeature3') !== 'yFeature3' ? t('yFeature3') : 'Base visit price around ৳400/visit included',
@@ -57,16 +101,14 @@ export const ServicesSubscriptionPackages: React.FC<ServicesSubscriptionPackages
         <Text className={`text-2xl sm:text-3xl lg:text-4xl font-black text-center mb-3 tracking-tight ${
           isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
         }`}>
-          {t('subHeadline') !== 'subHeadline' ? t('subHeadline') : 'Build Your Own Service Plan'}
+          {title}
         </Text>
 
         {/* Subtitle */}
         <Text className={`text-center text-xs sm:text-sm font-medium leading-relaxed max-w-[720px] ${
           isDarkMode ? 'text-slate-400' : 'text-slate-500'
         }`}>
-          {t('subSubhead') !== 'subSubhead'
-            ? t('subSubhead')
-            : 'Flexible subscription plans designed for absolute peace of mind. Choose which services you receive each month with absolute pricing transparency.'}
+          {subtitle}
         </Text>
       </View>
 
@@ -88,10 +130,10 @@ export const ServicesSubscriptionPackages: React.FC<ServicesSubscriptionPackages
                 <Text className={`text-xl sm:text-2xl font-black mb-0.5 ${
                   isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
                 }`}>
-                  {t('monthlySubTitle') !== 'monthlySubTitle' ? t('monthlySubTitle') : 'Monthly Subscription'}
+                  {mTitle}
                 </Text>
                 <Text className="text-xs font-semibold text-slate-400">
-                  {t('monthlySubDetail') !== 'monthlySubDetail' ? t('monthlySubDetail') : 'Flexible model • Cancel anytime'}
+                  {mSubtitle}
                 </Text>
               </View>
 
@@ -100,9 +142,9 @@ export const ServicesSubscriptionPackages: React.FC<ServicesSubscriptionPackages
                 <Text className={`text-2xl sm:text-3xl font-black ${
                   isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
                 }`}>
-                  ৳1,499
+                  {mPrice}
                 </Text>
-                <Text className="text-xs font-semibold text-slate-400">/ month</Text>
+                <Text className="text-xs font-semibold text-slate-400">{mPeriod}</Text>
               </View>
             </View>
 
@@ -152,7 +194,7 @@ export const ServicesSubscriptionPackages: React.FC<ServicesSubscriptionPackages
           {/* Action Button */}
           <TouchableOpacity
             activeOpacity={0.88}
-            onPress={onSelectMonthlyPlan}
+            onPress={() => onSelectMonthlyPlan?.(mPlan)}
             className="w-full bg-[#0B132B] dark:bg-indigo-600 py-4 px-6 rounded-2xl flex-row items-center justify-center gap-2 mt-4 shadow-md"
           >
             <Text className="text-white font-black text-sm uppercase tracking-wider">
@@ -162,7 +204,7 @@ export const ServicesSubscriptionPackages: React.FC<ServicesSubscriptionPackages
           </TouchableOpacity>
         </View>
 
-        {/* ================= CARD 2: YEARLY SUBSCRIPTION (PREMIUM DARK) ================= */}
+        {/* ================= CARD 2: YEARLY SUBSCRIPTION ================= */}
         <View className="flex-1 rounded-3xl p-6 sm:p-8 bg-[#0B132B] border border-slate-800 shadow-2xl shadow-indigo-950/60 relative overflow-hidden flex-col justify-between">
           {/* Background Ambient Glow */}
           <View className="absolute -top-16 -right-16 w-56 h-56 bg-indigo-500/20 rounded-full blur-3xl" />
@@ -175,26 +217,26 @@ export const ServicesSubscriptionPackages: React.FC<ServicesSubscriptionPackages
                   <Text className="text-[11px] font-black tracking-widest text-slate-400 uppercase">
                     {t('yearlyBilling') !== 'yearlyBilling' ? t('yearlyBilling') : 'ANNUAL BILLING'}
                   </Text>
-                  {/* Save 17% Badge */}
+                  {/* Save Badge */}
                   <View className="bg-white/10 px-2.5 py-0.5 rounded-full border border-white/20">
                     <Text className="text-white font-black text-[10px] uppercase">
-                      {t('save17Percent') !== 'save17Percent' ? t('save17Percent') : 'SAVE 17%'}
+                      {savingsBadge}
                     </Text>
                   </View>
                 </View>
 
                 <Text className="text-xl sm:text-2xl font-black text-white mb-0.5">
-                  {t('yearlySubTitle') !== 'yearlySubTitle' ? t('yearlySubTitle') : 'Yearly Subscription'}
+                  {yTitle}
                 </Text>
                 <Text className="text-xs font-semibold text-slate-400">
-                  {t('yearlySubDetail') !== 'yearlySubDetail' ? t('yearlySubDetail') : 'Billed annually • Saves ৳2,989'}
+                  {ySubtitle}
                 </Text>
               </View>
 
               {/* Price */}
               <View className="items-end">
-                <Text className="text-2xl sm:text-3xl font-black text-white">৳14,999</Text>
-                <Text className="text-xs font-semibold text-slate-400">/ year</Text>
+                <Text className="text-2xl sm:text-3xl font-black text-white">{yPrice}</Text>
+                <Text className="text-xs font-semibold text-slate-400">{yPeriod}</Text>
               </View>
             </View>
 
@@ -234,7 +276,7 @@ export const ServicesSubscriptionPackages: React.FC<ServicesSubscriptionPackages
           {/* Action Button */}
           <TouchableOpacity
             activeOpacity={0.88}
-            onPress={onSelectYearlyPlan}
+            onPress={() => onSelectYearlyPlan?.(yPlan)}
             className="w-full bg-white hover:bg-slate-100 py-4 px-6 rounded-2xl flex-row items-center justify-center gap-2 mt-4 shadow-md relative z-10"
           >
             <Text className="text-[#0B132B] font-black text-sm uppercase tracking-wider">

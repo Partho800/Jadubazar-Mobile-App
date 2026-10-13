@@ -34,8 +34,38 @@ export interface BookServicePayload {
   address?: string;
 }
 
+export interface ServicesHomeData {
+  settings?: any;
+  banner?: any;
+  categories?: any[];
+  promotions?: any[];
+  popularServices?: any[];
+  applianceRepair?: any[];
+  plumbing?: any[];
+  emergencyBanner?: any;
+  electrical?: any[];
+  cleaning?: any[];
+  homeImprovement?: any[];
+  personalCare?: any[];
+  otherServices?: any[];
+  subscriptions?: any;
+  guarantees?: any[];
+  [key: string]: any;
+}
+
 export const servicesApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getServicesHome: builder.query<ServicesHomeData, void>({
+      query: () => ({
+        url: API_ENDPOINTS.CATALOG.SERVICES.HOME,
+        method: 'GET',
+      }),
+      transformResponse: (res: any) => {
+        return (res?.data || res) as ServicesHomeData;
+      },
+      providesTags: ['ServicesHome'],
+    }),
+
     getServicesCatalog: builder.query<any, { category?: string; search?: string } | void>({
       query: (filter) => {
         const queryParts: string[] = [];
@@ -79,7 +109,6 @@ export const servicesApi = baseApi.injectEndpoints({
       query: (payload) => ({
         url: API_ENDPOINTS.CATALOG.SERVICES.BOOK,
         method: 'POST',
-        body: payload,
       }),
       invalidatesTags: ['Orders', 'ServiceSlots'],
     }),
@@ -87,6 +116,7 @@ export const servicesApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetServicesHomeQuery,
   useGetServicesCatalogQuery,
   useGetServiceSlotsQuery,
   useBookServiceMutation,

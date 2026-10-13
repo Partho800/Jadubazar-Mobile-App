@@ -25,7 +25,7 @@ class WishlistStore {
       const saved = await storage.getItem(STORAGE_KEY);
       if (saved) {
         this.items = JSON.parse(saved);
-        store.dispatch(hydrateWishlist(this.items));
+        store.dispatch(hydrateWishlist(this.items.map((i) => ({ ...i }))));
         this.notify();
       }
     } catch (e) {
@@ -35,11 +35,11 @@ class WishlistStore {
 
   private save() {
     storage.setItem(STORAGE_KEY, JSON.stringify(this.items));
-    store.dispatch(hydrateWishlist(this.items));
+    store.dispatch(hydrateWishlist(this.items.map((i) => ({ ...i }))));
   }
 
   getItems(): WishlistItem[] {
-    return this.items;
+    return [...this.items];
   }
 
   isInWishlist(id: string): boolean {
@@ -62,7 +62,7 @@ class WishlistStore {
     if (this.isInWishlist(item.id)) {
       this.items = this.items.filter((i) => i.id !== item.id);
     } else {
-      this.items.push(item);
+      this.items = [...this.items, { ...item }];
     }
     this.notify();
   }

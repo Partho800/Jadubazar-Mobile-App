@@ -37,18 +37,16 @@ export interface HotTrendingProduct {
   variants?: WeightVariant[];
 }
 
-import { groceryData } from '../../data/productsData';
-
-const HOT_TRENDING_PRODUCTS: HotTrendingProduct[] = (groceryData.hotTrending as HotTrendingProduct[]) || [];
-
 interface GroceryHotTrendingProps {
   onAddToCart?: (product: HotTrendingProduct) => void;
   onViewAllPress?: () => void;
+  products?: HotTrendingProduct[];
 }
 
 export const GroceryHotTrending: React.FC<GroceryHotTrendingProps> = ({
   onAddToCart,
   onViewAllPress,
+  products,
 }) => {
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
@@ -59,6 +57,13 @@ export const GroceryHotTrending: React.FC<GroceryHotTrendingProps> = ({
   const { isWishlisted, toggleWishlist } = useWishlist();
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
+
+  const productList: HotTrendingProduct[] =
+    Array.isArray(products) ? products : [];
+
+  if (productList.length === 0) {
+    return null;
+  }
 
   const cardStep = width >= 640 ? 246 : 168;
 
@@ -180,7 +185,7 @@ export const GroceryHotTrending: React.FC<GroceryHotTrendingProps> = ({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
       >
-        {HOT_TRENDING_PRODUCTS.map((item) => {
+        {productList.map((item) => {
           const currentVariant = selectedVariants[item.id] || {
             weight: item.weight,
             price: item.price,

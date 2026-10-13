@@ -12,7 +12,7 @@ class UserStore {
   private listeners: Array<() => void> = [];
 
   getAddresses(): AddressItem[] {
-    return this.addresses;
+    return [...this.addresses];
   }
 
   subscribe(listener: () => void) {
@@ -27,7 +27,7 @@ class UserStore {
   }
 
   addAddress(address: AddressItem) {
-    this.addresses.push(address);
+    this.addresses = [...this.addresses, { ...address }];
     this.notify();
   }
 }

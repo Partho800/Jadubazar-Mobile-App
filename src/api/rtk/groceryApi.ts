@@ -33,14 +33,21 @@ export const groceryApi = baseApi.injectEndpoints({
         url: API_ENDPOINTS.CATALOG.GROCERY.HOME,
         method: 'GET',
       }),
+      transformResponse: (res: any) => {
+        if (!res) return {};
+        if (res.data && (res.banner || res.categories || res.freshDeals || res.freshProduce)) {
+          return { ...res.data, ...res };
+        }
+        return res.data || res || {};
+      },
       providesTags: ['GroceryHome'],
     }),
 
-    getGroceryProducts: builder.query<any, GroceryProductFilter | void>({
+    getGroceryProducts: builder.query<any[], GroceryProductFilter | void>({
       query: (filter) => {
         const queryParts: string[] = [];
         if (filter?.page) queryParts.push(`page=${filter.page}`);
-        if (filter?.limit) queryParts.push(`limit=${filter.limit || 50}`);
+        if (filter?.limit) queryParts.push(`limit=${filter?.limit || 50}`);
         if (filter?.category) queryParts.push(`category=${encodeURIComponent(filter.category)}`);
         if (filter?.search) queryParts.push(`search=${encodeURIComponent(filter.search)}`);
         const qs = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
@@ -48,6 +55,15 @@ export const groceryApi = baseApi.injectEndpoints({
           url: `${API_ENDPOINTS.CATALOG.GROCERY.PRODUCTS}${qs}`,
           method: 'GET',
         };
+      },
+      transformResponse: (res: any) => {
+        return Array.isArray(res?.products)
+          ? res.products
+          : Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res)
+          ? res
+          : [];
       },
       providesTags: ['GroceryProducts'],
     }),

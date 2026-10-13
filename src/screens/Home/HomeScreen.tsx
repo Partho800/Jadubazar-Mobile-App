@@ -40,8 +40,6 @@ export const HomeScreen: React.FC = () => {
   const { activeCategory, setActiveCategory } = useCategory();
 
   const scrollViewRef = useRef<ScrollView>(null);
-  const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
-  const fadeAnim = useRef(new Animated.Value(1)).current;
 
   const handleCategoryChange = useCallback(
     (catId: string) => {
@@ -50,26 +48,11 @@ export const HomeScreen: React.FC = () => {
       if (selectedProduct) closeProductDetails();
       if (selectedService) closeServiceDetails();
 
-      // 1. Instantly activate category tab pill (0ms response)
+      // Instantly switch category tab (0ms immediate response)
       setActiveCategory(catId);
-
-      // 2. Show fast loading skeleton transition
-      setIsTransitioning(true);
-      fadeAnim.setValue(0.3);
-
       scrollViewRef.current?.scrollTo({ y: 0, animated: false });
-
-      // 3. Ultra-fast 140ms loader transition
-      setTimeout(() => {
-        setIsTransitioning(false);
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 150,
-          useNativeDriver: true,
-        }).start();
-      }, 140);
     },
-    [activeCategory, selectedProduct, selectedService, fadeAnim, closeProductDetails, closeServiceDetails, setActiveCategory]
+    [activeCategory, selectedProduct, selectedService, closeProductDetails, closeServiceDetails, setActiveCategory]
   );
 
   const handleShopCollection = useCallback(() => {
@@ -124,28 +107,21 @@ export const HomeScreen: React.FC = () => {
         {/* Category Page Container */}
         {!showDetailView && (
           <View style={{ flex: 1 }}>
-            {/* Ultra Fast Sleek Loading Animation Skeleton */}
-            {isTransitioning ? (
-              <FastCategorySkeleton color={catColor} isDarkMode={isDarkMode} theme={theme} />
-            ) : (
-              <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
-                {activeCategory === 'ecommerce' && (
-                  <EcommercePageMemo
-                    onShopCollectionPress={handleShopCollection}
-                    onExploreDealsPress={handleExploreDeals}
-                  />
-                )}
-                {activeCategory === 'grocery' && (
-                  <GroceryPageMemo
-                    onShopNowPress={handleShopCollection}
-                    onExploreDealsPress={handleExploreDeals}
-                  />
-                )}
-                {activeCategory === 'food' && <FoodPageMemo />}
-                {activeCategory === 'pharmacy' && <PharmacyPageMemo />}
-                {activeCategory === 'services' && <ServicesPageMemo />}
-              </Animated.View>
+            {activeCategory === 'ecommerce' && (
+              <EcommercePageMemo
+                onShopCollectionPress={handleShopCollection}
+                onExploreDealsPress={handleExploreDeals}
+              />
             )}
+            {activeCategory === 'grocery' && (
+              <GroceryPageMemo
+                onShopNowPress={handleShopCollection}
+                onExploreDealsPress={handleExploreDeals}
+              />
+            )}
+            {activeCategory === 'food' && <FoodPageMemo />}
+            {activeCategory === 'pharmacy' && <PharmacyPageMemo />}
+            {activeCategory === 'services' && <ServicesPageMemo />}
           </View>
         )}
       </ScrollView>

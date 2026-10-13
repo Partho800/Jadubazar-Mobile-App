@@ -58,9 +58,12 @@ export const baseApi = createApi({
     'GroceryHome',
     'GroceryProducts',
     'Services',
+    'ServicesHome',
     'ServiceSlots',
+    'Offers',
     'Cart',
     'Orders',
+    'Reviews',
   ],
   endpoints: () => ({}),
 });

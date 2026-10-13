@@ -37,18 +37,16 @@ export interface SnackProduct {
   variants?: WeightVariant[];
 }
 
-import { groceryData } from '../../data/productsData';
-
-const SNACKS_PRODUCTS: SnackProduct[] = (groceryData.snacksNoodles as SnackProduct[]) || [];
-
 interface GrocerySnacksNoodlesProps {
   onAddToCart?: (product: SnackProduct) => void;
   onViewAllPress?: () => void;
+  products?: SnackProduct[];
 }
 
 export const GrocerySnacksNoodles: React.FC<GrocerySnacksNoodlesProps> = ({
   onAddToCart,
   onViewAllPress,
+  products,
 }) => {
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
@@ -60,6 +58,13 @@ export const GrocerySnacksNoodles: React.FC<GrocerySnacksNoodlesProps> = ({
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
 
+  const productList: SnackProduct[] =
+    Array.isArray(products) ? products : [];
+
+  if (productList.length === 0) {
+    return null;
+  }
+
   const cardStep = width >= 640 ? 246 : 168; // Card width + gap
 
   const handleScrollPrev = () => {
@@ -69,7 +74,7 @@ export const GrocerySnacksNoodles: React.FC<GrocerySnacksNoodlesProps> = ({
   };
 
   const handleScrollNext = () => {
-    const maxScroll = (SNACKS_PRODUCTS.length - 1) * cardStep;
+    const maxScroll = (productList.length - 1) * cardStep;
     const targetX = Math.min(maxScroll, scrollX.current + cardStep);
     scrollX.current = targetX;
     scrollRef.current?.scrollTo({ x: targetX, animated: true });
@@ -183,7 +188,7 @@ export const GrocerySnacksNoodles: React.FC<GrocerySnacksNoodlesProps> = ({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
       >
-        {SNACKS_PRODUCTS.map((item) => {
+        {productList.map((item) => {
           const currentVariant = selectedVariants[item.id] || {
             weight: item.weight,
             price: item.price,

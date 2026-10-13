@@ -127,35 +127,6 @@ export const SmartElectronics: React.FC<SmartElectronicsProps> = ({
 
           {/* Right Action Controls */}
           <View className="flex-row items-center gap-1.5 shrink-0 self-end">
-            <View className="flex-row items-center bg-slate-100 rounded-full p-1 gap-1 shrink-0">
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={scrollPrev}
-                disabled={isPrevDisabled}
-                className={`w-7 h-7 rounded-full items-center justify-center shrink-0 ${isPrevDisabled ? 'bg-transparent' : 'bg-white shadow-sm'
-                  }`}
-              >
-                <Ionicons
-                  name="chevron-back"
-                  size={15}
-                  color={isPrevDisabled ? '#CBD5E1' : '#0F172A'}
-                />
-              </TouchableOpacity>
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={scrollNext}
-                disabled={isNextDisabled}
-                className={`w-7 h-7 rounded-full items-center justify-center shrink-0 ${isNextDisabled ? 'bg-transparent' : 'bg-white shadow-sm'
-                  }`}
-              >
-                <Ionicons
-                  name="chevron-forward"
-                  size={15}
-                  color={isNextDisabled ? '#CBD5E1' : '#0F172A'}
-                />
-              </TouchableOpacity>
-            </View>
-
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={handleViewAll}

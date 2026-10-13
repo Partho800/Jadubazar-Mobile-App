@@ -1,15 +1,21 @@
 import React from 'react';
 import { View, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { resolveImageUrl } from '../../api/config';
 
 const bestDealsBanner = require('../../assets/images/best-deals-banner.webp');
 
 interface GroceryBestDealsBannerProps {
   onPress?: () => void;
+  banner?: any;
 }
 
 export const GroceryBestDealsBanner: React.FC<GroceryBestDealsBannerProps> = ({
   onPress,
+  banner,
 }) => {
+  const resolvedUri = banner?.image ? resolveImageUrl(banner.image) : null;
+  const imageSource = resolvedUri ? { uri: resolvedUri } : bestDealsBanner;
+
   return (
     <View className="mx-2 sm:mx-4 my-5">
       <TouchableOpacity
@@ -19,7 +25,7 @@ export const GroceryBestDealsBanner: React.FC<GroceryBestDealsBannerProps> = ({
         className="w-full overflow-hidden shadow-xs"
       >
         <Image
-          source={bestDealsBanner}
+          source={imageSource}
           style={styles.bannerImage}
           resizeMode="cover"
         />

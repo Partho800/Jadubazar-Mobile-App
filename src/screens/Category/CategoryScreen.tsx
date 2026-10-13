@@ -17,6 +17,7 @@ import { useCategory } from '../../context/CategoryContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { MAIN_CATEGORIES_DATA, SubCategoryItem } from '../../components/Category/CategoryBottomSheetModal';
 import { Header } from '../../components/common/Header/Header';
+import { CategoryScreenSkeleton } from '../../components/common/Skeleton';
 import { AppText as Text } from '../../components/common/AppText';
 import { cartStore } from '../../store/cartStore';
 import { useProduct } from '../../context/ProductContext';
@@ -69,15 +70,20 @@ export const CategoryScreen: React.FC = () => {
   // Dynamic products and categories from live API
   const [allProducts, setAllProducts] = useState<CatalogProductItem[]>([]);
   const [subcategories, setSubcategories] = useState<SubCategoryItem[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() => {
+    if (activeCategory === 'food') {
+      return !foodDishesData || foodDishesData.length === 0;
+    }
+    return !retailProductsData?.products || retailProductsData.products.length === 0;
+  });
 
   // Sync RTK Retail Categories
   useEffect(() => {
     if (!isFoodCategory && retailCategoriesData?.categories) {
       const mappedCats: SubCategoryItem[] = retailCategoriesData.categories.map((c: any) => ({
-        id: c.slug || c.id,
-        name: c.name,
-        nameBN: c.nameBn,
+        id: String(c.slug || c.id || ''),
+        name: String(c.name || c.titleEn || c.title || c.subCategoryName || ''),
+        nameBN: c.nameBn || c.titleBn || c.nameBN || undefined,
         imageUrl: c.imageUrl,
       }));
       setSubcategories(mappedCats);
@@ -134,9 +140,9 @@ export const CategoryScreen: React.FC = () => {
   useEffect(() => {
     if (isFoodCategory && foodCategoriesData && foodCategoriesData.length > 0) {
       const mappedCats: SubCategoryItem[] = foodCategoriesData.map((c: any) => ({
-        id: c.slug || c.id,
-        name: c.name || c.title,
-        nameBN: c.nameBn || c.titleBn,
+        id: String(c.slug || c.id || ''),
+        name: String(c.name || c.title || ''),
+        nameBN: c.nameBn || c.titleBn || undefined,
         imageUrl: c.imageUrl,
       }));
       setSubcategories(mappedCats);
@@ -167,10 +173,26 @@ export const CategoryScreen: React.FC = () => {
     }
   }, [isFoodCategory, foodDishesData, isBangla]);
 
-  // Fetch live products and categories from API (E-Commerce or Food)
+  // Fetch live products and categories from API (E-Commerce or Food) fallback
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
+
+    // If RTK cache already supplied data, skip slow network blocking
+    if (activeCategory === 'food') {
+      if (foodDishesData && foodDishesData.length > 0) {
+        setIsLoading(false);
+        return;
+      }
+    } else {
+      if (retailProductsData?.products && retailProductsData.products.length > 0) {
+        setIsLoading(false);
+        return;
+      }
+    }
+
+    if (allProducts.length === 0) {
+      setIsLoading(true);
+    }
 
     if (activeCategory === 'food') {
       Promise.allSettled([
@@ -182,9 +204,9 @@ export const CategoryScreen: React.FC = () => {
 
           if (catsRes.status === 'fulfilled' && Array.isArray(catsRes.value) && catsRes.value.length > 0) {
             const mappedCats: SubCategoryItem[] = catsRes.value.map((c: any) => ({
-              id: c.slug || c.id,
-              name: c.name || c.title,
-              nameBN: c.nameBn || c.titleBn,
+              id: String(c.slug || c.id || ''),
+              name: String(c.name || c.title || ''),
+              nameBN: c.nameBn || c.titleBn || undefined,
               imageUrl: c.imageUrl,
             }));
             setSubcategories(mappedCats);
@@ -226,9 +248,9 @@ export const CategoryScreen: React.FC = () => {
 
           if (catsRes.status === 'fulfilled' && catsRes.value.success && Array.isArray(catsRes.value.categories)) {
             const mappedCats: SubCategoryItem[] = catsRes.value.categories.map((c: any) => ({
-              id: c.slug || c.id,
-              name: c.name,
-              nameBN: c.nameBn,
+              id: String(c.slug || c.id || ''),
+              name: String(c.name || c.titleEn || c.title || c.subCategoryName || ''),
+              nameBN: c.nameBn || c.titleBn || c.nameBN || undefined,
               imageUrl: c.imageUrl,
             }));
             setSubcategories(mappedCats);
@@ -506,10 +528,13 @@ export const CategoryScreen: React.FC = () => {
       {/* Top Main Navigation Header */}
       <Header />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 110 }}
-      >
+      {isLoading && allProducts.length === 0 ? (
+        <CategoryScreenSkeleton />
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 110 }}
+        >
         {/* 1. Header Catalog Title & Breadcrumbs Section */}
         <View className="px-4 pt-5 pb-3">
           {/* Breadcrumb Navigation Bar */}
@@ -648,15 +673,17 @@ export const CategoryScreen: React.FC = () => {
 
             {/* Subcategory Pills */}
             {currentCategoryConfig.subcategories.map((subCat) => {
+              const subName = String(subCat?.name || subCat?.nameBN || subCat?.id || '');
+              const subId = String(subCat?.id || '');
+              const selLower = (selectedSubCat || '').toLowerCase().trim();
               const isSelected =
-                selectedSubCat?.toLowerCase() === subCat.name.toLowerCase() ||
-                selectedSubCat?.toLowerCase() === subCat.id.toLowerCase();
+                Boolean(selLower && (selLower === subName.toLowerCase().trim() || selLower === subId.toLowerCase().trim()));
 
               return (
                 <TouchableOpacity
-                  key={subCat.id}
+                  key={subCat.id || subName}
                   activeOpacity={0.85}
-                  onPress={() => setSelectedSubCat(isSelected ? null : subCat.name)}
+                  onPress={() => setSelectedSubCat(isSelected ? null : (subCat.name || subName))}
                   style={{
                     backgroundColor: isSelected ? activeCategoryColor : isDarkMode ? '#1E293B' : '#FFFFFF',
                     borderColor: isSelected ? activeCategoryColor : isDarkMode ? '#334155' : '#E2E8F0',
@@ -676,7 +703,7 @@ export const CategoryScreen: React.FC = () => {
                     }}
                     className="text-xs sm:text-sm font-extrabold"
                   >
-                    {isBangla && subCat.nameBN ? subCat.nameBN : subCat.name}
+                    {isBangla && subCat.nameBN ? subCat.nameBN : subName}
                   </Text>
                 </TouchableOpacity>
               );
@@ -889,6 +916,7 @@ export const CategoryScreen: React.FC = () => {
           </View>
         ) : null}
       </ScrollView>
+      )}
 
       {/* FILTER MODAL SHEET */}
       <Modal
@@ -991,13 +1019,16 @@ export const CategoryScreen: React.FC = () => {
                       </TouchableOpacity>
 
                       {currentCategoryConfig.subcategories.map((sub) => {
+                        const subName = String(sub?.name || sub?.nameBN || sub?.id || '');
+                        const subId = String(sub?.id || '');
+                        const selLower = (selectedSubCat || '').toLowerCase().trim();
                         const isSelected =
-                          selectedSubCat?.toLowerCase() === sub.name.toLowerCase();
+                          Boolean(selLower && (selLower === subName.toLowerCase().trim() || selLower === subId.toLowerCase().trim()));
                         return (
                           <TouchableOpacity
-                            key={sub.id}
+                            key={sub.id || subName}
                             activeOpacity={0.8}
-                            onPress={() => setSelectedSubCat(isSelected ? null : sub.name)}
+                            onPress={() => setSelectedSubCat(isSelected ? null : (sub.name || subName))}
                             style={
                               isSelected
                                 ? { backgroundColor: activeCategoryColor, borderColor: activeCategoryColor }
@@ -1020,7 +1051,7 @@ export const CategoryScreen: React.FC = () => {
                                   : 'text-slate-700'
                               }`}
                             >
-                              {sub.name}
+                              {isBangla && sub.nameBN ? sub.nameBN : subName}
                             </Text>
                           </TouchableOpacity>
                         );

@@ -79,12 +79,20 @@ export const ShopByCategory: React.FC<ShopByCategoryProps> = ({
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={() => handleCategoryPress()}
-          className="flex-row items-center gap-1 pt-0.5 cursor-pointer"
+          className="flex-row items-center gap-1 cursor-pointer py-1 mt-0.5"
         >
-          <Text className="text-xs font-bold text-blue-600 text-right leading-4">
+          <Text
+            className={`text-xs font-bold ${
+              isDarkMode ? 'text-slate-100' : 'text-slate-900'
+            }`}
+          >
             {t('viewAll')}
           </Text>
-          <Ionicons name="arrow-forward" size={16} color="#2563EB" />
+          <Ionicons
+            name="chevron-forward"
+            size={14}
+            color={isDarkMode ? '#F1F5F9' : '#0F172A'}
+          />
         </TouchableOpacity>
       </View>
 

@@ -19,6 +19,7 @@ import { FoodAuthenticKacchi } from './FoodAuthenticKacchi';
 import { FoodGourmetBurgers } from './FoodGourmetBurgers';
 import { FoodDessertsShakes } from './FoodDessertsShakes';
 import { FoodTrustFeatures } from './FoodTrustFeatures';
+import { FoodDeliverySkeleton } from '../common/Skeleton';
 
 interface FoodDeliveryPageProps {
   onOrderOnlinePress?: () => void;
@@ -84,6 +85,10 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
       externalAddToCart(item);
     }
   };
+
+  if (isLoading && !foodFeed) {
+    return <FoodDeliverySkeleton />;
+  }
 
   return (
     <View style={styles.container}>

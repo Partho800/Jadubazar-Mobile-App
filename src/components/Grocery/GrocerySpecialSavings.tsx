@@ -7,17 +7,31 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { resolveImageUrl } from '../../api/config';
 import { AppText as Text } from '../common/AppText';
 
 interface GrocerySpecialSavingsProps {
   onViewAllPress?: () => void;
+  data?: any;
 }
 
 export const GrocerySpecialSavings: React.FC<GrocerySpecialSavingsProps> = ({
   onViewAllPress,
+  data,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { t, isBangla } = useLanguage();
+  const isBengali = isBangla;
+
+  const title = isBengali
+    ? data?.titleBn || data?.title || ''
+    : data?.title || data?.titleBn || '';
+
+  const imageUrl = resolveImageUrl(data?.image);
+
+  const badgeText = data?.discountUpTo
+    ? `${data.discountUpTo}%\n${isBengali ? 'ছাড়' : 'OFF'}`
+    : `BIG\nSALE`;
 
   return (
     <View className="mx-4 my-6">
@@ -30,7 +44,7 @@ export const GrocerySpecialSavings: React.FC<GrocerySpecialSavingsProps> = ({
         {/* 1. Top Red Header Banner (Full width top) */}
         <View className="bg-[#E11D48] pt-4 pb-7 px-4 items-center justify-center relative">
           <Text className="text-white text-xl sm:text-2xl font-black italic tracking-wide text-center">
-            {t('specialSavingsTitle')}
+            {title}
           </Text>
         </View>
 
@@ -44,9 +58,7 @@ export const GrocerySpecialSavings: React.FC<GrocerySpecialSavingsProps> = ({
           <View className="w-full max-w-[460px] h-[280px] sm:h-[350px] rounded-2xl overflow-hidden self-center relative mb-5 items-center justify-center bg-white shadow-sm border border-slate-100 dark:border-slate-800">
             {/* Direct High Quality Grocery Bag / Produce Image Link */}
             <Image
-              source={{
-                uri: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80',
-              }}
+              source={{ uri: imageUrl }}
               className="w-full h-full"
               resizeMode="cover"
             />
@@ -54,7 +66,7 @@ export const GrocerySpecialSavings: React.FC<GrocerySpecialSavingsProps> = ({
             {/* Floating BIG SALE Round Red Badge at Bottom Right */}
             <View className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#E11D48] absolute bottom-3 right-3 items-center justify-center shadow-lg border-2 border-white transform rotate-[-8deg] z-10">
               <Text className="text-white font-black text-xs sm:text-sm tracking-wider text-center leading-4">
-                BIG{'\n'}SALE
+                {badgeText}
               </Text>
             </View>
           </View>

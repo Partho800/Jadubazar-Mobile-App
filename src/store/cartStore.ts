@@ -30,7 +30,7 @@ class CartStore {
       const saved = await storage.getItem(STORAGE_KEY);
       if (saved) {
         this.items = JSON.parse(saved);
-        store.dispatch(hydrateCart(this.items));
+        store.dispatch(hydrateCart(this.items.map((i) => ({ ...i }))));
         this.notify();
       }
     } catch (e) {
@@ -40,11 +40,11 @@ class CartStore {
 
   private save() {
     storage.setItem(STORAGE_KEY, JSON.stringify(this.items));
-    store.dispatch(hydrateCart(this.items));
+    store.dispatch(hydrateCart(this.items.map((i) => ({ ...i }))));
   }
 
   getItems(): CartItem[] {
-    return this.items;
+    return [...this.items];
   }
 
   getTotalPrice(): number {
@@ -68,11 +68,13 @@ class CartStore {
   }
 
   addItem(item: Omit<CartItem, 'quantity'>): boolean {
-    const existing = this.items.find((i) => i.id === item.id);
-    if (existing) {
-      existing.quantity += 1;
+    const existingIndex = this.items.findIndex((i) => i.id === item.id);
+    if (existingIndex > -1) {
+      this.items = this.items.map((i, idx) =>
+        idx === existingIndex ? { ...i, quantity: i.quantity + 1 } : i
+      );
     } else {
-      this.items.push({ ...item, quantity: 1 });
+      this.items = [...this.items, { ...item, quantity: 1 }];
     }
     this.notify();
     return true;
@@ -84,11 +86,10 @@ class CartStore {
   }
 
   updateQuantity(id: string, quantity: number) {
-    const item = this.items.find((i) => i.id === id);
-    if (item) {
-      item.quantity = Math.max(1, quantity);
-      this.notify();
-    }
+    this.items = this.items.map((item) =>
+      item.id === id ? { ...item, quantity: Math.max(1, quantity) } : item
+    );
+    this.notify();
   }
 
   clearCart() {

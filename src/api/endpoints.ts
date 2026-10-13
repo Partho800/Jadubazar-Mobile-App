@@ -25,10 +25,20 @@ export const API_ENDPOINTS = {
     SET_DEFAULT: (id: string) => `/client/addresses/${id}/default`,
   },
 
+  // Offers & Promotions
+  OFFERS: '/offers',
+
   // Cart & Promotions
   CART: {
     VALIDATE: '/cart/validate',
     VALIDATE_COUPON: '/coupons/validate',
+  },
+
+  // Customer Reviews & Ratings (Products & Restaurants)
+  REVIEWS: {
+    BASE: '/reviews',
+    BY_PRODUCT: (id: string | number) => `/reviews?product_id=${encodeURIComponent(String(id))}`,
+    BY_RESTAURANT: (id: string | number) => `/reviews?restaurant_id=${encodeURIComponent(String(id))}`,
   },
 
   // Orders, Checkout & Rider Live Management
@@ -74,6 +84,7 @@ export const API_ENDPOINTS = {
       PRESCRIPTIONS: '/pharmacy/prescriptions',
     },
     SERVICES: {
+      HOME: '/services/home',
       SERVICES: '/services/services',
       SLOTS: '/services/slots',
       BOOK: '/services/book',

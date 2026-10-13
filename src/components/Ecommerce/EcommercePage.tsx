@@ -30,6 +30,7 @@ import { HomeDecor } from './HomeDecor';
 import { useNavigation } from '@react-navigation/native';
 import { useCategory } from '../../context/CategoryContext';
 import { TrustBadges } from './TrustBadges';
+import { EcommerceSkeleton } from '../common/Skeleton';
 
 interface EcommercePageProps {
   onShopCollectionPress?: () => void;
@@ -65,7 +66,7 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
       } catch (e) {}
     }
   };
-  const { data: rtkHomeData } = useGetRetailHomeQuery();
+  const { data: rtkHomeData, isLoading: isRtkLoading } = useGetRetailHomeQuery();
   const [localHomeData, setLocalHomeData] = useState<RetailHomeResponse | null>(null);
 
   const hasValidRtkData = Boolean(
@@ -159,6 +160,10 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
   const categoriesTitle = isBangla
     ? sections?.categoriesSection?.titleBn || sections?.categoriesSection?.title
     : sections?.categoriesSection?.title || sections?.categoriesSection?.titleBn;
+
+  if (!homeData && isRtkLoading) {
+    return <EcommerceSkeleton />;
+  }
 
   return (
     <View className="flex-1">

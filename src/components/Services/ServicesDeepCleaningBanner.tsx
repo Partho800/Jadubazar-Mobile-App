@@ -4,26 +4,47 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
+import { resolveImageUrl } from '../../api/config';
 
-const CLEANING_IMAGE_URL =
+const FALLBACK_CLEANING_IMAGE =
   'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1000&q=80';
 
 interface ServicesDeepCleaningBannerProps {
-  onBookServicePress?: () => void;
+  promotion?: any;
+  onBookServicePress?: (promo?: any) => void;
 }
 
 export const ServicesDeepCleaningBanner: React.FC<ServicesDeepCleaningBannerProps> = ({
+  promotion,
   onBookServicePress,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { isBangla, t } = useLanguage();
   const { width } = useWindowDimensions();
 
   const isWide = width >= 768;
 
+  const badgeText = isBangla
+    ? (promotion?.badgeBn || promotion?.badge || (t('verifiedServicesTag') !== 'verifiedServicesTag' ? t('verifiedServicesTag') : 'VERIFIED SERVICES'))
+    : (promotion?.badge || promotion?.badgeBn || (t('verifiedServicesTag') !== 'verifiedServicesTag' ? t('verifiedServicesTag') : 'VERIFIED SERVICES'));
+
+  const titleText = isBangla
+    ? (promotion?.titleBn || promotion?.title || (t('deepCleaningTitle') !== 'deepCleaningTitle' ? t('deepCleaningTitle') : 'Deep Home Cleaning by Verified Professionals'))
+    : (promotion?.title || promotion?.titleBn || (t('deepCleaningTitle') !== 'deepCleaningTitle' ? t('deepCleaningTitle') : 'Deep Home Cleaning by Verified Professionals'));
+
+  const subtitleText = isBangla
+    ? (promotion?.subtitleBn || promotion?.subtitle || (t('deepCleaningSub') !== 'deepCleaningSub' ? t('deepCleaningSub') : 'Make your home sparkle. Save 20% on booking home sanitization & cleaning services.'))
+    : (promotion?.subtitle || promotion?.subtitleBn || (t('deepCleaningSub') !== 'deepCleaningSub' ? t('deepCleaningSub') : 'Make your home sparkle. Save 20% on booking home sanitization & cleaning services.'));
+
+  const ctaText = isBangla
+    ? (promotion?.ctaTextBn || promotion?.ctaText || (t('bookServiceNow') !== 'bookServiceNow' ? t('bookServiceNow') : 'Book Service Now'))
+    : (promotion?.ctaText || promotion?.ctaTextBn || (t('bookServiceNow') !== 'bookServiceNow' ? t('bookServiceNow') : 'Book Service Now'));
+
+  const imageUri = promotion?.image ? resolveImageUrl(promotion.image) : FALLBACK_CLEANING_IMAGE;
+
   return (
     <View className="my-8 w-full max-w-[1100px] self-center px-4">
-      {/* Outer Banner Card with Soft Low-Opacity Border */}
+      {/* Outer Banner Card */}
       <View
         className={`w-full rounded-[32px] overflow-hidden flex-col md:flex-row items-center justify-between border shadow-sm ${
           isDarkMode
@@ -46,9 +67,7 @@ export const ServicesDeepCleaningBanner: React.FC<ServicesDeepCleaningBannerProp
                 isDarkMode ? 'text-purple-300' : 'text-[#4C1D95]'
               }`}
             >
-              {t('verifiedServicesTag') !== 'verifiedServicesTag'
-                ? t('verifiedServicesTag')
-                : 'VERIFIED SERVICES'}
+              {badgeText}
             </Text>
           </View>
 
@@ -58,9 +77,7 @@ export const ServicesDeepCleaningBanner: React.FC<ServicesDeepCleaningBannerProp
               isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
             }`}
           >
-            {t('deepCleaningTitle') !== 'deepCleaningTitle'
-              ? t('deepCleaningTitle')
-              : 'Deep Home Cleaning by Verified Professionals'}
+            {titleText}
           </Text>
 
           {/* 3. Subtitle Description */}
@@ -69,21 +86,17 @@ export const ServicesDeepCleaningBanner: React.FC<ServicesDeepCleaningBannerProp
               isDarkMode ? 'text-slate-300' : 'text-[#475569]'
             }`}
           >
-            {t('deepCleaningSub') !== 'deepCleaningSub'
-              ? t('deepCleaningSub')
-              : 'Make your home sparkle. Save 20% on booking home sanitization & cleaning services.'}
+            {subtitleText}
           </Text>
 
           {/* 4. Action Button */}
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={onBookServicePress}
+            onPress={() => onBookServicePress?.(promotion)}
             className="bg-[#5B50E6] hover:bg-[#432DD7] flex-row items-center justify-center rounded-2xl px-6 py-3.5 shadow-md shadow-purple-600/25 gap-2"
           >
             <Text className="text-white text-xs sm:text-sm font-extrabold tracking-wide">
-              {t('bookServiceNow') !== 'bookServiceNow'
-                ? t('bookServiceNow')
-                : 'Book Service Now'}
+              {ctaText}
             </Text>
             <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
           </TouchableOpacity>
@@ -92,7 +105,7 @@ export const ServicesDeepCleaningBanner: React.FC<ServicesDeepCleaningBannerProp
         {/* Right Image Area */}
         <View className="w-full md:w-[45%] h-[240px] md:h-[360px] relative overflow-hidden bg-slate-100 dark:bg-slate-950">
           <Image
-            source={{ uri: CLEANING_IMAGE_URL }}
+            source={{ uri: imageUri }}
             className="w-full h-full"
             resizeMode="cover"
           />

@@ -17,8 +17,6 @@ import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
 
-import { groceryData } from '../../data/productsData';
-
 export interface WeightVariant {
   weight: string;
   price: number;
@@ -39,16 +37,16 @@ export interface DailyEssentialsProduct {
   variants?: WeightVariant[];
 }
 
-const DAILY_ESSENTIALS_PRODUCTS: DailyEssentialsProduct[] = (groceryData.dailyEssentials as DailyEssentialsProduct[]) || [];
-
 interface GroceryDailyEssentialsProps {
   onAddToCart?: (product: DailyEssentialsProduct) => void;
   onViewAllPress?: () => void;
+  products?: DailyEssentialsProduct[];
 }
 
 export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
   onAddToCart,
   onViewAllPress,
+  products,
 }) => {
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
@@ -59,6 +57,13 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
   const { isWishlisted, toggleWishlist } = useWishlist();
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
+
+  const productList: DailyEssentialsProduct[] =
+    Array.isArray(products) ? products : [];
+
+  if (productList.length === 0) {
+    return null;
+  }
 
   const cardStep = width >= 640 ? 246 : 168;
 
@@ -191,7 +196,7 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingTop: 10 }}
       >
-        {DAILY_ESSENTIALS_PRODUCTS.map((item) => {
+        {productList.map((item) => {
           const currentVariant = selectedVariants[item.id] || {
             weight: item.weight,
             price: item.price,

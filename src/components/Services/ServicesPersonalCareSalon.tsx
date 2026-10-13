@@ -12,36 +12,49 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
+import { resolveImageUrl } from '../../api/config';
+import { servicesData } from '../../data/productsData';
 
 export interface PersonalCareServiceItem {
   id: string;
-  categoryTag: string;
-  titleKey: string;
-  defaultTitle: string;
-  subKey: string;
-  defaultSub: string;
-  rating: number;
-  duration: string;
-  price: number;
-  imageUrl: string;
+  categoryTag?: string;
+  category?: string;
+  titleKey?: string;
+  defaultTitle?: string;
+  title?: string;
+  titleBn?: string;
+  subKey?: string;
+  defaultSub?: string;
+  description?: string;
+  descriptionBn?: string;
+  rating?: number;
+  duration?: string;
+  price?: number;
+  imageUrl?: string;
+  image?: string;
+  [key: string]: any;
 }
 
-import { servicesData } from '../../data/productsData';
-
-const PERSONAL_CARE_SERVICES: PersonalCareServiceItem[] = ((servicesData as any).personalCareSalon || []) as PersonalCareServiceItem[];
+const FALLBACK_PERSONAL_CARE_SERVICES: PersonalCareServiceItem[] = ((servicesData as any).personalCareSalon || []) as PersonalCareServiceItem[];
 
 interface ServicesPersonalCareSalonProps {
-  onServicePress?: (serviceId: string) => void;
+  items?: any[];
+  onServicePress?: (service: any) => void;
 }
 
 export const ServicesPersonalCareSalon: React.FC<ServicesPersonalCareSalonProps> = ({
+  items,
   onServicePress,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { isBangla, t } = useLanguage();
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
   const scrollX = useRef<number>(0);
+
+  const displayList = (Array.isArray(items) && items.length > 0)
+    ? items
+    : FALLBACK_PERSONAL_CARE_SERVICES;
 
   const cardWidth = width >= 640 ? 276 : 246;
 
@@ -52,7 +65,7 @@ export const ServicesPersonalCareSalon: React.FC<ServicesPersonalCareSalonProps>
   };
 
   const handleScrollNext = () => {
-    const maxScroll = (PERSONAL_CARE_SERVICES.length - 1) * cardWidth;
+    const maxScroll = Math.max(0, (displayList.length - 1) * cardWidth);
     const targetX = Math.min(maxScroll, scrollX.current + cardWidth);
     scrollX.current = targetX;
     scrollRef.current?.scrollTo({ x: targetX, animated: true });
@@ -64,19 +77,21 @@ export const ServicesPersonalCareSalon: React.FC<ServicesPersonalCareSalonProps>
 
   return (
     <View className="my-8 w-full max-w-[1100px] self-center">
-      {/* Header Area */}
+      {/* 1. Header Area with Prev (<) & Next (>) Arrows */}
       <View className="flex-row items-center justify-between px-4 mb-5">
         <Text
           className={`flex-1 mr-3 text-lg sm:text-xl font-bold tracking-tight ${
             isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
           }`}
         >
-          {t('personalSalonTitle') !== 'personalSalonTitle'
-            ? t('personalSalonTitle')
+          {t('personalCareSalonTitle') !== 'personalCareSalonTitle'
+            ? t('personalCareSalonTitle')
             : 'Personal Care & Home Salon'}
         </Text>
 
+        {/* Scroll Navigation Arrows */}
         <View className="flex-row items-center gap-2">
+          {/* Scroll Prev */}
           <TouchableOpacity
             activeOpacity={0.7}
             onPress={handleScrollPrev}
@@ -93,6 +108,7 @@ export const ServicesPersonalCareSalon: React.FC<ServicesPersonalCareSalonProps>
             />
           </TouchableOpacity>
 
+          {/* Scroll Next */}
           <TouchableOpacity
             activeOpacity={0.7}
             onPress={handleScrollNext}
@@ -111,7 +127,7 @@ export const ServicesPersonalCareSalon: React.FC<ServicesPersonalCareSalonProps>
         </View>
       </View>
 
-      {/* Carousel */}
+      {/* 2. Carousel ScrollView */}
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -120,92 +136,114 @@ export const ServicesPersonalCareSalon: React.FC<ServicesPersonalCareSalonProps>
         scrollEventThrottle={16}
         contentContainerClassName="px-4 gap-4"
       >
-        {PERSONAL_CARE_SERVICES.map((item) => (
-          <TouchableOpacity
-            key={item.id}
-            activeOpacity={0.92}
-            onPress={() => onServicePress?.(item as any)}
-            className={`w-[230px] sm:w-[260px] rounded-3xl overflow-hidden border shadow-md ${
-              isDarkMode
-                ? 'bg-slate-900 border-slate-800 shadow-none'
-                : 'bg-white border-slate-100 shadow-slate-200/40'
-            }`}
-          >
-            <View className="w-full h-[180px] sm:h-[200px] bg-slate-100 dark:bg-slate-950 relative overflow-hidden">
-              <Image
-                source={{ uri: item.imageUrl }}
-                className="w-full h-full"
-                resizeMode="cover"
-              />
-              <View className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/20">
-                <Text className="text-white font-black text-[10px] uppercase tracking-wider">
-                  {item.categoryTag}
-                </Text>
-              </View>
-            </View>
+        {displayList.map((item: any) => {
+          const title = isBangla
+            ? (item.titleBn || item.title || (item.titleKey && t(item.titleKey) !== item.titleKey ? t(item.titleKey) : item.defaultTitle))
+            : (item.title || item.titleBn || (item.titleKey && t(item.titleKey) !== item.titleKey ? t(item.titleKey) : item.defaultTitle));
 
-            <View className="p-4 sm:p-5">
-              <Text
-                numberOfLines={2}
-                className={`text-sm sm:text-base font-extrabold leading-snug mb-2 min-h-[40px] ${
-                  isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
-                }`}
-              >
-                {t(item.titleKey) !== item.titleKey
-                  ? t(item.titleKey)
-                  : item.defaultTitle}
-              </Text>
+          const desc = isBangla
+            ? (item.descriptionBn || item.description || (item.subKey && t(item.subKey) !== item.subKey ? t(item.subKey) : item.defaultSub))
+            : (item.description || item.descriptionBn || (item.subKey && t(item.subKey) !== item.subKey ? t(item.subKey) : item.defaultSub));
 
-              <Text
-                numberOfLines={2}
-                className={`text-xs font-medium leading-relaxed mb-3 min-h-[32px] ${
-                  isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
-              >
-                {t(item.subKey) !== item.subKey
-                  ? t(item.subKey)
-                  : item.defaultSub}
-              </Text>
+          const categoryName = item.category || item.categoryTag || 'Personal Care';
+          const imageUri = resolveImageUrl(item.image || item.imageUrl);
+          const rating = item.rating || 4.9;
+          const duration = item.duration || '1 Hour';
+          const price = item.price || 0;
 
-              <View className="flex-row items-center gap-1.5 mb-4">
-                <Ionicons name="star" size={14} color="#EAB308" />
-                <Text
-                  className={`text-xs font-black ${
-                    isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                  }`}
-                >
-                  {item.rating}
-                </Text>
-                <Text className="text-xs font-black text-slate-400">•</Text>
-                <Text
-                  className={`text-xs font-extrabold ${
-                    isDarkMode ? 'text-slate-300' : 'text-slate-600'
-                  }`}
-                >
-                  {item.duration}
-                </Text>
-              </View>
+          return (
+            <TouchableOpacity
+              key={item.id}
+              activeOpacity={0.92}
+              onPress={() => onServicePress?.(item)}
+              className={`w-[230px] sm:w-[260px] rounded-3xl overflow-hidden border shadow-md ${
+                isDarkMode
+                  ? 'bg-slate-900 border-slate-800 shadow-none'
+                  : 'bg-white border-slate-100 shadow-slate-200/40'
+              }`}
+            >
+              {/* Top Image Container */}
+              <View className="w-full h-[180px] sm:h-[200px] bg-slate-100 dark:bg-slate-950 relative overflow-hidden">
+                <Image
+                  source={{ uri: imageUri }}
+                  className="w-full h-full"
+                  resizeMode="cover"
+                />
 
-              <View className="pt-3 border-t border-slate-100 dark:border-slate-800 flex-row items-center justify-between">
-                <View>
-                  <Text className="text-[10px] font-black tracking-wider uppercase text-slate-400">
-                    {t('startingAt') !== 'startingAt'
-                      ? t('startingAt')
-                      : 'STARTING AT'}
-                  </Text>
-                  <Text
-                    className={`text-lg sm:text-xl font-black ${
-                      isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
-                    }`}
-                  >
-                    ৳{item.price}
+                {/* Top-Left Category Pill Tag */}
+                <View className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/20">
+                  <Text className="text-white font-black text-[10px] uppercase tracking-wider">
+                    {categoryName}
                   </Text>
                 </View>
-                <Ionicons name="arrow-forward" size={18} color="#5B50E6" />
               </View>
-            </View>
-          </TouchableOpacity>
-        ))}
+
+              {/* Content Details Area */}
+              <View className="p-4 sm:p-5">
+                {/* Title */}
+                <Text
+                  numberOfLines={2}
+                  className={`text-sm sm:text-base font-extrabold leading-snug mb-2 min-h-[40px] ${
+                    isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
+                  }`}
+                >
+                  {title}
+                </Text>
+
+                {/* Subtitle / Description */}
+                <Text
+                  numberOfLines={2}
+                  className={`text-xs font-medium leading-relaxed mb-3 min-h-[32px] ${
+                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  {desc}
+                </Text>
+
+                {/* Rating & Duration Row */}
+                <View className="flex-row items-center gap-1.5 mb-4">
+                  <Ionicons name="star" size={14} color="#EAB308" />
+                  <Text
+                    className={`text-xs font-black ${
+                      isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                    }`}
+                  >
+                    {rating}
+                  </Text>
+                  <Text className="text-xs font-black text-slate-400">•</Text>
+                  <Text
+                    className={`text-xs font-extrabold ${
+                      isDarkMode ? 'text-slate-300' : 'text-slate-600'
+                    }`}
+                  >
+                    {duration}
+                  </Text>
+                </View>
+
+                {/* Divider Line & Price Row */}
+                <View className="pt-3 border-t border-slate-100 dark:border-slate-800 flex-row items-center justify-between">
+                  <View>
+                    <Text className="text-[10px] font-black tracking-wider uppercase text-slate-400">
+                      {t('startingAt') !== 'startingAt'
+                        ? t('startingAt')
+                        : 'STARTING AT'}
+                    </Text>
+                    <Text
+                      className={`text-lg sm:text-xl font-black ${
+                        isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
+                      }`}
+                    >
+                      ৳{price}
+                    </Text>
+                  </View>
+
+                  {/* Right Arrow Icon */}
+                  <Ionicons name="arrow-forward" size={18} color="#5B50E6" />
+                </View>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
     </View>
   );

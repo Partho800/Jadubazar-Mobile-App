@@ -160,12 +160,7 @@ const DEFAULT_FLASH_PRODUCTS: DealProduct[] = [
       : DEFAULT_FLASH_PRODUCTS;
 
   return (
-    <View
-      className={`rounded-3xl border p-4 mx-4 mb-6 ${isDarkMode
-          ? 'bg-slate-900 border-slate-800'
-          : 'bg-blue-50/60 border-blue-100'
-        }`}
-    >
+    <View className="mx-4 mb-11">
       {/* Sleek Single-Row Header */}
       <View className="flex-row items-center justify-between mb-4 gap-2 flex-wrap">
         <View className="flex-row items-center gap-2 flex-wrap flex-1">
@@ -214,12 +209,20 @@ const DEFAULT_FLASH_PRODUCTS: DealProduct[] = [
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={handleViewAll}
-          className="flex-row items-center px-2.5 py-1 rounded-xl bg-blue-600/10 cursor-pointer"
+          className="flex-row items-center gap-1 cursor-pointer py-1"
         >
-          <Text className="text-xs font-extrabold text-blue-600 mr-0.5">
+          <Text
+            className={`text-xs font-bold ${
+              isDarkMode ? 'text-slate-100' : 'text-slate-900'
+            }`}
+          >
             {t('viewAll')}
           </Text>
-          <Ionicons name="chevron-forward" size={14} color="#2563EB" />
+          <Ionicons
+            name="chevron-forward"
+            size={14}
+            color={isDarkMode ? '#F1F5F9' : '#0F172A'}
+          />
         </TouchableOpacity>
       </View>
 

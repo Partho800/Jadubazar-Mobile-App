@@ -11,61 +11,46 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { resolveImageUrl } from '../../api/config';
 import { AppText as Text } from '../common/AppText';
 
 export interface CategoryCardData {
   id: string;
-  titleKey: string;
+  title: string;
   imageUrl: string;
 }
-
-const CATEGORY_CARDS: CategoryCardData[] = [
-  {
-    id: 'fruits',
-    titleKey: 'catFreshFruits',
-    imageUrl: 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    id: 'vegetables',
-    titleKey: 'catVegetables',
-    imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    id: 'meat',
-    titleKey: 'catMeat',
-    imageUrl: 'https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    id: 'dairy',
-    titleKey: 'catDairy',
-    imageUrl: 'https://images.unsplash.com/photo-1628088062854-d1870b4553da?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    id: 'bakery',
-    titleKey: 'catBakery',
-    imageUrl: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    id: 'beverages',
-    titleKey: 'catBeverages',
-    imageUrl: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=600&q=80',
-  },
-];
 
 interface GroceryShopByCategoryProps {
   onCategoryPress?: (categoryId: string) => void;
   onAllCategoriesPress?: () => void;
+  categories?: any[];
 }
 
 export const GroceryShopByCategory: React.FC<GroceryShopByCategoryProps> = ({
   onCategoryPress,
   onAllCategoriesPress,
+  categories,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
   const scrollX = useRef<number>(0);
+
+  const isBengali = isBangla;
+
+  const categoryList: CategoryCardData[] =
+    Array.isArray(categories) && categories.length > 0
+      ? categories.map((cat: any) => ({
+          id: String(cat.id || cat.slug || cat.name),
+          title: isBengali && cat.nameBn ? cat.nameBn : (cat.name || cat.title || ''),
+          imageUrl: resolveImageUrl(cat.image || cat.imageUrl || cat.featuredImage || cat.icon),
+        }))
+      : [];
+
+  if (categoryList.length === 0) {
+    return null;
+  }
 
   const cardWidth = width >= 640 ? 276 : 246; // card width (260/230) + gap (16)
 
@@ -76,7 +61,7 @@ export const GroceryShopByCategory: React.FC<GroceryShopByCategoryProps> = ({
   };
 
   const handleScrollNext = () => {
-    const maxScroll = (CATEGORY_CARDS.length - 1) * cardWidth;
+    const maxScroll = (categoryList.length - 1) * cardWidth;
     const targetX = Math.min(maxScroll, scrollX.current + cardWidth);
     scrollX.current = targetX;
     scrollRef.current?.scrollTo({ x: targetX, animated: true });
@@ -176,7 +161,7 @@ export const GroceryShopByCategory: React.FC<GroceryShopByCategoryProps> = ({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 16 }}
       >
-        {CATEGORY_CARDS.map((cat) => (
+        {categoryList.map((cat) => (
           <TouchableOpacity
             key={cat.id}
             activeOpacity={0.9}
@@ -194,7 +179,7 @@ export const GroceryShopByCategory: React.FC<GroceryShopByCategoryProps> = ({
             <View className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent justify-end p-5">
               {/* Category Name */}
               <Text className="text-xl font-black text-white tracking-wide mb-1">
-                {t(cat.titleKey)}
+                {cat.title}
               </Text>
 
               {/* Action Link: SHOP NOW ➔ */}

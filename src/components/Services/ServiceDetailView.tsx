@@ -9,6 +9,7 @@ import { useService } from '../../context/ServiceContext';
 import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
 import { useGetServiceSlotsQuery } from '../../api/rtk/servicesApi';
+import { resolveImageUrl } from '../../api/config';
 
 export const ServiceDetailView: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -36,7 +37,7 @@ export const ServiceDetailView: React.FC = () => {
       id: selectedService.id || `srv-${Date.now()}`,
       name: selectedService.title,
       price: numericPrice,
-      image: selectedService.imageUrl || 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+      image: resolveImageUrl(selectedService.imageUrl) || 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
     });
 
     if (!added) return;
@@ -116,7 +117,7 @@ export const ServiceDetailView: React.FC = () => {
           <Image
             source={{
               uri:
-                selectedService.imageUrl ||
+                resolveImageUrl(selectedService.imageUrl) ||
                 'https://images.unsplash.com/photo-1517677208171-0bc6725a3e60?auto=format&fit=crop&w=1200&q=80',
             }}
             style={{ width: '100%', height: '100%', minHeight: 260 }}

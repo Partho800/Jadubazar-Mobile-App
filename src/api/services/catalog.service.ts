@@ -10,6 +10,7 @@
 
 import { retailService } from './retail.service';
 import { foodService } from './food.service';
+import { reviewService } from './review.service';
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
 
@@ -51,6 +52,11 @@ export const catalogService = {
     apiRequest(API_ENDPOINTS.CATALOG.SERVICES.SERVICES, { method: 'GET', requiresAuth: false }),
   getServiceSlots: () =>
     apiRequest(API_ENDPOINTS.CATALOG.SERVICES.SLOTS, { method: 'GET', requiresAuth: false }),
+
+  // Reviews System
+  reviews: reviewService,
+  getReviews: (params?: any) => reviewService.getReviews(params),
+  submitReview: (payload: any) => reviewService.submitReview(payload),
 };
 
-export { retailService, foodService };
+export { retailService, foodService, reviewService };

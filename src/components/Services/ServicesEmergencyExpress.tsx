@@ -5,15 +5,35 @@ import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
 
 interface ServicesEmergencyExpressProps {
+  emergencyBanner?: any;
   onBookElectricianPress?: () => void;
   onBookPlumberPress?: () => void;
 }
 
 export const ServicesEmergencyExpress: React.FC<ServicesEmergencyExpressProps> = ({
+  emergencyBanner,
   onBookElectricianPress,
   onBookPlumberPress,
 }) => {
-  const { t } = useLanguage();
+  const { isBangla, t } = useLanguage();
+
+  const badgeText = isBangla
+    ? (emergencyBanner?.badgeBn || emergencyBanner?.badge || (t('emergencyBadge') !== 'emergencyBadge' ? t('emergencyBadge') : '30-MIN EMERGENCY EXPRESS'))
+    : (emergencyBanner?.badge || emergencyBanner?.badgeBn || (t('emergencyBadge') !== 'emergencyBadge' ? t('emergencyBadge') : '30-MIN EMERGENCY EXPRESS'));
+
+  const headline = isBangla
+    ? (emergencyBanner?.titleBn || emergencyBanner?.title || (t('emergencyHeadline') !== 'emergencyHeadline' ? t('emergencyHeadline') : 'Sudden Power Outage or Water Pipe Burst? Expert Tech at Your Door in 30 Mins'))
+    : (emergencyBanner?.title || emergencyBanner?.titleBn || (t('emergencyHeadline') !== 'emergencyHeadline' ? t('emergencyHeadline') : 'Sudden Power Outage or Water Pipe Burst? Expert Tech at Your Door in 30 Mins'));
+
+  const subtitle = isBangla
+    ? (emergencyBanner?.subtitleBn || emergencyBanner?.subtitle || (t('emergencySub') !== 'emergencySub' ? t('emergencySub') : 'Certified, background-verified plumbers, electricians, and AC technicians ready for immediate dispatch across Dhaka and Chittagong. 100% upfront pricing.'))
+    : (emergencyBanner?.subtitle || emergencyBanner?.subtitleBn || (t('emergencySub') !== 'emergencySub' ? t('emergencySub') : 'Certified, background-verified plumbers, electricians, and AC technicians ready for immediate dispatch across Dhaka and Chittagong. 100% upfront pricing.'));
+
+  const primaryBtnLabel = isBangla
+    ? (emergencyBanner?.buttonLabelBn || emergencyBanner?.buttonLabel || (t('bookElectricianNow') !== 'bookElectricianNow' ? t('bookElectricianNow') : 'Book Electrician Now'))
+    : (emergencyBanner?.buttonLabel || emergencyBanner?.buttonLabelBn || (t('bookElectricianNow') !== 'bookElectricianNow' ? t('bookElectricianNow') : 'Book Electrician Now'));
+
+  const hotline = emergencyBanner?.hotline;
 
   return (
     <View className="w-full max-w-[1100px] self-center px-4 my-8">
@@ -29,9 +49,7 @@ export const ServicesEmergencyExpress: React.FC<ServicesEmergencyExpressProps> =
           <View className="bg-amber-400 px-3.5 py-1.5 rounded-full flex-row items-center gap-1.5 shadow-xs">
             <Ionicons name="flash" size={14} color="#0F172A" />
             <Text className="text-slate-950 font-black text-[11px] sm:text-xs uppercase tracking-wider">
-              {t('emergencyBadge') !== 'emergencyBadge'
-                ? t('emergencyBadge')
-                : '30-MIN EMERGENCY EXPRESS'}
+              {badgeText}
             </Text>
           </View>
 
@@ -44,20 +62,26 @@ export const ServicesEmergencyExpress: React.FC<ServicesEmergencyExpressProps> =
                 : '24/7 Available'}
             </Text>
           </View>
+
+          {/* Hotline pill if present */}
+          {hotline ? (
+            <View className="bg-emerald-500/20 border border-emerald-500/30 px-3.5 py-1.5 rounded-full flex-row items-center gap-1.5">
+              <Ionicons name="call-outline" size={13} color="#34D399" />
+              <Text className="text-emerald-300 font-extrabold text-[11px] sm:text-xs">
+                {hotline}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {/* 2. Main Headline */}
         <Text className="text-white font-black text-xl sm:text-2xl lg:text-3xl leading-snug mb-4 relative z-10">
-          {t('emergencyHeadline') !== 'emergencyHeadline'
-            ? t('emergencyHeadline')
-            : 'Sudden Power Outage or Water Pipe Burst? Expert Tech at Your Door in 30 Mins'}
+          {headline}
         </Text>
 
         {/* 3. Description Subtitle */}
         <Text className="text-indigo-200/80 font-medium text-xs sm:text-sm leading-relaxed mb-6 max-w-[800px] relative z-10">
-          {t('emergencySub') !== 'emergencySub'
-            ? t('emergencySub')
-            : 'Certified, background-verified plumbers, electricians, and AC technicians ready for immediate dispatch across Dhaka and Chittagong. 100% upfront pricing.'}
+          {subtitle}
         </Text>
 
         {/* 4. Features Checklist Row */}
@@ -102,9 +126,7 @@ export const ServicesEmergencyExpress: React.FC<ServicesEmergencyExpressProps> =
             className="w-full bg-indigo-600 hover:bg-indigo-500 py-3.5 px-6 rounded-2xl flex-row items-center justify-center gap-2 shadow-lg shadow-indigo-600/40"
           >
             <Text className="text-white font-black text-sm sm:text-base">
-              {t('bookElectricianNow') !== 'bookElectricianNow'
-                ? t('bookElectricianNow')
-                : 'Book Electrician Now'}
+              {primaryBtnLabel}
             </Text>
             <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
           </TouchableOpacity>

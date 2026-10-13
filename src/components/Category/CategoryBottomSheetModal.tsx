@@ -124,9 +124,9 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
 
     if (rtkRetailCategories?.categories && Array.isArray(rtkRetailCategories.categories)) {
       nextDynamic.ecommerce = rtkRetailCategories.categories.map((cat: any) => ({
-        id: cat.slug || cat.id,
-        name: cat.name,
-        nameBN: cat.nameBn,
+        id: String(cat.slug || cat.id || ''),
+        name: String(cat.name || cat.titleEn || cat.title || cat.subCategoryName || ''),
+        nameBN: cat.nameBn || cat.titleBn || cat.nameBN || undefined,
         imageUrl: cat.imageUrl,
       }));
     }
@@ -165,9 +165,9 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
 
         if (retailRes.status === 'fulfilled' && retailRes.value.success && Array.isArray(retailRes.value.categories)) {
           nextDynamic.ecommerce = retailRes.value.categories.map((cat: any) => ({
-            id: cat.slug || cat.id,
-            name: cat.name,
-            nameBN: cat.nameBn,
+            id: String(cat.slug || cat.id || ''),
+            name: String(cat.name || cat.titleEn || cat.title || cat.subCategoryName || ''),
+            nameBN: cat.nameBn || cat.titleBn || cat.nameBN || undefined,
             imageUrl: cat.imageUrl,
           }));
         }
@@ -281,10 +281,10 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
   }, [selectedCatKey, setActiveCategory, setActiveSubCategory, handleClose]);
 
   const filteredSubcategories = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = (searchQuery || '').trim().toLowerCase();
     if (!q) return currentCategoryData.subcategories;
     return currentCategoryData.subcategories.filter((sub) => {
-      const nameToMatch = isBangla && sub.nameBN ? `${sub.name} ${sub.nameBN}` : sub.name;
+      const nameToMatch = String(isBangla && sub?.nameBN ? `${sub?.name || ''} ${sub?.nameBN}` : (sub?.name || ''));
       return nameToMatch.toLowerCase().includes(q);
     });
   }, [currentCategoryData, searchQuery, isBangla]);

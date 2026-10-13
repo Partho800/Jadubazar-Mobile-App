@@ -23,8 +23,6 @@ export interface WeightVariant {
   oldPrice?: number;
 }
 
-import { groceryData } from '../../data/productsData';
-
 export interface FreshPicksProduct {
   id: string;
   brand: string;
@@ -39,16 +37,16 @@ export interface FreshPicksProduct {
   variants?: WeightVariant[];
 }
 
-const FRESH_PICKS_PRODUCTS: FreshPicksProduct[] = (groceryData.freshPicks as FreshPicksProduct[]) || [];
-
 interface GroceryFreshPicksProps {
   onAddToCart?: (product: FreshPicksProduct) => void;
   onViewAllPress?: () => void;
+  products?: FreshPicksProduct[];
 }
 
 export const GroceryFreshPicks: React.FC<GroceryFreshPicksProps> = ({
   onAddToCart,
   onViewAllPress,
+  products,
 }) => {
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
@@ -59,6 +57,13 @@ export const GroceryFreshPicks: React.FC<GroceryFreshPicksProps> = ({
   const { isWishlisted, toggleWishlist } = useWishlist();
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
+
+  const productList: FreshPicksProduct[] =
+    Array.isArray(products) ? products : [];
+
+  if (productList.length === 0) {
+    return null;
+  }
 
   const cardStep = width >= 640 ? 246 : 168;
 
@@ -191,7 +196,7 @@ export const GroceryFreshPicks: React.FC<GroceryFreshPicksProps> = ({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingTop: 10 }}
       >
-        {FRESH_PICKS_PRODUCTS.map((item) => {
+        {productList.map((item) => {
           const currentVariant = selectedVariants[item.id] || {
             weight: item.weight,
             price: item.price,

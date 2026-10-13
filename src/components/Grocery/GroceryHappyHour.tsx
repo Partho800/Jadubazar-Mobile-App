@@ -35,10 +35,6 @@ export interface HappyHourProduct {
   variants?: WeightVariant[];
 }
 
-import { groceryData } from '../../data/productsData';
-
-const HAPPY_HOUR_PRODUCTS: HappyHourProduct[] = (groceryData.happyHour as HappyHourProduct[]) || [];
-
 const FILTER_TABS = [
   { id: 'all', labelKey: 'allDeals' },
   { id: 'atta', labelKey: 'attaMaidaSuji' },
@@ -50,11 +46,13 @@ const FILTER_TABS = [
 interface GroceryHappyHourProps {
   onAddToCart?: (product: HappyHourProduct) => void;
   onViewAllPress?: () => void;
+  products?: HappyHourProduct[];
 }
 
 export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
   onAddToCart,
   onViewAllPress,
+  products,
 }) => {
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
@@ -64,10 +62,23 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
 
+  const productSource: HappyHourProduct[] =
+    Array.isArray(products) ? products : [];
+
+  if (productSource.length === 0) {
+    return null;
+  }
+
   const filteredProducts: HappyHourProduct[] =
     activeTab === 'all'
-      ? HAPPY_HOUR_PRODUCTS
-      : HAPPY_HOUR_PRODUCTS.filter((p) => p.category === activeTab);
+      ? productSource
+      : productSource.filter(
+          (p) =>
+            p.category?.toLowerCase().includes(activeTab.toLowerCase()) ||
+            p.title?.toLowerCase().includes(activeTab.toLowerCase())
+        );
+
+  const displayList = filteredProducts.length > 0 ? filteredProducts : productSource;
 
   return (
     <View className="mx-4 my-6 relative">
@@ -210,7 +221,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 10, paddingRight: 4 }}
         >
-          {filteredProducts.map((item) => {
+          {displayList.map((item) => {
             const currentVariant = selectedVariants[item.id] || {
               weight: item.weight,
               price: item.price,

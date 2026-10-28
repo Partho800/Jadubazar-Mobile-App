@@ -42,7 +42,7 @@ export const GroceryShopByCategory: React.FC<GroceryShopByCategoryProps> = ({
   const categoryList: CategoryCardData[] =
     Array.isArray(categories) && categories.length > 0
       ? categories.map((cat: any) => ({
-          id: String(cat.id || cat.slug || cat.name),
+          id: String(cat.slug || cat.name || cat.id),
           title: isBengali && cat.nameBn ? cat.nameBn : (cat.name || cat.title || ''),
           imageUrl: resolveImageUrl(cat.image || cat.imageUrl || cat.featuredImage || cat.icon),
         }))
@@ -95,39 +95,8 @@ export const GroceryShopByCategory: React.FC<GroceryShopByCategoryProps> = ({
           </Text>
         </View>
 
-        {/* Right Side: Prev / Next 1-Card Step Arrows & All Categories Button */}
-        <View className="flex-row items-center gap-1.5 shrink-0">
-          {/* Scroll Prev (<) */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleScrollPrev}
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border items-center justify-center shadow-xs ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
-            }`}
-          >
-            <Ionicons
-              name="chevron-back"
-              size={16}
-              color={isDarkMode ? '#94A3B8' : '#475569'}
-            />
-          </TouchableOpacity>
-
-          {/* Scroll Next (>) */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleScrollNext}
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border items-center justify-center shadow-xs ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
-            }`}
-          >
-            <Ionicons
-              name="chevron-forward"
-              size={16}
-              color={isDarkMode ? '#94A3B8' : '#475569'}
-            />
-          </TouchableOpacity>
-
-          {/* All Categories Button */}
+        {/* Right Side: All Categories Button */}
+        <View className="flex-row items-center shrink-0">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onAllCategoriesPress}

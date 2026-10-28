@@ -16,6 +16,12 @@ export const API_SECRET_KEY: string =
   process.env.API_SECRET_KEY ||
   '';
 
+export const WS_BASE_URL: string =
+  process.env.EXPO_PUBLIC_WS_URL ||
+  (API_BASE_URL
+    ? API_BASE_URL.replace(/^http/i, 'ws').replace(/\/api\/ecommerce\/?$/i, '') + '/ws'
+    : '');
+
 /**
  * Resolves local/relative image URLs dynamically using API_BASE_URL from .env
  * Zero hardcoded domain strings.
@@ -38,15 +44,14 @@ export function resolveImageUrl(url: any): string {
     .replace(/\/api\/ecommerce\/?$/, '')
     .replace(/\/+$/, '');
 
-  // 1. Unsplash photo paths seeded with localhost:3000, loopback, or relative (photo-*)
-  if (uri.includes('photo-') && !uri.startsWith('https://images.unsplash.com')) {
-    const photoPart = uri.slice(uri.indexOf('photo-'));
-    return `https://images.unsplash.com/${photoPart}`;
-  }
-
-  // 2. ERP uploaded files (/api/files/...)
+  // 1. ERP uploaded files (/api/files/... or /uploads/...)
   if (uri.includes('/api/files/')) {
     const filePath = uri.slice(uri.indexOf('/api/files/'));
+    return apiDomain ? `${apiDomain}${filePath}` : uri;
+  }
+
+  if (uri.includes('/uploads/')) {
+    const filePath = uri.slice(uri.indexOf('/uploads/'));
     return apiDomain ? `${apiDomain}${filePath}` : uri;
   }
 

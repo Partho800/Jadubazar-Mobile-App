@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { resolveImageUrl } from '../../api/config';
 import { AppText as Text } from '../common/AppText';
 
 export interface PharmacyCategoryItem {
@@ -75,6 +76,108 @@ const DEFAULT_CATEGORIES: PharmacyCategoryItem[] = [
   },
 ];
 
+interface PharmacyCategoryCardProps {
+  item: PharmacyCategoryItem;
+  title: string;
+  isDarkMode: boolean;
+  onPress?: () => void;
+}
+
+const PharmacyCategoryCard: React.FC<PharmacyCategoryCardProps> = ({
+  item,
+  title,
+  isDarkMode,
+  onPress,
+}) => {
+  const [imageError, setImageError] = React.useState(false);
+  const showImage = Boolean(item.imageUrl) && !imageError;
+
+  return (
+    <TouchableOpacity
+      activeOpacity={0.88}
+      onPress={onPress}
+      style={{ borderRadius: 16 }}
+      className={`w-[115px] sm:w-[135px] rounded-2xl border overflow-hidden shadow-xs ${
+        isDarkMode
+          ? 'bg-slate-900 border-slate-800'
+          : 'bg-white border-slate-200/80 shadow-slate-200/40'
+      }`}
+    >
+      {/* Full Width Image at Top with No Space at Top, Left, Right */}
+      {showImage ? (
+        <View
+          style={{
+            width: '100%',
+            aspectRatio: 1,
+            borderTopLeftRadius: 16,
+            borderTopRightRadius: 16,
+          }}
+          className="overflow-hidden bg-slate-100 dark:bg-slate-800"
+        >
+          <Image
+            source={{ uri: item.imageUrl }}
+            style={{ width: '100%', height: '100%' }}
+            resizeMode="cover"
+            onError={() => setImageError(true)}
+          />
+        </View>
+      ) : item.isDashedRing ? (
+        /* Dashed Circle Outer Ring Fallback */
+        <View
+          style={{
+            width: '100%',
+            aspectRatio: 1,
+            borderTopLeftRadius: 16,
+            borderTopRightRadius: 16,
+          }}
+          className={`items-center justify-center border-b border-dashed border-teal-400/40 ${
+            isDarkMode ? 'bg-teal-950/60' : 'bg-teal-50'
+          }`}
+        >
+          <View className="w-14 h-14 rounded-full border-2 border-dashed border-teal-400/80 items-center justify-center">
+            <Ionicons
+              name={item.iconName || 'medkit-outline'}
+              size={28}
+              color={isDarkMode ? '#2DD4BF' : '#0D9488'}
+            />
+          </View>
+        </View>
+      ) : (
+        /* Standard Icon Fallback */
+        <View
+          style={{
+            width: '100%',
+            aspectRatio: 1,
+            borderTopLeftRadius: 16,
+            borderTopRightRadius: 16,
+          }}
+          className={`items-center justify-center ${
+            isDarkMode ? 'bg-teal-950/60' : 'bg-teal-50'
+          }`}
+        >
+          <Ionicons
+            name={item.iconName || 'medkit-outline'}
+            size={34}
+            color={isDarkMode ? '#2DD4BF' : '#0D9488'}
+          />
+        </View>
+      )}
+
+      {/* Category Title Inside Card at Bottom */}
+      <View className="p-2 sm:p-2.5 items-center justify-center min-h-[46px]">
+        <Text
+          numberOfLines={2}
+          className={`text-xs sm:text-sm font-extrabold text-center leading-snug ${
+            isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
+          }`}
+        >
+          {title}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+};
+
 interface PharmacyShopByCategoryProps {
   categories?: any[];
   groups?: any[];
@@ -103,7 +206,7 @@ export const PharmacyShopByCategory: React.FC<PharmacyShopByCategoryProps> = ({
         id: String(c.id || c.slug || `cat-${idx}`),
         title: c.name || c.title,
         titleBn: c.nameBn || c.titleBn,
-        imageUrl: c.imageUrl || c.image,
+        imageUrl: c.imageUrl ? resolveImageUrl(c.imageUrl) : (c.image ? resolveImageUrl(c.image) : undefined),
         iconName: (c.iconName || c.icon || 'medkit-outline') as keyof typeof Ionicons.glyphMap,
         isDashedRing: idx === 3,
       });
@@ -114,14 +217,13 @@ export const PharmacyShopByCategory: React.FC<PharmacyShopByCategoryProps> = ({
         id: String(g.slug || g.id || `grp-${idx}`),
         title: g.name || g.title,
         titleBn: g.nameBn || g.titleBn,
+        imageUrl: g.imageUrl ? resolveImageUrl(g.imageUrl) : (g.image ? resolveImageUrl(g.image) : undefined),
         iconName: 'flask-outline',
       });
     });
   }
 
   const items = displayCategories.length > 0 ? displayCategories : DEFAULT_CATEGORIES;
-
-  const cardWidth = width >= 640 ? 140 : 120;
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollX.current = event.nativeEvent.contentOffset.x;
@@ -166,7 +268,7 @@ export const PharmacyShopByCategory: React.FC<PharmacyShopByCategoryProps> = ({
         showsHorizontalScrollIndicator={false}
         onScroll={handleScroll}
         scrollEventThrottle={16}
-        contentContainerClassName="px-4 gap-3.5"
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }}
       >
         {items.map((item) => {
           const title = isBangla
@@ -174,65 +276,13 @@ export const PharmacyShopByCategory: React.FC<PharmacyShopByCategoryProps> = ({
             : item.title || item.titleBn || (item.titleKey ? t(item.titleKey) : '');
 
           return (
-            <TouchableOpacity
+            <PharmacyCategoryCard
               key={item.id}
-              activeOpacity={0.85}
+              item={item}
+              title={title}
+              isDarkMode={isDarkMode}
               onPress={() => onCategoryPress?.(item.id)}
-              className="items-center w-[100px] sm:w-[120px]"
-            >
-              {/* Square Card Wrapper */}
-              <View
-                className={`w-[100px] h-[100px] sm:w-[120px] sm:h-[120px] rounded-xl items-center justify-center shadow-sm border overflow-hidden ${
-                  isDarkMode
-                    ? 'bg-slate-900 border-slate-800'
-                    : 'bg-white border-slate-100 shadow-slate-200/50'
-                }`}
-              >
-                {item.imageUrl ? (
-                  <Image
-                    source={{ uri: item.imageUrl }}
-                    className="w-16 h-16 rounded-xl"
-                    resizeMode="contain"
-                  />
-                ) : item.isDashedRing ? (
-                  /* Dashed Circle Outer Ring */
-                  <View
-                    className={`w-16 h-16 rounded-full border-2 border-dashed border-teal-400/80 items-center justify-center ${
-                      isDarkMode ? 'bg-teal-900/40' : 'bg-teal-50'
-                    }`}
-                  >
-                    <Ionicons
-                      name={item.iconName || 'medkit-outline'}
-                      size={32}
-                      color={isDarkMode ? '#2DD4BF' : '#0D9488'}
-                    />
-                  </View>
-                ) : (
-                  /* Standard Icon */
-                  <View
-                    className={`w-16 h-16 rounded-xl items-center justify-center ${
-                      isDarkMode ? 'bg-teal-900/40' : 'bg-teal-50'
-                    }`}
-                  >
-                    <Ionicons
-                      name={item.iconName || 'medkit-outline'}
-                      size={34}
-                      color={isDarkMode ? '#2DD4BF' : '#0D9488'}
-                    />
-                  </View>
-                )}
-              </View>
-
-              {/* Category Title Below Card */}
-              <Text
-                numberOfLines={2}
-                className={`text-xs sm:text-sm font-extrabold text-center mt-2.5 leading-snug ${
-                  isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
-                }`}
-              >
-                {title}
-              </Text>
-            </TouchableOpacity>
+            />
           );
         })}
       </ScrollView>

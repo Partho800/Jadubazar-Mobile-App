@@ -17,6 +17,7 @@ import {
 } from '../services/retail.service';
 
 export const retailApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     getRetailHome: builder.query<RetailHomeResponse, void>({
       queryFn: async () => {

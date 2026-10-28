@@ -6,15 +6,17 @@ import {
   Image,
   Alert,
   Modal,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate, navigationRef } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
+import { useGetOrdersQuery, useCancelOrderMutation, useLazyGetOrderInvoiceQuery } from '../../api/rtk/orderApi';
 import { cartStore } from '../../store/cartStore';
-import { useGetOrdersQuery, useCancelOrderMutation } from '../../api/rtk/orderApi';
+import { API_BASE_URL, resolveImageUrl } from '../../api/config';
 
 export interface OrderProduct {
   id: string;
@@ -43,49 +45,109 @@ export interface OrderRecord {
   expectedDelivery?: string;
 }
 
-export const OrdersScreen: React.FC = () => {
+const parseDeliveryAddress = (addr: any): string => {
+  if (!addr) return 'Dhaka, Bangladesh';
+  if (typeof addr === 'string') return addr.trim() || 'Dhaka, Bangladesh';
+  if (typeof addr === 'object') {
+    const parts = [
+      addr.addressLine || addr.address || addr.street,
+      addr.city,
+      addr.district,
+    ].filter(Boolean);
+    if (parts.length > 0) return parts.join(', ');
+    if (addr.recipientName) return `${addr.recipientName}${addr.phone ? ` (${addr.phone})` : ''}`.trim();
+  }
+  return 'Dhaka, Bangladesh';
+};
+
+export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
   const { isDarkMode } = useTheme();
   const { isBangla, t } = useLanguage();
-  const navigation = useNavigation<any>();
 
-  const { data: rtkOrders, isLoading: isOrdersLoading } = useGetOrdersQuery();
+  const nav = propNav || {
+    canGoBack: () => (navigationRef.isReady() && navigationRef.canGoBack ? navigationRef.canGoBack() : false),
+    goBack: () => {
+      if (navigationRef.isReady() && navigationRef.canGoBack()) {
+        navigationRef.goBack();
+      } else {
+        rootNavigate('HomeTab');
+      }
+    },
+    navigate: (screen: string, params?: any) => rootNavigate(screen, params),
+  };
+
+  const { data: rtkOrders, isLoading: isOrdersLoading, refetch: refetchOrders } = useGetOrdersQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
   const [cancelOrderMutation] = useCancelOrderMutation();
+  const [triggerGetInvoice, { isLoading: isInvoiceLoading }] = useLazyGetOrderInvoiceQuery();
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PROCESSING' | 'DELIVERED' | 'CANCELLED'>('ALL');
   const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<OrderRecord | null>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
 
   useEffect(() => {
-    if (rtkOrders && Array.isArray(rtkOrders) && rtkOrders.length > 0) {
-      const mapped: OrderRecord[] = rtkOrders.map((o: any) => ({
+    refetchOrders();
+    if (propNav?.addListener) {
+      const unsubscribe = propNav.addListener('focus', () => {
+        refetchOrders();
+      });
+      return unsubscribe;
+    }
+  }, [propNav, refetchOrders]);
+
+  useEffect(() => {
+    const rawList = Array.isArray(rtkOrders)
+      ? rtkOrders
+      : Array.isArray((rtkOrders as any)?.orders)
+      ? (rtkOrders as any).orders
+      : Array.isArray((rtkOrders as any)?.data)
+      ? (rtkOrders as any).data
+      : [];
+
+    if (rawList && rawList.length > 0) {
+      const mapped: OrderRecord[] = rawList.map((o: any) => ({
         id: o.id || o._id || String(Math.random()),
-        orderNumber: o.orderNumber || o.orderId || String(o.id || '').slice(-6).toUpperCase() || 'JB-1001',
+        orderNumber: o.saleNumber || o.orderNumber || o.orderId || String(o.id || '').slice(-6).toUpperCase() || 'JB-1001',
         date: o.date || (o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Today'),
         status: (o.status?.toUpperCase() === 'DELIVERED' ? 'DELIVERED' : o.status?.toUpperCase() === 'CANCELLED' ? 'CANCELLED' : 'PROCESSING') as any,
-        statusTextEn: o.status || 'Processing',
-        statusTextBn: o.status === 'DELIVERED' ? 'ডেলিভারি সম্পন্ন' : o.status === 'CANCELLED' ? 'বাতিল করা হয়েছে' : 'প্রক্রিয়াধীন রয়েছে',
-        items: Array.isArray(o.items)
+        statusTextEn: o.status === 'CONFIRMED' ? 'Confirmed' : o.status === 'PENDING' ? 'Pending' : o.status || 'Processing',
+        statusTextBn: o.status === 'DELIVERED' ? 'ডেলিভারি সম্পন্ন' : o.status === 'CANCELLED' ? 'বাতিল করা হয়েছে' : o.status === 'CONFIRMED' ? 'নিশ্চিত করা হয়েছে' : 'প্রক্রিয়াধীন রয়েছে',
+        items: Array.isArray(o.items) && o.items.length > 0
           ? o.items.map((i: any) => ({
               id: i.id || i.productId || String(Math.random()),
               name: i.name || i.title || 'Product',
               nameBn: i.nameBn || i.name || 'পণ্য',
               quantity: i.quantity || 1,
-              price: i.price || 0,
-              image: i.image || i.imageUrl || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=400&q=80',
+              price: i.unitPrice !== undefined ? i.unitPrice : (i.price || 0),
+              image: resolveImageUrl(i.image || i.imageUrl) || '',
             }))
-          : [],
-        subtotal: o.subtotal || o.total || 0,
-        deliveryFee: o.deliveryFee || 45,
+          : [
+              {
+                id: o.id || 'item-pkg',
+                name: `${o.orderType || 'Package'} (${o.itemCount || 1} Item)`,
+                nameBn: `অর্ডার প্যাকেজ (${o.itemCount || 1}টি পণ্য)`,
+                quantity: o.itemCount || 1,
+                price: o.subTotal || o.grandTotal || 0,
+                image: '',
+              },
+            ],
+        subtotal: o.subTotal || o.subtotal || o.total || 0,
+        deliveryFee: o.deliveryCharge !== undefined ? o.deliveryCharge : (o.deliveryFee || 45),
         discount: o.discount || 0,
-        totalAmount: o.totalAmount || o.total || 0,
+        totalAmount: o.grandTotal || o.totalAmount || o.total || 0,
         paymentMethod: o.paymentMethod || 'Cash on Delivery',
-        paymentMethodBn: o.paymentMethod === 'bkash' ? 'বিকাশ' : o.paymentMethod === 'nagad' ? 'নগদ' : 'ক্যাশ অন ডেলিভারি',
-        deliveryAddress: o.deliveryAddress || 'Dhaka, Bangladesh',
-        expectedDelivery: o.expectedDelivery || 'Today within 45 mins',
+        paymentMethodBn: o.paymentMethod === 'bkash' ? 'বিকাশ' : o.paymentMethod === 'nagad' ? 'নগদ' : (o.paymentMethod || 'ক্যাশ অন ডেলিভারি'),
+        deliveryAddress: parseDeliveryAddress(o.deliveryAddress),
+        expectedDelivery: o.expectedDelivery || (isBangla ? 'আজকে ৪৫ মিনিটের মধ্যে' : 'Today within 45 mins'),
       }));
       setOrders(mapped);
+    } else {
+      setOrders([]);
     }
-  }, [rtkOrders]);
+  }, [rtkOrders, isBangla]);
 
   const filteredOrders = orders.filter((order) => {
     if (activeTab === 'ALL') return true;
@@ -114,12 +176,25 @@ export const OrdersScreen: React.FC = () => {
     );
   };
 
-  const handleViewInvoice = (order: OrderRecord) => {
+  const handleViewInvoice = async (order: OrderRecord) => {
+    const targetId = order.orderNumber || order.id;
+    try {
+      const res: any = await triggerGetInvoice({ orderId: targetId, format: 'json' }).unwrap();
+      if (res?.invoice) {
+        setSelectedInvoice(res.invoice);
+        setIsInvoiceModalOpen(true);
+        return;
+      }
+    } catch (e) {
+      console.warn('Failed to load JSON invoice, showing details alert:', e);
+    }
+
     Alert.alert(
-      isBangla ? `ইনভয়েস #${order.orderNumber}` : `Invoice #${order.orderNumber}`,
+      isBangla ? `ইনভয়েস #${targetId}` : `Invoice #${targetId}`,
       isBangla
         ? `তারিখ: ${order.date}\nমোট পরিমাণ: ৳${order.totalAmount}\nপেমেন্ট পদ্ধতি: ${order.paymentMethodBn}\nঠিকানা: ${order.deliveryAddress}`
-        : `Date: ${order.date}\nTotal Amount: ৳${order.totalAmount}\nPayment Method: ${order.paymentMethod}\nAddress: ${order.deliveryAddress}`
+        : `Date: ${order.date}\nTotal Amount: ৳${order.totalAmount}\nPayment Method: ${order.paymentMethod}\nAddress: ${order.deliveryAddress}`,
+      [{ text: isBangla ? 'ঠিক আছে' : 'OK' }]
     );
   };
 
@@ -145,10 +220,10 @@ export const OrdersScreen: React.FC = () => {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => {
-                if (navigation.canGoBack()) {
-                  navigation.goBack();
+                if (nav.canGoBack()) {
+                  nav.goBack();
                 } else {
-                  navigation.navigate('HomeTab');
+                  nav.navigate('HomeTab');
                 }
               }}
               className={`w-9 h-9 rounded-full items-center justify-center border ${
@@ -297,7 +372,7 @@ export const OrdersScreen: React.FC = () => {
               </Text>
               <TouchableOpacity
                 activeOpacity={0.85}
-                onPress={() => navigation.navigate('HomeTab')}
+                onPress={() => nav.navigate('HomeTab')}
                 className="mt-4 px-6 py-2.5 rounded-full bg-amber-500 active:bg-amber-600 shadow-sm shadow-amber-500/30"
               >
                 <Text className="text-xs font-black text-slate-900">
@@ -380,10 +455,21 @@ export const OrdersScreen: React.FC = () => {
                   <View className="p-4 gap-3">
                     {order.items.map((prod) => (
                       <View key={prod.id} className="flex-row items-center gap-3">
-                        <Image
-                          source={{ uri: prod.image }}
-                          className="w-12 h-12 rounded-xl bg-slate-200"
-                        />
+                        {prod.image ? (
+                          <Image
+                            source={{ uri: prod.image }}
+                            className="w-12 h-12 rounded-xl bg-slate-200"
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <View
+                            className={`w-12 h-12 rounded-xl items-center justify-center border ${
+                              isDarkMode ? 'bg-slate-700/80 border-slate-600' : 'bg-slate-100 border-slate-200'
+                            }`}
+                          >
+                            <Ionicons name="bag-handle" size={20} color={isDarkMode ? '#94A3B8' : '#64748B'} />
+                          </View>
+                        )}
                         <View className="flex-1">
                           <Text
                             numberOfLines={1}
@@ -440,7 +526,9 @@ export const OrdersScreen: React.FC = () => {
                             isDarkMode ? 'text-slate-300' : 'text-slate-600'
                           }`}
                         >
-                          {order.deliveryAddress}
+                          {typeof order.deliveryAddress === 'string'
+                            ? order.deliveryAddress
+                            : parseDeliveryAddress(order.deliveryAddress)}
                         </Text>
                       </View>
                       <View className="flex-row items-center justify-between mt-1 pt-1.5 border-t border-slate-200/40 dark:border-slate-800">
@@ -472,7 +560,7 @@ export const OrdersScreen: React.FC = () => {
                             activeOpacity={0.8}
                             onPress={() => {
                               try {
-                                navigation.navigate('OrderTrackingTab', {
+                                nav.navigate('OrderTrackingTab', {
                                   orderId: order.orderNumber,
                                   estimatedDelivery: order.expectedDelivery || (isBangla ? '৪৫ মিনিট' : '45 Minutes'),
                                 });
@@ -724,6 +812,154 @@ export const OrdersScreen: React.FC = () => {
           </View>
         </Modal>
       )}
+
+      {/* CASH MEMO & INVOICE MODAL */}
+      <Modal
+        visible={isInvoiceModalOpen}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsInvoiceModalOpen(false)}
+      >
+        <View className="flex-1 bg-black/60 justify-end sm:justify-center p-0 sm:p-4">
+          <View
+            className={`w-full max-h-[88vh] rounded-t-[32px] sm:rounded-3xl p-6 ${
+              isDarkMode ? 'bg-slate-900 border border-slate-800' : 'bg-white'
+            }`}
+          >
+            {/* Header */}
+            <View className="flex-row items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+              <View className="flex-row items-center gap-2.5">
+                <View className="w-10 h-10 rounded-2xl bg-emerald-500/15 items-center justify-center">
+                  <Ionicons name="receipt" size={22} color="#10B981" />
+                </View>
+                <View>
+                  <Text className={`text-base font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                    {isBangla ? 'অফিসিয়াল ক্যাশ মেমো' : 'Official Cash Memo'}
+                  </Text>
+                  <Text className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                    #{selectedInvoice?.invoiceNumber || 'INV-001'}
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => setIsInvoiceModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 items-center justify-center"
+              >
+                <Ionicons name="close" size={18} color={isDarkMode ? '#F8FAFC' : '#0F172A'} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Scrollable Body */}
+            <ScrollView showsVerticalScrollIndicator={false} className="my-3">
+              {/* Warehouse & Customer Info */}
+              <View className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 mb-3">
+                <View className="flex-row justify-between mb-1">
+                  <Text className="text-[11px] font-bold text-slate-400">
+                    {isBangla ? 'গ্রাহকের নাম:' : 'Customer:'}
+                  </Text>
+                  <Text className={`text-xs font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                    {selectedInvoice?.customer?.name || 'Customer'}
+                  </Text>
+                </View>
+                <View className="flex-row justify-between mb-1">
+                  <Text className="text-[11px] font-bold text-slate-400">
+                    {isBangla ? 'মোবাইল:' : 'Phone:'}
+                  </Text>
+                  <Text className={`text-xs font-mono ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                    {selectedInvoice?.customer?.phone || ''}
+                  </Text>
+                </View>
+                <View className="flex-row justify-between">
+                  <Text className="text-[11px] font-bold text-slate-400">
+                    {isBangla ? 'তারিখ:' : 'Date:'}
+                  </Text>
+                  <Text className={`text-xs font-mono ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                    {selectedInvoice?.orderDate ? new Date(selectedInvoice.orderDate).toLocaleString() : ''}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Items Table */}
+              <Text className={`text-xs font-black uppercase mb-2 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                {isBangla ? 'অর্ডারকৃত পণ্যসমূহ' : 'Ordered Items'}
+              </Text>
+              <View className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden mb-3">
+                {selectedInvoice?.items?.map((item: any, idx: number) => (
+                  <View
+                    key={idx}
+                    className={`p-3 flex-row items-center justify-between ${
+                      idx > 0 ? 'border-t border-slate-100 dark:border-slate-800/80' : ''
+                    }`}
+                  >
+                    <View className="flex-1 mr-2">
+                      <Text className={`text-xs font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-900'}`}>
+                        {item.name}
+                      </Text>
+                      <Text className="text-[10px] text-slate-400">
+                        {item.quantity} x ৳{item.unitPrice}
+                      </Text>
+                    </View>
+                    <Text className={`text-xs font-black font-mono ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                      ৳{item.amount}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Pricing Summary */}
+              <View className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 mb-3 gap-1.5">
+                <View className="flex-row justify-between">
+                  <Text className="text-xs text-slate-400">{isBangla ? 'সাব-টোটাল' : 'Subtotal'}</Text>
+                  <Text className={`text-xs font-mono font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                    ৳{selectedInvoice?.pricing?.subTotal || 0}
+                  </Text>
+                </View>
+                <View className="flex-row justify-between">
+                  <Text className="text-xs text-slate-400">{isBangla ? 'ডেলিভারি চার্জ' : 'Delivery Fee'}</Text>
+                  <Text className={`text-xs font-mono font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                    ৳{selectedInvoice?.pricing?.deliveryCharge || 0}
+                  </Text>
+                </View>
+                <View className="h-[1px] bg-slate-200 dark:bg-slate-800 my-1" />
+                <View className="flex-row justify-between">
+                  <Text className={`text-sm font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                    {isBangla ? 'সর্বমোট' : 'Grand Total'}
+                  </Text>
+                  <Text className="text-base font-black font-mono text-emerald-600 dark:text-emerald-400">
+                    ৳{selectedInvoice?.pricing?.grandTotal || 0}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Payment Status Pill */}
+              <View className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex-row items-center justify-between">
+                <View className="flex-row items-center gap-1.5">
+                  <Ionicons name="shield-checkmark" size={16} color="#10B981" />
+                  <Text className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                    {isBangla ? 'পেমেন্ট স্ট্যাটাস:' : 'Payment Status:'} {selectedInvoice?.payment?.status || 'PAID'}
+                  </Text>
+                </View>
+                {selectedInvoice?.payment?.method && (
+                  <Text className="text-[11px] font-mono font-bold uppercase text-slate-400">
+                    {selectedInvoice.payment.method}
+                  </Text>
+                )}
+              </View>
+            </ScrollView>
+
+            {/* Bottom Close Button */}
+            <TouchableOpacity
+              onPress={() => setIsInvoiceModalOpen(false)}
+              className="w-full py-3.5 rounded-2xl bg-emerald-600 active:bg-emerald-700 items-center justify-center mt-2"
+            >
+              <Text className="text-xs font-black text-white uppercase tracking-wider">
+                {isBangla ? 'বন্ধ করুন' : 'CLOSE'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };

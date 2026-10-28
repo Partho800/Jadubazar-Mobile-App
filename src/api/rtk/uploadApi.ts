@@ -19,9 +19,11 @@ export interface UploadFileInput {
   name?: string;
   type?: string;
   folder?: string;
+  category?: string;
 }
 
 export const uploadApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     uploadImage: builder.mutation<UploadResponse, UploadFileInput | FormData>({
       async queryFn(arg, _queryApi, _extraOptions, fetchWithBQ) {
@@ -52,8 +54,10 @@ export const uploadApi = baseApi.injectEndpoints({
             type: mimeType,
           } as any);
 
-          if (arg.folder) {
-            formData.append('folder', arg.folder);
+          const cat = arg.category || arg.folder;
+          if (cat) {
+            formData.append('category', cat);
+            formData.append('folder', cat);
           }
         }
 

@@ -26,6 +26,8 @@ const FALLBACK_SERVICE_AREAS: ServiceAreaItem[] = [
     id: 'home_cleaning',
     titleKey: 'areaHomeCleaning',
     defaultTitle: 'Home Cleaning',
+    image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+    itemCount: 10,
     iconName: 'sparkles-outline',
     iconColorLight: '#9333EA',
     iconColorDark: '#C084FC',
@@ -36,6 +38,8 @@ const FALLBACK_SERVICE_AREAS: ServiceAreaItem[] = [
     id: 'appliance_repair',
     titleKey: 'areaApplianceRepair',
     defaultTitle: 'Appliance Repair',
+    image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=800&q=80',
+    itemCount: 10,
     iconName: 'construct-outline',
     iconColorLight: '#D97706',
     iconColorDark: '#FBBF24',
@@ -46,6 +50,8 @@ const FALLBACK_SERVICE_AREAS: ServiceAreaItem[] = [
     id: 'electrical',
     titleKey: 'areaElectrical',
     defaultTitle: 'Electrical Services',
+    image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=800&q=80',
+    itemCount: 10,
     iconName: 'flash-outline',
     iconColorLight: '#CA8A04',
     iconColorDark: '#FACC15',
@@ -56,6 +62,8 @@ const FALLBACK_SERVICE_AREAS: ServiceAreaItem[] = [
     id: 'plumbing',
     titleKey: 'areaPlumbing',
     defaultTitle: 'Plumbing Services',
+    image: 'https://images.unsplash.com/photo-1585704032915-c3400ca199e7?auto=format&fit=crop&w=800&q=80',
+    itemCount: 10,
     iconName: 'water-outline',
     iconColorLight: '#0284C7',
     iconColorDark: '#38BDF8',
@@ -66,6 +74,8 @@ const FALLBACK_SERVICE_AREAS: ServiceAreaItem[] = [
     id: 'home_improvement',
     titleKey: 'areaHomeImprovement',
     defaultTitle: 'Home Improvement',
+    image: 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=800&q=80',
+    itemCount: 10,
     iconName: 'hammer-outline',
     iconColorLight: '#4F46E5',
     iconColorDark: '#818CF8',
@@ -76,6 +86,8 @@ const FALLBACK_SERVICE_AREAS: ServiceAreaItem[] = [
     id: 'personal_care',
     titleKey: 'areaPersonalCare',
     defaultTitle: 'Personal Care',
+    image: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80',
+    itemCount: 10,
     iconName: 'cut-outline',
     iconColorLight: '#DB2777',
     iconColorDark: '#F472B6',
@@ -86,6 +98,8 @@ const FALLBACK_SERVICE_AREAS: ServiceAreaItem[] = [
     id: 'other_services',
     titleKey: 'areaOtherServices',
     defaultTitle: 'Other Services',
+    image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+    itemCount: 10,
     iconName: 'grid-outline',
     iconColorLight: '#0D9488',
     iconColorDark: '#2DD4BF',
@@ -146,7 +160,7 @@ export const ServicesBrowseByAreas: React.FC<ServicesBrowseByAreasProps> = ({
         </Text>
       </View>
 
-      {/* 2. Grid Layout of Cards */}
+      {/* 2. Grid Layout of Cards: Exactly 2 per line */}
       <View className="flex-row flex-wrap justify-between gap-y-4">
         {displayItems.map((item: any) => {
           const title = isBangla
@@ -159,26 +173,41 @@ export const ServicesBrowseByAreas: React.FC<ServicesBrowseByAreasProps> = ({
           return (
             <TouchableOpacity
               key={item.id || item.slug}
-              activeOpacity={0.85}
+              activeOpacity={0.88}
               onPress={() => onAreaPress?.(item.id || item.slug)}
-              className={`w-[48%] md:w-[31.5%] lg:w-[15.5%] rounded-2xl p-4 items-center justify-center border shadow-xs ${
+              style={{ borderRadius: 16 }}
+              className={`w-[48%] rounded-2xl overflow-hidden border shadow-xs ${
                 isDarkMode
                   ? 'bg-slate-900 border-slate-800'
-                  : 'bg-white border-slate-100 shadow-slate-200/40'
+                  : 'bg-white border-slate-200/80 shadow-slate-200/40'
               }`}
             >
-              {/* Image or Centered Icon Badge */}
+              {/* Full Width & Height Equal (Aspect Ratio 1:1) Square Image at Top with No Gap */}
               {imageUrl ? (
-                <View className="w-14 h-14 rounded-2xl overflow-hidden mb-3 bg-slate-100 dark:bg-slate-800 shadow-xs border border-slate-200/40 dark:border-slate-700">
+                <View
+                  style={{
+                    width: '100%',
+                    aspectRatio: 1,
+                    borderTopLeftRadius: 16,
+                    borderTopRightRadius: 16,
+                  }}
+                  className="overflow-hidden bg-slate-100 dark:bg-slate-800"
+                >
                   <Image
                     source={{ uri: imageUrl }}
-                    className="w-full h-full"
+                    style={{ width: '100%', height: '100%' }}
                     resizeMode="cover"
                   />
                 </View>
               ) : (
                 <View
-                  className={`w-14 h-14 rounded-2xl items-center justify-center mb-3 ${
+                  style={{
+                    width: '100%',
+                    aspectRatio: 1,
+                    borderTopLeftRadius: 16,
+                    borderTopRightRadius: 16,
+                  }}
+                  className={`items-center justify-center ${
                     isDarkMode
                       ? item.bgColorDark || 'bg-indigo-900/60'
                       : item.bgColorLight || 'bg-indigo-100'
@@ -186,7 +215,7 @@ export const ServicesBrowseByAreas: React.FC<ServicesBrowseByAreasProps> = ({
                 >
                   <Ionicons
                     name={iconName}
-                    size={28}
+                    size={38}
                     color={
                       isDarkMode
                         ? item.iconColorDark || '#A5B4FC'
@@ -196,22 +225,23 @@ export const ServicesBrowseByAreas: React.FC<ServicesBrowseByAreasProps> = ({
                 </View>
               )}
 
-              {/* Title Text */}
-              <Text
-                numberOfLines={2}
-                className={`text-xs sm:text-sm font-extrabold text-center tracking-tight leading-snug ${
-                  isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
-                }`}
-              >
-                {title}
-              </Text>
-
-              {/* Item Count if available */}
-              {item.itemCount !== undefined ? (
-                <Text className="text-[11px] font-semibold text-slate-400 mt-1">
-                  {item.itemCount} {isBangla ? 'সার্ভিস' : 'Services'}
+              {/* Text Details Area below the image */}
+              <View className="p-3 items-center justify-center">
+                <Text
+                  numberOfLines={2}
+                  className={`text-xs sm:text-sm font-extrabold text-center tracking-tight leading-snug ${
+                    isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
+                  }`}
+                >
+                  {title}
                 </Text>
-              ) : null}
+
+                {item.itemCount !== undefined ? (
+                  <Text className="text-[11px] font-semibold text-slate-400 mt-1">
+                    {item.itemCount} {isBangla ? 'সার্ভিস' : 'Services'}
+                  </Text>
+                ) : null}
+              </View>
             </TouchableOpacity>
           );
         })}

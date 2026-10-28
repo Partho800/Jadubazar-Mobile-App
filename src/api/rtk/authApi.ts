@@ -27,11 +27,13 @@ export interface AuthResponse {
   user?: any;
   data?: any;
   customer?: any;
+  client?: any;
   message?: string;
   error?: string;
 }
 
 export const authApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     checkConnection: builder.query<any, void>({
       query: () => ({
@@ -118,6 +120,54 @@ export const authApi = baseApi.injectEndpoints({
       providesTags: ['User'],
     }),
 
+    updateProfile: builder.mutation<any, Record<string, any>>({
+      query: (data) => {
+        const payload: Record<string, any> = { ...data };
+        if (data.name) {
+          payload.fullName = data.name;
+          payload.full_name = data.name;
+          payload.client_name = data.name;
+        }
+        if (data.phone) {
+          payload.phoneNumber = data.phone;
+          payload.phone_no = data.phone;
+          payload.mobile = data.phone;
+          payload.mobile_number = data.phone;
+          payload.contact_no = data.phone;
+        }
+        if (data.dateOfBirth) {
+          payload.date_of_birth = data.dateOfBirth;
+          payload.dob = data.dateOfBirth;
+          payload.birth_date = data.dateOfBirth;
+        }
+        if (data.address) {
+          payload.deliveryAddress = data.address;
+          payload.delivery_address = data.address;
+        }
+        return {
+          url: API_ENDPOINTS.AUTH.ME,
+          method: 'PUT',
+          body: payload,
+        };
+      },
+      invalidatesTags: ['User'],
+      async onQueryStarted(arg, { queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          const userObj =
+            data?.client ||
+            data?.data?.client ||
+            data?.user ||
+            data?.data?.user ||
+            data?.customer ||
+            data?.data;
+          if (userObj) {
+            await storage.setItem('auth_user', JSON.stringify(userObj));
+          }
+        } catch (e) {}
+      },
+    }),
+
     logout: builder.mutation<any, void>({
       query: () => ({
         url: API_ENDPOINTS.AUTH.LOGOUT,
@@ -175,6 +225,49 @@ export const authApi = baseApi.injectEndpoints({
         },
       }),
     }),
+
+    sendOtp: builder.mutation<{ success: boolean; message: string; phone: string; expiresIn?: number; debugOtp?: string }, { phone: string }>({
+      query: ({ phone }) => ({
+        url: API_ENDPOINTS.AUTH.OTP_SEND,
+        method: 'POST',
+        body: { phone: phone.trim() },
+      }),
+    }),
+
+    verifyOtp: builder.mutation<AuthResponse, { phone: string; otp: string; name?: string }>({
+      query: ({ phone, otp, name }) => ({
+        url: API_ENDPOINTS.AUTH.OTP_VERIFY,
+        method: 'POST',
+        body: { phone: phone.trim(), otp: otp.trim(), name: name?.trim() },
+      }),
+      transformResponse: (response: any) => {
+        if (response?.success === false || response?.status === 'error' || response?.error) {
+          const errMsg = response?.message || response?.error || 'Invalid or expired OTP verification code.';
+          throw new Error(errMsg);
+        }
+        const token = response?.token || response?.data?.token;
+        return {
+          success: response?.success ?? true,
+          token,
+          user: response?.client || response?.user || response?.data?.user,
+          customer: response?.client || response?.user,
+          message: response?.message,
+        };
+      },
+      invalidatesTags: ['User'],
+      async onQueryStarted(arg, { queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          if (data?.token) {
+            await storage.setItem('auth_token', data.token);
+            const userObj = data.user || data.customer;
+            if (userObj) {
+              await storage.setItem('auth_user', JSON.stringify(userObj));
+            }
+          }
+        } catch (e) {}
+      },
+    }),
   }),
 });
 
@@ -184,8 +277,11 @@ export const {
   useRegisterMutation,
   useGetMeQuery,
   useLazyGetMeQuery,
+  useUpdateProfileMutation,
   useLogoutMutation,
   useChangePasswordMutation,
   useForgotPasswordMutation,
   useResetPasswordMutation,
+  useSendOtpMutation,
+  useVerifyOtpMutation,
 } = authApi;

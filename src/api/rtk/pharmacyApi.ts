@@ -15,6 +15,7 @@ import {
 } from '../services/pharmacy.service';
 
 export const pharmacyApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     getPharmacyHome: builder.query<any, void>({
       query: () => ({

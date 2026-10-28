@@ -1,14 +1,13 @@
 import React from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory, CATEGORY_COLORS } from '../../context/CategoryContext';
 import { AppText as Text } from './AppText';
 
 export const EmptyBagCard: React.FC = () => {
-  const navigation = useNavigation<any>();
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { setActiveCategory } = useCategory();
@@ -49,10 +48,10 @@ export const EmptyBagCard: React.FC = () => {
   const handleSelectCategory = (catId: string) => {
     setActiveCategory(catId);
     try {
-      navigation.navigate('HomeTab');
+      rootNavigate('HomeTab');
     } catch (e) {
       try {
-        navigation.navigate('Home');
+        rootNavigate('Home');
       } catch (err) {
         console.log('Navigation error:', err);
       }

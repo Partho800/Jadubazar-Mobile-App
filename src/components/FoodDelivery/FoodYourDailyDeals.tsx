@@ -184,51 +184,8 @@ export const FoodYourDailyDeals: React.FC<FoodYourDailyDealsProps> = ({
         ) : null}
       </View>
 
-      {/* 2. Carousel Container with Floating Side Arrows */}
+      {/* 2. Carousel Container */}
       <View className="relative w-full">
-        {/* Left Floating Nav Button */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleScrollPrev}
-          style={{
-            position: 'absolute',
-            left: 6,
-            top: '40%',
-            transform: [{ translateY: -20 }],
-            zIndex: 30,
-          }}
-          className={`w-10 h-10 rounded-full items-center justify-center border shadow-md active:scale-95 ${
-            isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
-          }`}
-        >
-          <Ionicons
-            name="chevron-back"
-            size={22}
-            color={isDarkMode ? '#F8FAFC' : '#0F172A'}
-          />
-        </TouchableOpacity>
-
-        {/* Right Floating Nav Button */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleScrollNext}
-          style={{
-            position: 'absolute',
-            right: 6,
-            top: '40%',
-            transform: [{ translateY: -20 }],
-            zIndex: 30,
-          }}
-          className={`w-10 h-10 rounded-full items-center justify-center border shadow-md active:scale-95 ${
-            isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
-          }`}
-        >
-          <Ionicons
-            name="chevron-forward"
-            size={22}
-            color={isDarkMode ? '#F8FAFC' : '#0F172A'}
-          />
-        </TouchableOpacity>
 
         {/* Horizontal Cards ScrollView */}
         <ScrollView

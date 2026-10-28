@@ -18,12 +18,17 @@ import { AppText as Text } from '../../../components/common/AppText';
 import { GoogleIcon } from '../../../components/common/GoogleIcon';
 import { useGoogleSignIn } from '../useGoogleSignIn';
 import { authService } from '../../../api/services/auth.service';
-import { useLoginMutation, useRegisterMutation } from '../../../api/rtk/authApi';
+import {
+  useLoginMutation,
+  useRegisterMutation,
+  useSendOtpMutation,
+  useVerifyOtpMutation,
+} from '../../../api/rtk/authApi';
 import { storage } from '../../../storage/storage';
 
 export const LoginScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
-  const { user, loginUser } = useUser();
+  const { loginUser } = useUser();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const initialTab =
@@ -31,17 +36,27 @@ export const LoginScreen: React.FC = () => {
 
   const [loginMutation, { isLoading: isRtkLoginLoading }] = useLoginMutation();
   const [registerMutation, { isLoading: isRtkRegisterLoading }] = useRegisterMutation();
+  const [sendOtpMutation, { isLoading: isSendingOtp }] = useSendOtpMutation();
+  const [verifyOtpMutation, { isLoading: isVerifyingOtp }] = useVerifyOtpMutation();
 
+  // Active Tab: Login vs Register
   const [activeTab, setActiveTab] = useState<'login' | 'register'>(initialTab);
-  const [emailOrPhone, setEmailOrPhone] = useState('');
-  const [password, setPassword] = useState('');
+
+  // Registration multi-step state: 'form' -> 'otp'
+  const [registerStep, setRegisterStep] = useState<'form' | 'otp'>('form');
+
+  // Input fields
+  const [emailOrPhone, setEmailOrPhone] = useState(''); // Used for Login (Email or Phone) & Register (Email)
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const isSubmitting = isLoading || isRtkLoginLoading || isRtkRegisterLoading;
+  const isSubmitting =
+    isLoading || isRtkLoginLoading || isRtkRegisterLoading || isSendingOtp || isVerifyingOtp;
 
   const { signIn: googleSignIn } = useGoogleSignIn({
     onSuccess: (googleUser) => {
@@ -60,11 +75,12 @@ export const LoginScreen: React.FC = () => {
       setIsLoading(false);
       if (err === 'GOOGLE_CLIENT_ID_NOT_CONFIGURED') {
         Alert.alert(
-          'Setup Required',
-          'Please add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file.\nGet it from Google Cloud Console.'
+          'Google Sign-In',
+          'Google Sign-In is not configured yet. Please use Phone Number or Email to login.',
+          [{ text: 'OK' }]
         );
       } else {
-        Alert.alert('Error', err);
+        Alert.alert('Google Sign-In Error', err);
       }
     },
   });
@@ -73,168 +89,269 @@ export const LoginScreen: React.FC = () => {
     ? require('../../../assets/images/jadubazar-logo-dark.webp')
     : require('../../../assets/images/jadubazar-logo-light.png');
 
-  const handleAuthSubmit = async () => {
+  // 1. Standard Login (Email/Phone + Password - No OTP)
+  const handleLogin = async () => {
     setErrorMessage(null);
 
-    if (activeTab === 'login') {
-      if (!emailOrPhone.trim() || !password.trim()) {
-        const msg = 'Please enter your email or phone and password.';
-        setErrorMessage(msg);
-        Alert.alert('Required Fields', msg);
-        return;
-      }
-    } else {
-      if (!fullName.trim() || !emailOrPhone.trim() || !password.trim()) {
-        const msg = 'Please fill in all required fields.';
-        setErrorMessage(msg);
-        Alert.alert('Required Fields', msg);
-        return;
-      }
-      if (!emailOrPhone.includes('@')) {
-        const msg = 'Please enter a valid email address.';
-        setErrorMessage(msg);
-        Alert.alert('Invalid Email', msg);
-        return;
-      }
-      if (password.length < 6) {
-        const msg = 'Password must be at least 6 characters long.';
-        setErrorMessage(msg);
-        Alert.alert('Weak Password', msg);
-        return;
-      }
+    if (!emailOrPhone.trim() || !password.trim()) {
+      const msg = 'Please enter your email or phone and password.';
+      setErrorMessage(msg);
+      Alert.alert('Required Fields', msg);
+      return;
     }
 
     setIsLoading(true);
     try {
-      if (activeTab === 'login') {
-        const res = await loginMutation({
-          emailOrPhone: emailOrPhone.trim(),
-          password: password,
-        }).unwrap();
+      const res = await loginMutation({
+        emailOrPhone: emailOrPhone.trim(),
+        password: password,
+      }).unwrap();
 
-        if (!res?.token) {
-          const errMsg = res?.error || res?.message || 'Invalid email/phone or password';
-          throw new Error(typeof errMsg === 'string' ? errMsg : 'Invalid email/phone or password');
-        }
-
-        const identifier = emailOrPhone.trim().toLowerCase();
-        let cachedProfile: any = null;
-        try {
-          const cachedStr = await storage.getItem(`user_cache_${identifier}`);
-          if (cachedStr) cachedProfile = JSON.parse(cachedStr);
-        } catch (e) {}
-
-        const isEmailInput = identifier.includes('@');
-        const fallbackProfile = {
-          name: cachedProfile?.name || (isEmailInput ? identifier.split('@')[0] : 'User'),
-          email: isEmailInput ? identifier : (cachedProfile?.email || ''),
-          phone: !isEmailInput ? identifier : (cachedProfile?.phone || ''),
-        };
-
-        const serverUser = res.user || res.data?.user || res.data || {};
-        const formattedUser = authService.formatUserProfile(serverUser, fallbackProfile);
-
-        // Ensure real name, email, and phone are never lost
-        if (!formattedUser.name || formattedUser.name === 'User') {
-          if (cachedProfile?.name && cachedProfile.name !== 'User') {
-            formattedUser.name = cachedProfile.name;
-            formattedUser.firstName = cachedProfile.firstName || cachedProfile.name.split(' ')[0];
-          } else if (fallbackProfile.name && fallbackProfile.name !== 'User') {
-            formattedUser.name = fallbackProfile.name;
-            formattedUser.firstName = fallbackProfile.name.split(' ')[0];
-          }
-        }
-        if (!formattedUser.email && fallbackProfile.email) {
-          formattedUser.email = fallbackProfile.email;
-        }
-        if (!formattedUser.phone && fallbackProfile.phone) {
-          formattedUser.phone = fallbackProfile.phone;
-        }
-
-        loginUser(formattedUser, res.token);
-
-        // Immediate redirect to Dashboard
-        navigation.navigate('MainTabs', {
-          screen: 'ProfileTab',
-          params: { viewMode: 'dashboard', timestamp: Date.now() },
-        });
-      } else {
-        // Registration
-        const cleanName = fullName.trim();
-        const cleanEmail = emailOrPhone.trim();
-        const cleanPhone = phone.trim() || undefined;
-
-        const regPayload = {
-          name: cleanName,
-          email: cleanEmail,
-          phone: cleanPhone,
-          password: password,
-        };
-
-        const res = await registerMutation(regPayload).unwrap();
-
-        // Cache registration details locally so they can never be lost
-        const registeredProfile = {
-          name: cleanName,
-          firstName: cleanName.split(' ')[0] || cleanName,
-          email: cleanEmail || '',
-          phone: cleanPhone || '',
-        };
-
-        if (cleanEmail) {
-          await storage.setItem(`user_cache_${cleanEmail.toLowerCase()}`, JSON.stringify(registeredProfile));
-        }
-        if (cleanPhone) {
-          await storage.setItem(`user_cache_${cleanPhone}`, JSON.stringify(registeredProfile));
-        }
-
-        const serverUser = res.user || res.data?.user || res.data || {};
-        const formattedUser = authService.formatUserProfile(serverUser, registeredProfile);
-
-        // Ensure user's typed name, email, and phone are preserved 100%
-        formattedUser.name = cleanName;
-        formattedUser.firstName = cleanName.split(' ')[0] || cleanName;
-        if (cleanEmail) formattedUser.email = cleanEmail;
-        if (cleanPhone) formattedUser.phone = cleanPhone;
-
-        let token = res.token;
-        if (!token) {
-          try {
-            const loginRes = await loginMutation({
-              emailOrPhone: cleanEmail || cleanPhone || cleanName,
-              password: password,
-            }).unwrap();
-            token = loginRes?.token;
-          } catch (e) {}
-        }
-
-        loginUser(formattedUser, token);
-
-        // Immediate redirect to Dashboard upon registration
-        navigation.navigate('MainTabs', {
-          screen: 'ProfileTab',
-          params: { viewMode: 'dashboard', timestamp: Date.now() },
-        });
+      if (!res?.token) {
+        const errMsg = res?.error || res?.message || 'Invalid email/phone or password';
+        throw new Error(typeof errMsg === 'string' ? errMsg : 'Invalid email/phone or password');
       }
+
+      const identifier = emailOrPhone.trim().toLowerCase();
+      let cachedProfile: any = null;
+      try {
+        const cachedStr = await storage.getItem(`user_cache_${identifier}`);
+        if (cachedStr) cachedProfile = JSON.parse(cachedStr);
+      } catch (e) {}
+
+      const isEmailInput = identifier.includes('@');
+      const fallbackProfile = {
+        name: cachedProfile?.name || (isEmailInput ? identifier.split('@')[0] : 'User'),
+        email: isEmailInput ? identifier : cachedProfile?.email || '',
+        phone: !isEmailInput ? identifier : cachedProfile?.phone || '',
+      };
+
+      const serverUser = res.client || res.data?.client || res.user || res.data?.user || res.data || res || {};
+      const formattedUser = authService.formatUserProfile(serverUser, fallbackProfile);
+
+      if (!formattedUser.name || formattedUser.name === 'User') {
+        if (cachedProfile?.name && cachedProfile.name !== 'User') {
+          formattedUser.name = cachedProfile.name;
+          formattedUser.firstName = cachedProfile.firstName || cachedProfile.name.split(' ')[0];
+        } else if (fallbackProfile.name && fallbackProfile.name !== 'User') {
+          formattedUser.name = fallbackProfile.name;
+          formattedUser.firstName = fallbackProfile.name.split(' ')[0];
+        }
+      }
+      if (!formattedUser.email && fallbackProfile.email) {
+        formattedUser.email = fallbackProfile.email;
+      }
+      if (!formattedUser.phone && fallbackProfile.phone) {
+        formattedUser.phone = fallbackProfile.phone;
+      }
+
+      loginUser(formattedUser, res.token);
+
+      navigation.navigate('MainTabs', {
+        screen: 'ProfileTab',
+        params: { viewMode: 'dashboard', timestamp: Date.now() },
+      });
     } catch (err: any) {
-      console.error('Authentication Error:', err);
-      const rawMsg = err?.message || '';
+      console.error('Login Error:', err);
+      const rawMsg = err?.data?.message || err?.message || '';
 
       let friendlyMsg = 'Invalid email/phone or password';
-      if (rawMsg.toLowerCase().includes('cannot connect') || rawMsg.toLowerCase().includes('network') || rawMsg.toLowerCase().includes('failed to fetch')) {
+      if (
+        rawMsg.toLowerCase().includes('cannot connect') ||
+        rawMsg.toLowerCase().includes('failed to fetch')
+      ) {
         friendlyMsg = 'Cannot connect to server. Please check your network connection.';
-      } else if (rawMsg.toLowerCase().includes('password') || rawMsg.toLowerCase().includes('user') || rawMsg.toLowerCase().includes('credential') || rawMsg.toLowerCase().includes('invalid') || rawMsg.toLowerCase().includes('incorrect') || rawMsg.toLowerCase().includes('not found') || rawMsg.toLowerCase().includes('mismatch')) {
+      } else if (
+        rawMsg.toLowerCase().includes('password') ||
+        rawMsg.toLowerCase().includes('user') ||
+        rawMsg.toLowerCase().includes('credential') ||
+        rawMsg.toLowerCase().includes('invalid') ||
+        rawMsg.toLowerCase().includes('incorrect') ||
+        rawMsg.toLowerCase().includes('not found')
+      ) {
         friendlyMsg = 'Invalid email/phone or password';
       } else if (rawMsg && !rawMsg.startsWith('HTTP') && !rawMsg.startsWith('TypeError')) {
         friendlyMsg = rawMsg;
       }
 
       setErrorMessage(friendlyMsg);
+      Alert.alert('Login Failed', friendlyMsg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 2. Registration Step 1: Validate info and send verification SMS code
+  const handleStartRegistration = async () => {
+    setErrorMessage(null);
+    const cleanName = fullName.trim();
+    const cleanPhone = phone.replace(/\D/g, '');
+    const cleanEmail = emailOrPhone.trim();
+
+    if (!cleanName) {
+      const msg = 'Please enter your full name.';
+      setErrorMessage(msg);
+      Alert.alert('Name Required', msg);
+      return;
+    }
+
+    if (!cleanPhone || cleanPhone.length < 11) {
+      const msg = 'Please enter a valid 11-digit mobile number for OTP verification.';
+      setErrorMessage(msg);
+      Alert.alert('Mobile Number Required', msg);
+      return;
+    }
+
+    if (cleanEmail && !cleanEmail.includes('@')) {
+      const msg = 'Please enter a valid email address.';
+      setErrorMessage(msg);
+      Alert.alert('Invalid Email', msg);
+      return;
+    }
+
+    if (!password || password.length < 6) {
+      const msg = 'Password must be at least 6 characters long.';
+      setErrorMessage(msg);
+      Alert.alert('Weak Password', msg);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const otpRes = await sendOtpMutation({ phone: cleanPhone }).unwrap();
+      setRegisterStep('otp');
+      setOtpCode('');
+      Alert.alert(
+        'Verification Code Sent!',
+        otpRes?.message || `A 4-digit verification code has been sent to ${cleanPhone}.`
+      );
+    } catch (err: any) {
+      console.error('Registration OTP Send Error:', err);
+      const msg = err?.data?.message || err?.message || 'Failed to send verification SMS.';
+      setErrorMessage(msg);
+      Alert.alert('SMS Failed', msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 3. Registration Step 2: Verify OTP code and finalize user registration
+  const handleCompleteRegistration = async () => {
+    setErrorMessage(null);
+    const cleanName = fullName.trim();
+    const cleanPhone = phone.replace(/\D/g, '');
+    const cleanEmail = emailOrPhone.trim();
+    const cleanOtp = otpCode.trim();
+
+    if (!cleanOtp || cleanOtp.length < 4) {
+      const msg = 'Please enter the 4-digit verification code.';
+      setErrorMessage(msg);
+      Alert.alert('Code Required', msg);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      // Step A: Verify OTP strictly with live backend API
+      const otpRes = await verifyOtpMutation({
+        phone: cleanPhone,
+        otp: cleanOtp,
+        name: cleanName,
+      }).unwrap();
+
+      if (otpRes?.success === false || !otpRes?.token) {
+        throw new Error(
+          otpRes?.message || (otpRes as any)?.error || 'Invalid or expired OTP verification code.'
+        );
+      }
+
+      let token = otpRes?.token;
+      let regUser = otpRes?.user || otpRes?.client;
+
+      // Step B: Sync / Register customer with backend ERP
+      try {
+        const regRes = await registerMutation({
+          name: cleanName,
+          email: cleanEmail || undefined,
+          phone: cleanPhone,
+          password: password,
+        }).unwrap();
+        if (regRes?.token) token = regRes.token;
+        if (regRes?.user || regRes?.data?.user || regRes?.client) {
+          regUser = regRes.user || regRes.data?.user || regRes.client;
+        }
+      } catch (regErr) {
+        console.log('[Auth] Register sync note:', regErr);
+      }
+
+      // Step C: Cache registered profile locally so info is never lost
+      const registeredProfile = {
+        name: cleanName,
+        firstName: cleanName.split(' ')[0] || cleanName,
+        email: cleanEmail || '',
+        phone: cleanPhone,
+      };
+
+      if (cleanEmail) {
+        await storage.setItem(
+          `user_cache_${cleanEmail.toLowerCase()}`,
+          JSON.stringify(registeredProfile)
+        );
+      }
+      await storage.setItem(`user_cache_${cleanPhone}`, JSON.stringify(registeredProfile));
+
+      const formattedUser = authService.formatUserProfile(regUser || {}, registeredProfile);
+      formattedUser.name = cleanName;
+      formattedUser.firstName = cleanName.split(' ')[0] || cleanName;
+      formattedUser.phone = cleanPhone;
+      if (cleanEmail) formattedUser.email = cleanEmail;
+
+      loginUser(formattedUser, token);
 
       Alert.alert(
-        activeTab === 'login' ? 'Login Failed' : 'Registration Failed',
-        friendlyMsg
+        'Account Created Successfully! 🎉',
+        `Welcome to JaduBazar, ${cleanName}! Your account is verified and ready.`,
+        [
+          {
+            text: 'Start Shopping',
+            onPress: () => {
+              navigation.navigate('MainTabs', {
+                screen: 'ProfileTab',
+                params: { viewMode: 'dashboard', timestamp: Date.now() },
+              });
+            },
+          },
+        ]
       );
+    } catch (err: any) {
+      console.error('Registration Verification Error:', err);
+      const msg = err?.data?.message || err?.message || 'Invalid or expired verification code.';
+      setErrorMessage(msg);
+      Alert.alert('Verification Failed', msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 4. Resend OTP code for Registration
+  const handleResendOtp = async () => {
+    setErrorMessage(null);
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (!cleanPhone || cleanPhone.length < 11) {
+      Alert.alert('Phone Required', 'Invalid mobile number.');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const res = await sendOtpMutation({ phone: cleanPhone }).unwrap();
+      Alert.alert(
+        'Code Resent!',
+        res?.message || `A new verification code was sent to ${cleanPhone}.`
+      );
+    } catch (err: any) {
+      const msg = err?.data?.message || err?.message || 'Failed to resend verification code.';
+      setErrorMessage(msg);
+      Alert.alert('Failed', msg);
     } finally {
       setIsLoading(false);
     }
@@ -243,7 +360,6 @@ export const LoginScreen: React.FC = () => {
   const handleGoogleSignIn = () => {
     setIsLoading(true);
     googleSignIn();
-    // Reset loading if signIn doesn't proceed (e.g. client ID not set)
     setTimeout(() => setIsLoading(false), 500);
   };
 
@@ -281,7 +397,7 @@ export const LoginScreen: React.FC = () => {
         )}
 
         {/* Logo */}
-        <View className="items-center mb-8">
+        <View className="items-center mb-6">
           <Image
             source={logoSource}
             style={{ width: 160, height: 46 }}
@@ -291,28 +407,37 @@ export const LoginScreen: React.FC = () => {
 
         {/* Heading */}
         <Text className={`text-3xl font-black mb-1.5 ${textPrimary}`}>
-          {activeTab === 'login' ? 'Welcome Back' : 'Create Account'}
-        </Text>
-        <Text className={`text-[15px] mb-8 ${textMuted}`}>
           {activeTab === 'login'
-            ? 'Sign in to continue shopping'
-            : 'Sign up and start shopping'}
+            ? 'Welcome Back'
+            : registerStep === 'otp'
+            ? 'Verify Mobile'
+            : 'Create Account'}
+        </Text>
+        <Text className={`text-[15px] mb-6 ${textMuted}`}>
+          {activeTab === 'login'
+            ? 'Sign in with your email or phone to continue'
+            : registerStep === 'otp'
+            ? `Enter the 4-digit code sent to ${phone}`
+            : 'Fill in your details to get started with JaduBazar'}
         </Text>
 
-        {/* Tab Switcher */}
+        {/* Tab Switcher (Login / Register) */}
         <View
-          className={`flex-row rounded-2xl p-1 mb-7 ${isDarkMode ? 'bg-slate-800' : 'bg-slate-100'}`}
+          className={`flex-row rounded-2xl p-1 mb-6 ${
+            isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
+          }`}
         >
           <TouchableOpacity
             className={`flex-1 h-11 rounded-xl justify-center items-center flex-row ${
               activeTab === 'login'
                 ? isDarkMode
-                  ? 'bg-slate-700'
-                  : 'bg-white'
+                  ? 'bg-slate-700 shadow-xs'
+                  : 'bg-white shadow-xs'
                 : ''
             }`}
             onPress={() => {
               setActiveTab('login');
+              setRegisterStep('form');
               setErrorMessage(null);
             }}
             activeOpacity={0.8}
@@ -321,7 +446,7 @@ export const LoginScreen: React.FC = () => {
               name="log-in-outline"
               size={16}
               color={activeTab === 'login' ? '#FFBE00' : '#94A3B8'}
-              style={{ marginRight: 5 }}
+              style={{ marginRight: 6 }}
             />
             <Text
               className={`text-sm font-bold ${
@@ -336,8 +461,8 @@ export const LoginScreen: React.FC = () => {
             className={`flex-1 h-11 rounded-xl justify-center items-center flex-row ${
               activeTab === 'register'
                 ? isDarkMode
-                  ? 'bg-slate-700'
-                  : 'bg-white'
+                  ? 'bg-slate-700 shadow-xs'
+                  : 'bg-white shadow-xs'
                 : ''
             }`}
             onPress={() => {
@@ -350,7 +475,7 @@ export const LoginScreen: React.FC = () => {
               name="person-add-outline"
               size={16}
               color={activeTab === 'register' ? '#FFBE00' : '#94A3B8'}
-              style={{ marginRight: 5 }}
+              style={{ marginRight: 6 }}
             />
             <Text
               className={`text-sm font-bold ${
@@ -364,11 +489,9 @@ export const LoginScreen: React.FC = () => {
 
         {/* Error Notification Banner */}
         {errorMessage ? (
-          <View className="mb-6 px-4 py-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex-row items-center gap-3 shadow-sm">
+          <View className="mb-5 px-4 py-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex-row items-center gap-3 shadow-xs">
             <Ionicons name="alert-circle" size={20} color="#F43F5E" />
-            <Text className="flex-1 text-sm font-bold text-rose-500">
-              {errorMessage}
-            </Text>
+            <Text className="flex-1 text-sm font-bold text-rose-500">{errorMessage}</Text>
             <TouchableOpacity
               onPress={() => setErrorMessage(null)}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -378,130 +501,333 @@ export const LoginScreen: React.FC = () => {
           </View>
         ) : null}
 
-        {/* Full Name (Register only) */}
-        {activeTab === 'register' && (
-          <View className="mb-4">
-            <TextInput
-              className={`h-14 border rounded-2xl px-4 text-[15px] ${inputBg} ${inputText}`}
-              placeholder="Enter your full name"
-              placeholderTextColor={placeholderColor}
-              value={fullName}
-              onChangeText={(text) => {
-                setFullName(text);
-                if (errorMessage) setErrorMessage(null);
-              }}
-            />
-          </View>
-        )}
-
-        {/* Email / Phone */}
-        <View className="mb-4">
-          <TextInput
-            className={`h-14 border rounded-2xl px-4 text-[15px] ${inputBg} ${inputText}`}
-            placeholder={activeTab === 'register' ? 'Gmail' : 'Email or phone number'}
-            placeholderTextColor={placeholderColor}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={emailOrPhone}
-            onChangeText={(text) => {
-              setEmailOrPhone(text);
-              if (errorMessage) setErrorMessage(null);
-            }}
-          />
-        </View>
-
-        {/* Phone (Register only) */}
-        {activeTab === 'register' && (
-          <View className="mb-4">
-            <TextInput
-              className={`h-14 border rounded-2xl px-4 text-[15px] ${inputBg} ${inputText}`}
-              placeholder="Phone number"
-              placeholderTextColor={placeholderColor}
-              keyboardType="phone-pad"
-              value={phone}
-              onChangeText={(text) => {
-                setPhone(text);
-                if (errorMessage) setErrorMessage(null);
-              }}
-            />
-          </View>
-        )}
-
-        {/* Password */}
-        <View className={`flex-row items-center h-14 border rounded-2xl px-4 mb-2 ${inputBg}`}>
-          <TextInput
-            className={`flex-1 text-[15px] ${inputText}`}
-            placeholder="Password"
-            placeholderTextColor={placeholderColor}
-            secureTextEntry={!showPassword}
-            value={password}
-            onChangeText={(text) => {
-              setPassword(text);
-              if (errorMessage) setErrorMessage(null);
-            }}
-          />
-          <TouchableOpacity onPress={() => setShowPassword(!showPassword)} activeOpacity={0.7}>
-            <Ionicons
-              name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-              size={20}
-              color="#94A3B8"
-            />
-          </TouchableOpacity>
-        </View>
-
-        {/* Forgot Password */}
+        {/* ============================================================ */}
+        {/* CASE 1: LOGIN (Email / Phone + Password - NO OTP REQUIRED)   */}
+        {/* ============================================================ */}
         {activeTab === 'login' && (
-          <TouchableOpacity
-            className="self-end mb-6"
-            onPress={() => navigation.navigate('ForgotPassword')}
-            activeOpacity={0.7}
-          >
-            <Text className="text-[13px] font-semibold text-[#D97706]">
-              Forgot password?
-            </Text>
-          </TouchableOpacity>
+          <View>
+            {/* Email or Phone Input */}
+            <View className="mb-4">
+              <Text className="text-xs font-bold text-slate-400 mb-1.5 ml-1">
+                Email or Mobile Number
+              </Text>
+              <View className={`flex-row items-center h-14 border rounded-2xl px-4 ${inputBg}`}>
+                <Ionicons
+                  name="person-circle-outline"
+                  size={20}
+                  color="#94A3B8"
+                  style={{ marginRight: 10 }}
+                />
+                <TextInput
+                  className={`flex-1 text-[15px] ${inputText}`}
+                  placeholder="name@example.com or 017xxxxxxxx"
+                  placeholderTextColor={placeholderColor}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  value={emailOrPhone}
+                  onChangeText={(text) => {
+                    setEmailOrPhone(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                />
+              </View>
+            </View>
+
+            {/* Password Input */}
+            <View className="mb-2">
+              <Text className="text-xs font-bold text-slate-400 mb-1.5 ml-1">Password</Text>
+              <View className={`flex-row items-center h-14 border rounded-2xl px-4 ${inputBg}`}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={19}
+                  color="#94A3B8"
+                  style={{ marginRight: 10 }}
+                />
+                <TextInput
+                  className={`flex-1 text-[15px] ${inputText}`}
+                  placeholder="Enter your password"
+                  placeholderTextColor={placeholderColor}
+                  secureTextEntry={!showPassword}
+                  value={password}
+                  onChangeText={(text) => {
+                    setPassword(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPassword(!showPassword)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color="#94A3B8"
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Forgot Password */}
+            <TouchableOpacity
+              className="self-end mb-6 py-1"
+              onPress={() => navigation.navigate('ForgotPassword')}
+              activeOpacity={0.7}
+            >
+              <Text className="text-[13px] font-semibold text-[#D97706]">
+                Forgot password?
+              </Text>
+            </TouchableOpacity>
+
+            {/* Sign In Button */}
+            <TouchableOpacity
+              className="h-[54px] bg-[#FFBE00] rounded-2xl justify-center items-center mb-6 shadow-xs"
+              onPress={handleLogin}
+              activeOpacity={0.88}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color="#000000" />
+              ) : (
+                <Text className="text-black text-base font-black">Sign In</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         )}
 
-        {activeTab === 'register' && <View className="mb-6" />}
+        {/* ============================================================ */}
+        {/* CASE 2: REGISTRATION STEP 1 (Fill Info -> Send Verification)  */}
+        {/* ============================================================ */}
+        {activeTab === 'register' && registerStep === 'form' && (
+          <View>
+            {/* Full Name */}
+            <View className="mb-4">
+              <Text className="text-xs font-bold text-slate-400 mb-1.5 ml-1">Full Name *</Text>
+              <View className={`flex-row items-center h-14 border rounded-2xl px-4 ${inputBg}`}>
+                <Ionicons
+                  name="person-outline"
+                  size={19}
+                  color="#94A3B8"
+                  style={{ marginRight: 10 }}
+                />
+                <TextInput
+                  className={`flex-1 text-[15px] ${inputText}`}
+                  placeholder="Raju Samadder"
+                  placeholderTextColor={placeholderColor}
+                  value={fullName}
+                  onChangeText={(text) => {
+                    setFullName(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                />
+              </View>
+            </View>
 
-        {/* Sign In / Create Account Button */}
-        <TouchableOpacity
-          className="h-[54px] bg-[#FFBE00] rounded-2xl justify-center items-center mb-6"
-          onPress={handleAuthSubmit}
-          activeOpacity={0.88}
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator size="small" color="#000000" />
-          ) : (
-            <Text className="text-black text-base font-black">
-              {activeTab === 'login' ? 'Sign In' : 'Create Account'}
-            </Text>
-          )}
-        </TouchableOpacity>
+            {/* Mobile Number */}
+            <View className="mb-4">
+              <Text className="text-xs font-bold text-slate-400 mb-1.5 ml-1">Mobile Number *</Text>
+              <View className={`flex-row items-center h-14 border rounded-2xl px-4 ${inputBg}`}>
+                <Ionicons
+                  name="call-outline"
+                  size={19}
+                  color="#94A3B8"
+                  style={{ marginRight: 10 }}
+                />
+                <TextInput
+                  className={`flex-1 text-[15px] ${inputText}`}
+                  placeholder="01712345678"
+                  placeholderTextColor={placeholderColor}
+                  keyboardType="phone-pad"
+                  value={phone}
+                  onChangeText={(text) => {
+                    setPhone(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                />
+              </View>
+            </View>
+
+            {/* Email Address (Optional) */}
+            <View className="mb-4">
+              <Text className="text-xs font-bold text-slate-400 mb-1.5 ml-1">
+                Email Address (Optional)
+              </Text>
+              <View className={`flex-row items-center h-14 border rounded-2xl px-4 ${inputBg}`}>
+                <Ionicons
+                  name="mail-outline"
+                  size={19}
+                  color="#94A3B8"
+                  style={{ marginRight: 10 }}
+                />
+                <TextInput
+                  className={`flex-1 text-[15px] ${inputText}`}
+                  placeholder="name@example.com"
+                  placeholderTextColor={placeholderColor}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  value={emailOrPhone}
+                  onChangeText={(text) => {
+                    setEmailOrPhone(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                />
+              </View>
+            </View>
+
+            {/* Password */}
+            <View className="mb-6">
+              <Text className="text-xs font-bold text-slate-400 mb-1.5 ml-1">
+                Create Password (min. 6 characters) *
+              </Text>
+              <View className={`flex-row items-center h-14 border rounded-2xl px-4 ${inputBg}`}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={19}
+                  color="#94A3B8"
+                  style={{ marginRight: 10 }}
+                />
+                <TextInput
+                  className={`flex-1 text-[15px] ${inputText}`}
+                  placeholder="••••••••"
+                  placeholderTextColor={placeholderColor}
+                  secureTextEntry={!showPassword}
+                  value={password}
+                  onChangeText={(text) => {
+                    setPassword(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPassword(!showPassword)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color="#94A3B8"
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Continue & Send Code Button */}
+            <TouchableOpacity
+              className="h-[54px] bg-[#FFBE00] rounded-2xl justify-center items-center mb-6 shadow-xs"
+              onPress={handleStartRegistration}
+              activeOpacity={0.88}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color="#000000" />
+              ) : (
+                <View className="flex-row items-center">
+                  <Text className="text-black text-base font-black mr-2">
+                    Send Verification Code
+                  </Text>
+                  <Ionicons name="arrow-forward" size={18} color="#000000" />
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ============================================================ */}
+        {/* CASE 3: REGISTRATION STEP 2 (Enter OTP & Complete Register)   */}
+        {/* ============================================================ */}
+        {activeTab === 'register' && registerStep === 'otp' && (
+          <View className="mb-6">
+            {/* OTP Verification Code Field (Supports Paste & Numeric Input) */}
+            <View className="mb-4">
+              <Text className="text-xs font-bold text-slate-400 mb-1.5 ml-1">
+                Enter 4-Digit Verification Code
+              </Text>
+              <TextInput
+                className={`h-16 border rounded-2xl px-4 text-2xl tracking-[12px] text-center font-black ${inputBg} ${inputText}`}
+                placeholder="• • • •"
+                placeholderTextColor={placeholderColor}
+                keyboardType="number-pad"
+                maxLength={6}
+                autoFocus={true}
+                value={otpCode}
+                onChangeText={(text) => {
+                  setOtpCode(text);
+                  if (errorMessage) setErrorMessage(null);
+                }}
+              />
+            </View>
+
+            {/* Verify & Create Account Button */}
+            <TouchableOpacity
+              className="h-[54px] bg-[#FFBE00] rounded-2xl justify-center items-center mt-2 shadow-xs"
+              onPress={handleCompleteRegistration}
+              activeOpacity={0.88}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color="#000000" />
+              ) : (
+                <View className="flex-row items-center">
+                  <Ionicons name="checkmark-circle-outline" size={20} color="#000000" style={{ marginRight: 6 }} />
+                  <Text className="text-black text-base font-black">
+                    Verify & Create Account
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            {/* Resend Code Button */}
+            <TouchableOpacity
+              onPress={handleResendOtp}
+              className="self-center py-3 mt-2"
+              disabled={isSubmitting}
+              activeOpacity={0.7}
+            >
+              <Text className="text-xs font-bold text-[#D97706]">
+                Didn't receive code? Resend SMS OTP
+              </Text>
+            </TouchableOpacity>
+
+            {/* Change details / back to form step */}
+            <TouchableOpacity
+              onPress={() => {
+                setRegisterStep('form');
+                setErrorMessage(null);
+              }}
+              className="self-center py-2"
+              activeOpacity={0.7}
+            >
+              <Text className="text-xs font-medium text-slate-400">
+                ← Change mobile number or name
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Divider */}
-        <View className="flex-row items-center mb-6">
-          <View className={`flex-1 h-[1px] ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-          <Text className={`text-[11px] font-semibold tracking-widest mx-3 ${textMuted}`}>
-            OR CONTINUE WITH
-          </Text>
-          <View className={`flex-1 h-[1px] ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-        </View>
+        {!(activeTab === 'register' && registerStep === 'otp') && (
+          <>
+            <View className="flex-row items-center mb-6">
+              <View className={`flex-1 h-[1px] ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
+              <Text className={`text-[11px] font-semibold tracking-widest mx-3 ${textMuted}`}>
+                OR CONTINUE WITH
+              </Text>
+              <View className={`flex-1 h-[1px] ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
+            </View>
 
-        {/* Google Sign In */}
-        <TouchableOpacity
-          className={`flex-row items-center justify-center h-14 border rounded-2xl ${
-            isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'
-          }`}
-          onPress={handleGoogleSignIn}
-          activeOpacity={0.85}
-        >
-          <GoogleIcon size={20} style={{ marginRight: 10 }} />
-          <Text className={`text-[15px] font-semibold ${textPrimary}`}>
-            Continue with Google
-          </Text>
-        </TouchableOpacity>
+            {/* Google Sign In */}
+            <TouchableOpacity
+              className={`flex-row items-center justify-center h-14 border rounded-2xl ${
+                isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'
+              }`}
+              onPress={handleGoogleSignIn}
+              activeOpacity={0.85}
+            >
+              <GoogleIcon size={20} style={{ marginRight: 10 }} />
+              <Text className={`text-[15px] font-semibold ${textPrimary}`}>
+                Continue with Google
+              </Text>
+            </TouchableOpacity>
+          </>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );

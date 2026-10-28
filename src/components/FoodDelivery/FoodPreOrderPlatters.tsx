@@ -97,36 +97,12 @@ export const FoodPreOrderPlatters: React.FC<FoodPreOrderPlattersProps> = ({
 
           {/* Right Action Controls */}
           <View className="flex-row items-center shrink-0">
-            {/* Scroll Buttons */}
-            <View
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', borderWidth: 1 }}
-              className="flex-row items-center rounded-full p-1 shadow-xs"
-            >
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={handleScrollPrev}
-                style={{ backgroundColor: '#F8FAFC' }}
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center shadow-xs"
-              >
-                <Ionicons name="chevron-back" size={16} color="#334155" />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={handleScrollNext}
-                style={{ backgroundColor: '#F8FAFC' }}
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center shadow-xs ml-1"
-              >
-                <Ionicons name="chevron-forward" size={16} color="#334155" />
-              </TouchableOpacity>
-            </View>
-
             {/* View All Purple Pill Button */}
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={onViewAllPress}
               style={{ backgroundColor: '#8B5CF6' }}
-              className="px-3.5 py-1.5 rounded-full flex-row items-center ml-2 shadow-sm"
+              className="px-3.5 py-1.5 rounded-full flex-row items-center shadow-sm"
             >
               <Text style={{ color: '#FFFFFF' }} className="text-xs sm:text-sm font-black mr-1">
                 View All

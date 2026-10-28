@@ -108,9 +108,19 @@ export function mapGroceryProduct(item: any, isBengali = false): GroceryMappedPr
   };
 }
 
-export function mapGroceryProducts(list: any[] | undefined | null, isBengali = false): GroceryMappedProduct[] {
-  if (!Array.isArray(list)) return [];
-  return list
+export function mapGroceryProducts(list: any[] | any | undefined | null, isBengali = false): GroceryMappedProduct[] {
+  if (!list) return [];
+  const actualList: any[] = Array.isArray(list)
+    ? list
+    : Array.isArray(list?.items)
+    ? list.items
+    : Array.isArray(list?.products)
+    ? list.products
+    : Array.isArray(list?.data)
+    ? list.data
+    : [];
+
+  return actualList
     .map((item) => mapGroceryProduct(item, isBengali))
     .filter((item): item is GroceryMappedProduct => item !== null);
 }

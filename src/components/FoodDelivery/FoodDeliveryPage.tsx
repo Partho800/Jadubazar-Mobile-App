@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { useCategory } from '../../context/CategoryContext';
 import { useTheme } from '../../context/ThemeContext';
 import { cartStore } from '../../store/cartStore';
@@ -32,7 +32,6 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
   onViewMenuPress,
   onAddToCart: externalAddToCart,
 }) => {
-  const navigation = useNavigation<any>();
   const { setActiveCategory, setActiveSubCategory } = useCategory();
   const { isDarkMode } = useTheme();
 
@@ -74,7 +73,7 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
     setActiveCategory('food');
     setActiveSubCategory(subCatName || null);
     try {
-      navigation.navigate('CategoriesTab');
+      rootNavigate('CategoriesTab');
     } catch (e) {}
   };
 

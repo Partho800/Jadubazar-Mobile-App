@@ -6,6 +6,10 @@ import { fonts } from '../../theme/theme';
 
 export interface AppTextProps extends RNTextProps {
   weight?: 'regular' | 'medium' | 'semibold' | 'bold';
+  children?: React.ReactNode;
+  className?: string;
+  numberOfLines?: number;
+  [key: string]: any;
 }
 
 const ICON_FONTS = [

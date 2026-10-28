@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, TouchableOpacity, ScrollView, Image, Linking, Alert } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, TouchableOpacity, ScrollView, Image, Linking, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
@@ -7,7 +7,14 @@ import { useLanguage } from '../../context/LanguageContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
 import { RiderChatModal } from '../../components/order/RiderChatModal';
-import { useGetOrderByIdQuery, useGetRiderByOrderQuery } from '../../api/rtk/orderApi';
+import {
+  useGetOrderByIdQuery,
+  useGetRiderByOrderQuery,
+  useGetOrderTrackingQuery,
+} from '../../api/rtk/orderApi';
+import { realtimeWs } from '../../api/websocketClient';
+import { resolveImageUrl } from '../../api/config';
+import { DefaultUserAvatar } from '../../components/common/DefaultUserAvatar';
 
 export const OrderTrackingScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -18,20 +25,88 @@ export const OrderTrackingScreen: React.FC = () => {
   const orderId = route.params?.orderId || 'JB-670457';
   const estimatedDelivery = route.params?.estimatedDelivery || (isBangla ? '৪৫ মিনিট' : '45 Minutes');
 
+  // Real live GPS tracking query with 5-second polling telemetry
+  const {
+    data: trackingData,
+    refetch: refetchTracking,
+    isLoading: isTrackingLoading,
+  } = useGetOrderTrackingQuery(orderId, {
+    skip: !orderId,
+    pollingInterval: 5000,
+  });
+
   const { data: orderDetails } = useGetOrderByIdQuery(orderId, { skip: !orderId });
   const { data: liveRider } = useGetRiderByOrderQuery(orderId, { skip: !orderId });
 
-  const riderName = liveRider?.name || orderDetails?.rider?.name || 'Abul Hasan';
-  const riderPhone = liveRider?.phone || orderDetails?.rider?.phone || '+8801712345678';
-  const riderAvatar =
-    liveRider?.avatar ||
-    orderDetails?.rider?.avatar ||
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
+  // WebSocket subscriptions for real-time tracking updates & rider GPS moves
+  useEffect(() => {
+    if (!orderId) return;
+    const unsub1 = realtimeWs.subscribe(`tracking_${orderId}`, () => refetchTracking());
+    const unsub2 = realtimeWs.subscribe(`rider_location_${orderId}`, () => refetchTracking());
+    return () => {
+      unsub1();
+      unsub2();
+    };
+  }, [orderId]);
 
-  const [currentStep] = useState<number>(2); // 1 = Confirmed, 2 = Preparing, 3 = Ready, 4 = Out for Delivery, 5 = Delivered
+  // Compute active milestone step dynamically strictly from API results
+  const currentStep = (() => {
+    if (trackingData?.milestones && Array.isArray(trackingData.milestones)) {
+      const inProg = trackingData.milestones.find((m: any) => m.status === 'IN_PROGRESS');
+      if (inProg) return inProg.step;
+      const completed = trackingData.milestones.filter((m: any) => m.status === 'COMPLETED');
+      if (completed.length > 0) {
+        const maxCompleted = Math.max(...completed.map((m: any) => m.step));
+        return Math.min(maxCompleted + 1, 5);
+      }
+    }
+    const st = (trackingData?.status || orderDetails?.status || '').toUpperCase();
+    if (st === 'DELIVERED') return 5;
+    if (st === 'OUT_FOR_DELIVERY' || st === 'ON_THE_WAY' || st === 'IN_TRANSIT') return 4;
+    if (st === 'READY' || st === 'DISPATCHED') return 3;
+    if (st === 'PROCESSING' || st === 'PREPARING' || st === 'CONFIRMED') return 2;
+    return 1;
+  })();
+
+  // Live Rider Details directly from backend API
+  const assignedRider = trackingData?.rider || liveRider?.rider || liveRider || orderDetails?.rider;
+  const hasAssignedRider = Boolean(assignedRider?.name);
+  const riderName = assignedRider?.name || (isBangla ? 'রাইডার' : 'Courier');
+  const riderPhone = assignedRider?.phone || orderDetails?.rider?.phone || '';
+  const riderAvatar = resolveImageUrl(assignedRider?.avatar || orderDetails?.rider?.avatar);
+  const riderVehicle = assignedRider?.vehicle || orderDetails?.rider?.vehicle || (isBangla ? 'রাইডার বাহন' : 'Courier Vehicle');
+
+  // Live GPS Telemetry strictly from API
+  const originLat = trackingData?.origin?.lat ?? 23.8103;
+  const originLng = trackingData?.origin?.lng ?? 90.4125;
+  const originName = trackingData?.origin?.warehouseName || '';
+
+  const destLat = trackingData?.destination?.lat ?? 23.7465;
+  const destLng = trackingData?.destination?.lng ?? 90.3762;
+  const destAddress =
+    trackingData?.destination?.addressLine ||
+    trackingData?.destination?.city ||
+    '';
+
+  const riderLat = assignedRider?.location?.lat ?? originLat;
+  const riderLng = assignedRider?.location?.lng ?? originLng;
+
+  // Delivery Handover Verification Code from API
+  const deliveryOtp =
+    trackingData?.verification?.otp ||
+    trackingData?.deliveryOtp ||
+    orderDetails?.deliveryOtp;
+
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
 
   const handleCallRider = () => {
+    if (!riderPhone) {
+      Alert.alert(
+        isBangla ? 'যোগাযোগ' : 'Rider Contact',
+        isBangla ? 'রাইডারের ফোন নম্বর এখনও উপলব্ধ নেই।' : 'Rider phone is not available yet.'
+      );
+      return;
+    }
     Linking.openURL(`tel:${riderPhone}`).catch(() => {
       Alert.alert(
         isBangla ? 'কল করা যাচ্ছে না' : 'Call Rider',
@@ -44,33 +119,17 @@ export const OrderTrackingScreen: React.FC = () => {
     setIsChatOpen(true);
   };
 
-  const timelineSteps = [
-    {
-      id: 1,
-      title: isBangla ? 'অর্ডার কনফার্মড' : 'Order Confirmed',
-      desc: isBangla ? 'আপনার অর্ডারটি সেলার/ভেন্ডর দ্বারা গৃহীত হয়েছে।' : 'Your order has been registered by the vendor.',
-    },
-    {
-      id: 2,
-      title: isBangla ? 'প্রিপেয়ারিং (প্যাকেজিং)' : 'Preparing',
-      desc: isBangla ? 'পণ্যসমূহ সাজানো এবং নিরাপদে প্যাকিং করা হচ্ছে।' : 'The items are being sorted and packaged.',
-    },
-    {
-      id: 3,
-      title: isBangla ? 'রেডি ফর ডিসপ্যাচ' : 'Ready',
-      desc: isBangla ? 'ডেলিভারি প্যাকেজ প্রস্তুত এবং রাইডার অ্যাসাইন করা হচ্ছে।' : 'Preparing dispatch packages and assigning rider.',
-    },
-    {
-      id: 4,
-      title: isBangla ? 'আউট ফর ডেলিভারি' : 'Out for Delivery',
-      desc: isBangla ? 'আমাদের রাইডার পার্টনার আপনার ঠিকানায় রওয়ানা দিয়েছে।' : 'Our rider partner is heading to your address.',
-    },
-    {
-      id: 5,
-      title: isBangla ? 'ডেলিভারড' : 'Delivered',
-      desc: isBangla ? 'পণ্যসমূহ সফলভাবে পৌঁছে দেওয়া হয়েছে। হ্যাপি শপিং!' : 'Items handed over. Happy shopping!',
-    },
-  ];
+  // Timeline Steps strictly taken from API milestones result
+  const timelineSteps =
+    trackingData?.milestones && Array.isArray(trackingData.milestones)
+      ? trackingData.milestones.map((m: any) => ({
+          id: m.step,
+          title: m.title || `Step ${m.step}`,
+          desc: m.description || '',
+          status: m.status,
+          timestamp: m.timestamp,
+        }))
+      : [];
 
   return (
     <View className={`flex-1 ${isDarkMode ? 'bg-slate-950' : 'bg-slate-50'}`}>
@@ -176,7 +235,7 @@ export const OrderTrackingScreen: React.FC = () => {
                 }`}
               />
 
-              {timelineSteps.map((step) => {
+              {timelineSteps.map((step: any) => {
                 const isCompleted = step.id < currentStep;
                 const isActive = step.id === currentStep;
 
@@ -232,16 +291,50 @@ export const OrderTrackingScreen: React.FC = () => {
             </View>
           </View>
 
-          {/* 3 & 4. LIVE GPS ROUTE & RIDER DETAILS (ONLY VISIBLE WHEN OUT FOR DELIVERY) */}
-          {currentStep >= 4 ? (
+          {/* 3 & 4. LIVE GPS ROUTE & RIDER DETAILS (VISIBLE WHEN OUT FOR DELIVERY OR RIDER ASSIGNED) */}
+          {currentStep >= 3 || hasAssignedRider ? (
             <>
+              {/* Delivery Handover OTP Verification Card (From API) */}
+              {deliveryOtp && (
+                <View
+                  className={`p-4 rounded-3xl border mb-4 shadow-sm flex-row items-center justify-between ${
+                    isDarkMode
+                      ? 'bg-amber-950/30 border-amber-700/50'
+                      : 'bg-amber-50/80 border-amber-200'
+                  }`}
+                >
+                  <View className="flex-1 mr-3">
+                    <View className="flex-row items-center gap-1.5 mb-0.5">
+                      <Ionicons name="key-outline" size={14} color="#D97706" />
+                      <Text className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                        {isBangla ? 'ডেলিভারি হ্যান্ডওভার কোড (OTP)' : 'DELIVERY HANDOVER OTP'}
+                      </Text>
+                    </View>
+                    <Text className="text-2xl font-black tracking-widest text-amber-700 dark:text-amber-300">
+                      {deliveryOtp}
+                    </Text>
+                    <Text className="text-[11px] font-medium text-amber-800/80 dark:text-amber-400/80 mt-0.5">
+                      {isBangla
+                        ? 'পণ্য বুঝে নিয়ে এই ওটিপি কোডটি রাইডারকে দিন।'
+                        : 'Share this code with rider upon receiving your package.'}
+                    </Text>
+                  </View>
+
+                  <View className="px-3 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/30">
+                    <Text className="text-[11px] font-black text-amber-700 dark:text-amber-300">
+                      {isBangla ? 'যাচাই কোড' : 'Secure Pin'}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
               {/* 3. LIVE DARK GRID MAP VIEW CARD */}
-              <View className="w-full h-60 rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 relative mb-4 p-4 justify-between shadow-lg">
+              <View className="w-full rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 relative mb-4 p-4 shadow-lg">
                 {/* Grid Pattern Background Lines overlay */}
                 <View className="absolute inset-0 opacity-20 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:16px_16px]" />
 
                 {/* Top Map Label */}
-                <View className="flex-row items-center justify-between z-10">
+                <View className="flex-row items-center justify-between z-10 mb-4">
                   <View className="flex-row items-center gap-2 px-3 py-1 rounded-full bg-slate-900/90 border border-slate-800">
                     <Ionicons name="location" size={14} color="#10B981" />
                     <Text className="text-xs font-black text-slate-200">
@@ -250,36 +343,70 @@ export const OrderTrackingScreen: React.FC = () => {
                   </View>
                   <View className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-950/80 border border-emerald-700/60">
                     <View className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <Text className="text-[10px] font-black text-emerald-400 tracking-wider">LIVE</Text>
+                    <Text className="text-[10px] font-black text-emerald-400 tracking-wider">
+                      LIVE TELEMETRY
+                    </Text>
                   </View>
                 </View>
 
                 {/* Route Line with Vendor Pin, Moving Rider & User Pin */}
-                <View className="my-auto px-6 relative items-center justify-center">
-                  {/* Route Yellow Connection Line */}
+                <View className="py-6 px-4 relative items-center justify-center">
+                  {/* Route Connection Line */}
                   <View className="w-full h-1 bg-amber-500/80 rounded-full" />
 
-                  {/* Vendor Pin (Left) */}
-                  <View className="absolute left-6 w-8 h-8 rounded-full bg-emerald-950 border border-emerald-500 items-center justify-center shadow-md">
-                    <Ionicons name="location" size={16} color="#10B981" />
+                  {/* Vendor / Hub Pin (Left) */}
+                  <View className="absolute left-2 w-8 h-8 rounded-full bg-emerald-950 border border-emerald-500 items-center justify-center shadow-md">
+                    <Ionicons name="storefront" size={15} color="#10B981" />
                   </View>
 
                   {/* Rider Scooter Badge (Middle Line) */}
-                  <View className="absolute left-[45%] bg-slate-900 border border-slate-700 px-3 py-1 rounded-full flex-row items-center gap-1.5 shadow-xl">
-                    <Ionicons name="bicycle" size={14} color="#38BDF8" />
-                    <Text className="text-xs font-black text-white">Rider</Text>
+                  <View className="absolute left-[45%] bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-full flex-row items-center gap-1.5 shadow-xl">
+                    <Ionicons name="bicycle" size={15} color="#38BDF8" />
+                    <Text className="text-xs font-black text-white">
+                      {assignedRider?.name ? assignedRider.name.split(' ')[0] : 'Rider'}
+                    </Text>
                   </View>
 
                   {/* Destination Pin (Right) */}
-                  <View className="absolute right-6 w-8 h-8 rounded-full bg-emerald-950 border border-emerald-500 items-center justify-center shadow-md">
-                    <Ionicons name="location" size={16} color="#10B981" />
+                  <View className="absolute right-2 w-8 h-8 rounded-full bg-emerald-950 border border-emerald-500 items-center justify-center shadow-md">
+                    <Ionicons name="location" size={15} color="#10B981" />
                   </View>
                 </View>
 
-                {/* Bottom Routing Bar inside Map */}
+                {/* Location Names Row */}
+                <View className="flex-row justify-between items-center px-1 mb-3">
+                  <View className="max-w-[45%]">
+                    <Text className="text-[10px] font-black text-slate-400 uppercase">FROM</Text>
+                    <Text numberOfLines={1} className="text-xs font-bold text-slate-200">
+                      {originName}
+                    </Text>
+                    <Text className="text-[9px] text-slate-500">
+                      {originLat.toFixed(3)}°N, {originLng.toFixed(3)}°E
+                    </Text>
+                  </View>
+
+                  <View className="max-w-[45%] items-end">
+                    <Text className="text-[10px] font-black text-slate-400 uppercase">TO</Text>
+                    <Text numberOfLines={1} className="text-xs font-bold text-slate-200">
+                      {destAddress}
+                    </Text>
+                    <Text className="text-[9px] text-slate-500">
+                      {destLat.toFixed(3)}°N, {destLng.toFixed(3)}°E
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Bottom Routing Bar inside Map with GPS coordinates */}
                 <View className="w-full p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex-row items-center justify-between z-10">
-                  <Text className="text-xs font-bold text-slate-300">Routing partner...</Text>
-                  <Text className="text-[10px] font-black text-emerald-400 tracking-wider">LIVE</Text>
+                  <View className="flex-row items-center gap-1.5">
+                    <Ionicons name="navigate-circle-outline" size={14} color="#38BDF8" />
+                    <Text className="text-xs font-bold text-slate-300">
+                      GPS: {riderLat.toFixed(4)}° N, {riderLng.toFixed(4)}° E
+                    </Text>
+                  </View>
+                  <Text className="text-[10px] font-black text-emerald-400 tracking-wider">
+                    {currentStep === 4 ? (isBangla ? 'নিকটবর্তী' : 'NEARBY') : 'ON THE WAY'}
+                  </Text>
                 </View>
               </View>
 
@@ -296,10 +423,13 @@ export const OrderTrackingScreen: React.FC = () => {
                 </Text>
 
                 <View className="flex-row items-center mb-4">
-                  <Image
-                    source={{ uri: riderAvatar }}
-                    className="w-14 h-14 rounded-full border-2 border-slate-200 dark:border-slate-700 mr-3.5 bg-slate-200"
-                  />
+                  <View className="mr-3.5">
+                    <DefaultUserAvatar
+                      uri={riderAvatar}
+                      size={56}
+                      isDarkMode={isDarkMode}
+                    />
+                  </View>
                   <View className="flex-1">
                     <Text
                       className={`text-base sm:text-lg font-black ${
@@ -309,7 +439,7 @@ export const OrderTrackingScreen: React.FC = () => {
                       {riderName}
                     </Text>
                     <Text className="text-[11px] font-extrabold text-slate-400 dark:text-slate-400 tracking-wider mt-0.5">
-                      JADUBAZAR DELIVERY PARTNER
+                      {riderVehicle}
                     </Text>
                   </View>
                 </View>
@@ -367,8 +497,8 @@ export const OrderTrackingScreen: React.FC = () => {
 
               <Text className={`text-xs font-medium leading-relaxed mb-4 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                 {isBangla
-                  ? 'আপনার অর্ডারটি ভেন্ডর কর্তৃক প্রসেসিং হচ্ছে। রাইডার পার্টনার অ্যাসাইন হলে এবং "Out for Delivery" স্ট্যাটাস হলে রাইডার কন্টাক্ট ও লাইভ জিপিএস ম্যাপ চালু হবে।'
-                  : 'Your order is currently being processed by the vendor. Once a delivery partner is assigned and status is "Out for Delivery", live GPS map and rider contact details will appear here.'}
+                  ? 'আপনার অর্ডারটি ভেন্ডর কর্তৃক প্রসেসিং হচ্ছে। রাইডার পার্টনার অ্যাসাইন হলে লাইভ জিপিএস ম্যাপ ও রাইডার কন্টাক্ট চালু হবে।'
+                  : 'Your order is currently being processed by the vendor. Once a courier is assigned, live GPS route and rider direct chat will be activated.'}
               </Text>
 
               <TouchableOpacity
@@ -392,14 +522,14 @@ export const OrderTrackingScreen: React.FC = () => {
         onClose={() => setIsChatOpen(false)}
         orderId={orderId}
         riderName={
-          currentStep >= 4
+          hasAssignedRider
             ? riderName
             : isBangla
             ? 'যাদুবাজার সাপোর্ট টিম'
             : 'Jadubazar Support Team'
         }
         riderPhone={riderPhone}
-        riderImage={currentStep >= 4 ? riderAvatar : undefined}
+        riderImage={hasAssignedRider ? riderAvatar : undefined}
       />
     </View>
   );

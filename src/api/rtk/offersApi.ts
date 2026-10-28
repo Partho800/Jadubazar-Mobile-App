@@ -45,6 +45,7 @@ export interface OffersResponse {
 }
 
 export const offersApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     getOffers: builder.query<OffersResponse, { category?: string; search?: string } | void>({
       query: (params) => {

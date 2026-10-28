@@ -99,6 +99,7 @@ function normalizeVerticalItem(
 }
 
 export const searchApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     searchGlobal: builder.query<SearchProductItem[], string | SearchQueryParams>({
       async queryFn(args, _queryApi, _extraOptions, fetchWithBQ) {

@@ -9,7 +9,7 @@ import {
   NativeScrollEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useProduct } from '../../context/ProductContext';
@@ -44,7 +44,6 @@ export const BeautyCosmetics: React.FC<BeautyCosmeticsProps> = ({
   items,
   title,
 }) => {
-  const navigation = useNavigation<any>();
   const { setActiveCategory, setActiveSubCategory } = useCategory();
   const { isDarkMode } = useTheme();
   const { width } = useWindowDimensions();
@@ -62,7 +61,7 @@ export const BeautyCosmetics: React.FC<BeautyCosmeticsProps> = ({
     setActiveCategory('ecommerce');
     setActiveSubCategory('Beauty');
     try {
-      navigation.navigate('CategoriesTab');
+      rootNavigate('CategoriesTab');
     } catch (e) {}
   };
 

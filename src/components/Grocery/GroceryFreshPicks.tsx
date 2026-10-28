@@ -129,40 +129,8 @@ export const GroceryFreshPicks: React.FC<GroceryFreshPicksProps> = ({
           </Text>
         </View>
 
-        {/* Right Side: Prev / Next Arrows Pill & View All Button */}
-        <View className="flex-row items-center gap-1 sm:gap-1.5 shrink-0 pt-0.5">
-          <View
-            className={`flex-row items-center rounded-full border p-0.5 shadow-xs ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100/80 border-slate-200'
-            }`}
-          >
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollPrev}
-              className="w-6 h-6 sm:w-8 sm:h-8 rounded-full items-center justify-center"
-            >
-              <Ionicons
-                name="chevron-back"
-                size={14}
-                color={isDarkMode ? '#94A3B8' : '#475569'}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollNext}
-              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full items-center justify-center ${
-                isDarkMode ? 'bg-slate-800' : 'bg-white shadow-xs'
-              }`}
-            >
-              <Ionicons
-                name="chevron-forward"
-                size={14}
-                color={isDarkMode ? '#94A3B8' : '#475569'}
-              />
-            </TouchableOpacity>
-          </View>
-
+        {/* Right Side: View All Button */}
+        <View className="flex-row items-center shrink-0 pt-0.5">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onViewAllPress}

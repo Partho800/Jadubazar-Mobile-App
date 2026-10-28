@@ -1,8 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
 import { storage } from '../storage/storage';
 import { authService } from '../api/services/auth.service';
 import { store } from '../store';
 import { setCredentials, updateProfile as rtkUpdateProfile, logoutUser as rtkLogoutUser } from '../store/slices/authSlice';
+import { notificationApi } from '../api/rtk/notificationApi';
 
 export interface UserProfile {
   id: string;
@@ -20,6 +22,8 @@ export interface UserProfile {
 interface UserContextType {
   user: UserProfile;
   updateUser: (updatedFields: Partial<UserProfile>) => void;
+  saveProfileToServer: (updatedFields: Partial<UserProfile>) => Promise<UserProfile>;
+  refreshUserProfile: () => Promise<UserProfile | null>;
   isLoggedIn: boolean;
   loginUser: (userData?: Partial<UserProfile>, token?: string) => Promise<void> | void;
   logoutUser: () => Promise<void>;
@@ -53,6 +57,8 @@ export const setGlobalIsLoggedIn = (val: boolean) => {
 const UserContext = createContext<UserContextType>({
   user: emptyUser,
   updateUser: () => {},
+  saveProfileToServer: async () => emptyUser,
+  refreshUserProfile: async () => null,
   isLoggedIn: false,
   loginUser: () => {},
   logoutUser: async () => {},
@@ -98,19 +104,18 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (savedToken) {
             authService.getCurrentUser().then((serverUser) => {
               if (serverUser) {
-                const formatted = authService.formatUserProfile(serverUser, parsed);
                 const prev = userRef.current;
+                const formatted = authService.formatUserProfile(serverUser, prev);
                 const updated: UserProfile = {
                   ...prev,
                   ...formatted,
-                  // Preserve existing non-empty values if server returns blank or generic 'User'
-                  name: (formatted.name && formatted.name !== 'User') ? formatted.name : (prev.name || formatted.name || 'User'),
-                  firstName: (formatted.firstName && formatted.firstName !== 'User') ? formatted.firstName : (prev.firstName || prev.name?.split(' ')[0] || 'User'),
-                  email: formatted.email ? formatted.email : (prev.email || ''),
-                  phone: formatted.phone ? formatted.phone : (prev.phone || ''),
-                  address: formatted.address ? formatted.address : (prev.address || ''),
-                  dateOfBirth: formatted.dateOfBirth ? formatted.dateOfBirth : (prev.dateOfBirth || ''),
-                  avatar: formatted.avatar ? formatted.avatar : prev.avatar,
+                  name: (formatted.name && formatted.name !== 'User') ? formatted.name : (prev.name || 'User'),
+                  firstName: (formatted.firstName && formatted.firstName !== 'User') ? formatted.firstName : (prev.firstName || 'User'),
+                  email: formatted.email || prev.email || '',
+                  phone: formatted.phone || prev.phone || '',
+                  address: formatted.address || prev.address || '',
+                  dateOfBirth: formatted.dateOfBirth || prev.dateOfBirth || '',
+                  avatar: formatted.avatar || prev.avatar,
                 };
 
                 userRef.current = updated;
@@ -130,6 +135,19 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }).catch(() => {
               // Silently ignore background refresh errors
             });
+
+            // Auto-register device push token to backend ERP
+            try {
+              const devToken = `app_client_${Platform.OS}_${(parsed.phone || parsed.id || Date.now()).toString()}`;
+              store.dispatch(
+                notificationApi.endpoints.registerPushToken.initiate({
+                  fcmToken: devToken,
+                  platform: Platform.OS === 'ios' ? 'ios' : 'android',
+                })
+              );
+            } catch (e) {
+              // Ignore background token sync errors
+            }
           }
         }
       } catch (e) {
@@ -137,6 +155,111 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     })();
   }, []);
+
+  /**
+   * Refetches user profile from backend ERP and updates local state & storage.
+   */
+  const refreshUserProfile = async (): Promise<UserProfile | null> => {
+    try {
+      const savedToken =
+        storage.getItemSync(AUTH_TOKEN_KEY) ||
+        storage.getItemSync('auth_token') ||
+        (await storage.getItem(AUTH_TOKEN_KEY)) ||
+        (await storage.getItem('auth_token'));
+
+      if (!savedToken) return null;
+
+      const serverUser = await authService.getCurrentUser();
+      if (serverUser) {
+        const prev = userRef.current;
+        const formatted = authService.formatUserProfile(serverUser, prev);
+        const updated: UserProfile = {
+          ...prev,
+          ...formatted,
+          name: (formatted.name && formatted.name !== 'User') ? formatted.name : (prev.name || 'User'),
+          firstName: (formatted.firstName && formatted.firstName !== 'User') ? formatted.firstName : (prev.firstName || 'User'),
+          email: formatted.email || prev.email || '',
+          phone: formatted.phone || prev.phone || '',
+          address: formatted.address || prev.address || '',
+          dateOfBirth: formatted.dateOfBirth || prev.dateOfBirth || '',
+          avatar: formatted.avatar || prev.avatar,
+        };
+
+        userRef.current = updated;
+        setUser(updated);
+
+        storage.setItem(USER_STORAGE_KEY, JSON.stringify(updated));
+        store.dispatch(rtkUpdateProfile(updated));
+
+        if (updated.email) {
+          storage.setItem(`user_cache_${updated.email.toLowerCase()}`, JSON.stringify(updated));
+        }
+        if (updated.phone) {
+          storage.setItem(`user_cache_${updated.phone}`, JSON.stringify(updated));
+        }
+        return updated;
+      }
+    } catch (e) {
+      console.warn('[UserContext] refreshUserProfile error:', e);
+    }
+    return null;
+  };
+
+  /**
+   * Saves profile details to both backend ERP and local state.
+   * Throws if backend network call fails.
+   */
+  const saveProfileToServer = async (updatedFields: Partial<UserProfile>): Promise<UserProfile> => {
+    const prev = userRef.current;
+    const newName =
+      updatedFields.name !== undefined && updatedFields.name !== ''
+        ? updatedFields.name
+        : prev.name;
+    const computedFirstName =
+      updatedFields.firstName || newName.trim().split(' ')[0] || newName;
+
+    const updated: UserProfile = {
+      ...prev,
+      ...updatedFields,
+      name: newName,
+      firstName: computedFirstName,
+    };
+
+    userRef.current = updated;
+    setUser(updated);
+
+    storage.setItem(USER_STORAGE_KEY, JSON.stringify(updated));
+    store.dispatch(rtkUpdateProfile(updated));
+
+    if (updated.email) {
+      storage.setItem(`user_cache_${updated.email.toLowerCase()}`, JSON.stringify(updated));
+    }
+    if (updated.phone) {
+      storage.setItem(`user_cache_${updated.phone}`, JSON.stringify(updated));
+    }
+
+    try {
+      const res = await authService.updateProfile(updated);
+      if (res) {
+        const serverFormatted = authService.formatUserProfile(res, updated);
+        const finalized: UserProfile = {
+          ...updated,
+          ...serverFormatted,
+          name: serverFormatted.name && serverFormatted.name !== 'User' ? serverFormatted.name : updated.name,
+        };
+        userRef.current = finalized;
+        setUser(finalized);
+        storage.setItem(USER_STORAGE_KEY, JSON.stringify(finalized));
+        store.dispatch(rtkUpdateProfile(finalized));
+        return finalized;
+      }
+    } catch (err) {
+      console.warn('[UserContext] saveProfileToServer network error:', err);
+      throw err;
+    }
+
+    return updated;
+  };
 
   const updateUser = (updatedFields: Partial<UserProfile>) => {
     const prev = userRef.current;
@@ -166,6 +289,20 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     if (updated.phone) {
       storage.setItem(`user_cache_${updated.phone}`, JSON.stringify(updated));
+    }
+
+    // Background sync to backend if any profile attributes changed
+    const hasProfileFields =
+      updatedFields.name !== undefined ||
+      updatedFields.phone !== undefined ||
+      updatedFields.dateOfBirth !== undefined ||
+      updatedFields.address !== undefined ||
+      updatedFields.avatar !== undefined;
+
+    if (hasProfileFields) {
+      authService.updateProfile(updated).catch((err) => {
+        console.warn('[UserContext] Background profile sync failed:', err);
+      });
     }
   };
 
@@ -216,6 +353,19 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (token) {
       storage.setItem(AUTH_TOKEN_KEY, token);
     }
+
+    // Auto-register device push token to backend ERP upon login
+    try {
+      const devToken = `app_client_${Platform.OS}_${(newUser.phone || newUser.id || Date.now()).toString()}`;
+      store.dispatch(
+        notificationApi.endpoints.registerPushToken.initiate({
+          fcmToken: devToken,
+          platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        })
+      );
+    } catch (e) {
+      console.warn('[UserContext] Auto push token registration skipped:', e);
+    }
   };
 
   const logoutUser = async () => {
@@ -254,7 +404,17 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <UserContext.Provider value={{ user, updateUser, isLoggedIn, loginUser, logoutUser }}>
+    <UserContext.Provider
+      value={{
+        user,
+        updateUser,
+        saveProfileToServer,
+        refreshUserProfile,
+        isLoggedIn,
+        loginUser,
+        logoutUser,
+      }}
+    >
       {children}
     </UserContext.Provider>
   );

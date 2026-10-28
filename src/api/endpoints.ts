@@ -16,6 +16,8 @@ export const API_ENDPOINTS = {
     CHANGE_PASSWORD: '/auth/change-password',
     FORGOT_PASSWORD: '/auth/forgetpassword',
     RESET_PASSWORD: '/auth/resetpassword',
+    OTP_SEND: '/auth/otp/send',
+    OTP_VERIFY: '/auth/otp/verify',
   },
 
   // Customer Addresses
@@ -47,11 +49,23 @@ export const API_ENDPOINTS = {
   // File & Image Upload (POST /api/ecommerce/upload - Multipart form-data)
   UPLOAD: '/upload',
 
-  // Payment Gateway (POST /api/ecommerce/payments/initiate & callback)
+  // Payment Gateway
   PAYMENTS: {
-    INITIATE: '/payments/initiate',
-    CALLBACK: '/payments/callback',
-    STATUS: (transactionId: string) => `/payments/status/${transactionId}`,
+    METHODS: '/payment/methods',
+    INIT: '/payment/init',
+    INITIATE: '/payment/init',
+    CALLBACK: '/payment/callback',
+    STATUS: (orderId: string) => `/payment/status/${orderId}`,
+  },
+
+  // Push Notifications
+  NOTIFICATIONS: {
+    TOKEN: '/notifications/token',
+  },
+
+  // Assigned Delivery Riders & Fleet
+  RIDERS: {
+    BASE: '/riders',
   },
 
   // Cart & Promotions
@@ -63,7 +77,7 @@ export const API_ENDPOINTS = {
   // Customer Reviews & Ratings (Products & Restaurants)
   REVIEWS: {
     BASE: '/reviews',
-    BY_PRODUCT: (id: string | number) => `/reviews?product_id=${encodeURIComponent(String(id))}`,
+    BY_PRODUCT: (id: string | number) => `/reviews?productId=${encodeURIComponent(String(id))}`,
     BY_RESTAURANT: (id: string | number) => `/reviews?restaurant_id=${encodeURIComponent(String(id))}`,
   },
 
@@ -72,9 +86,16 @@ export const API_ENDPOINTS = {
     BASE: '/orders',
     BY_ID: (id: string) => `/orders/${id}`,
     CANCEL: (id: string) => `/orders/${id}/cancel`,
+    INVOICE: (id: string, format: 'json' | 'html' = 'json') => `/orders/${id}/invoice?format=${format}`,
     RIDER: (id: string) => `/orders/${id}/rider`,
     RIDER_CHAT: (id: string) => `/orders/${id}/rider/chat`,
     RIDER_CALL: (id: string) => `/orders/${id}/rider/call`,
+    TRACKING: (id: string) => `/orders/${id}/tracking`,
+  },
+
+  // 24/7 Live Customer Support Chat
+  SUPPORT: {
+    CHAT: '/support/chat',
   },
 
   // 5 Storefront Verticals

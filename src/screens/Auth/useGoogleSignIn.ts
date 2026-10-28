@@ -27,8 +27,8 @@ const SAFE_CLIENT_ID = IS_CONFIGURED ? WEB_CLIENT_ID : 'placeholder.apps.googleu
 export const useGoogleSignIn = ({ onSuccess, onError }: UseGoogleSignInOptions) => {
   const [, response, promptAsync] = Google.useAuthRequest({
     webClientId: SAFE_CLIENT_ID,
-    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
-    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || SAFE_CLIENT_ID,
+    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || SAFE_CLIENT_ID,
     selectAccount: true,
   });
 

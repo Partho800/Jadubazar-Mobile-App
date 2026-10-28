@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import React, { useMemo, useState, useEffect } from 'react';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { useCategory } from '../../context/CategoryContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
@@ -8,6 +8,7 @@ import {
   useGetGroceryCategoriesQuery,
   useGetGroceryProductsQuery,
 } from '../../api/rtk/groceryApi';
+import { groceryService, GroceryHomeFeed } from '../../api/services/grocery.service';
 import { mapGroceryProducts } from '../../utils/groceryAdapter';
 import { GroceryHero } from './GroceryHero';
 import { GroceryShopByCategory } from './GroceryShopByCategory';
@@ -53,34 +54,66 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
   onShopVegPress,
   onExploreFruitsPress,
 }) => {
-  const navigation = useNavigation<any>();
   const { setActiveCategory, setActiveSubCategory } = useCategory();
   const { isBangla } = useLanguage();
   const isBengali = isBangla;
+  const { width } = useWindowDimensions();
+  const isWideScreen = width >= 840;
 
   // Live Backend API Queries
-  const { data: groceryHomeData, isLoading: isGroceryLoading } = useGetGroceryHomeQuery();
+  const { data: rtkGroceryData, isLoading: isGroceryLoading } = useGetGroceryHomeQuery();
   const { data: groceryCategories } = useGetGroceryCategoriesQuery();
   const { data: groceryCatalog } = useGetGroceryProductsQuery({ limit: 60 });
+
+  const [localGroceryData, setLocalGroceryData] = useState<GroceryHomeFeed | null>(null);
+
+  // Fallback to direct HTTP groceryService if RTK Query is yet unpopulated or on cache warm-up
+  useEffect(() => {
+    if (!rtkGroceryData) {
+      let isMounted = true;
+      groceryService
+        .getHome()
+        .then((feed) => {
+          if (isMounted && feed && (feed.banner || feed.categories || feed.happyHourDeals)) {
+            setLocalGroceryData(feed);
+          }
+        })
+        .catch((err) => {
+          console.warn('[GroceryPage] Fallback feed error:', err);
+        });
+
+      return () => {
+        isMounted = false;
+      };
+    }
+  }, [rtkGroceryData]);
+
+  const groceryHomeData = rtkGroceryData || localGroceryData;
 
   const handleCategoryClick = (catId?: string) => {
     setActiveCategory('grocery');
     setActiveSubCategory(catId || null);
     try {
-      navigation.navigate('CategoriesTab');
+      rootNavigate('CategoriesTab');
     } catch (e) {}
   };
 
-  // Mapped Live Dynamic Product Lists
+  // Mapped Live Dynamic Product Lists with safe fallbacks
   const happyHourProducts = useMemo(() => {
-    const raw = groceryHomeData?.happyHourDeals || groceryHomeData?.freshDeals;
+    const raw =
+      (Array.isArray(groceryHomeData?.happyHourDeals) && groceryHomeData.happyHourDeals.length > 0)
+        ? groceryHomeData.happyHourDeals
+        : (groceryHomeData?.freshDeals?.items || groceryHomeData?.freshDeals || groceryCatalog?.slice(0, 8));
     return (mapGroceryProducts(raw, isBengali) as unknown as HappyHourProduct[]) || undefined;
-  }, [groceryHomeData, isBengali]);
+  }, [groceryHomeData, groceryCatalog, isBengali]);
 
   const snacksProducts = useMemo(() => {
-    const raw = groceryHomeData?.snacksNoodles || groceryHomeData?.snacksBeverages;
+    const raw =
+      (Array.isArray(groceryHomeData?.snacksNoodles) && groceryHomeData.snacksNoodles.length > 0)
+        ? groceryHomeData.snacksNoodles
+        : (groceryHomeData?.snacksBeverages || groceryCatalog?.slice(8, 16));
     return (mapGroceryProducts(raw, isBengali) as unknown as SnackProduct[]) || undefined;
-  }, [groceryHomeData, isBengali]);
+  }, [groceryHomeData, groceryCatalog, isBengali]);
 
   const unileverProducts = useMemo(() => {
     let raw = groceryHomeData?.unileverWeek;
@@ -88,31 +121,63 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
       raw = groceryHomeData?.cleaning;
     }
     if (!raw || !raw.length) {
-      // Fallback from catalog products (cleaning/household or dairy)
-      raw = groceryCatalog?.slice(10, 18);
+      raw = (groceryHomeData?.dairyBakery || []).slice(0, 6);
+    }
+    if (!raw || !raw.length) {
+      raw = groceryCatalog?.slice(16, 24);
     }
     return (mapGroceryProducts(raw, isBengali) as unknown as UnileverProduct[]) || undefined;
   }, [groceryHomeData, groceryCatalog, isBengali]);
 
   const hotTrendingProducts = useMemo(() => {
-    const raw = groceryHomeData?.hotTrending || groceryHomeData?.staples;
+    const raw =
+      (Array.isArray(groceryHomeData?.hotTrending) && groceryHomeData.hotTrending.length > 0)
+        ? groceryHomeData.hotTrending
+        : (groceryHomeData?.staples || groceryCatalog?.slice(24, 32));
     return (mapGroceryProducts(raw, isBengali) as unknown as HotTrendingProduct[]) || undefined;
-  }, [groceryHomeData, isBengali]);
+  }, [groceryHomeData, groceryCatalog, isBengali]);
 
   const todaysFeaturedProducts = useMemo(() => {
-    const raw = groceryHomeData?.todayFeatured || groceryHomeData?.dairyBakery;
+    const raw =
+      (Array.isArray(groceryHomeData?.todayFeatured) && groceryHomeData.todayFeatured.length > 0)
+        ? groceryHomeData.todayFeatured
+        : (groceryHomeData?.dairyBakery || groceryCatalog?.slice(32, 40));
     return (mapGroceryProducts(raw, isBengali) as unknown as TodaysFeaturedProduct[]) || undefined;
-  }, [groceryHomeData, isBengali]);
+  }, [groceryHomeData, groceryCatalog, isBengali]);
 
   const freshPicksProducts = useMemo(() => {
-    const raw = groceryHomeData?.freshPicks || groceryHomeData?.freshProduce;
+    const raw =
+      (Array.isArray(groceryHomeData?.freshPicks) && groceryHomeData.freshPicks.length > 0)
+        ? groceryHomeData.freshPicks
+        : (groceryHomeData?.freshProduce || groceryCatalog?.slice(0, 8));
     return (mapGroceryProducts(raw, isBengali) as unknown as FreshPicksProduct[]) || undefined;
-  }, [groceryHomeData, isBengali]);
+  }, [groceryHomeData, groceryCatalog, isBengali]);
 
   const dailyEssentialsProducts = useMemo(() => {
-    const raw = groceryHomeData?.dailyEssentials || groceryHomeData?.staples;
+    const raw =
+      (Array.isArray(groceryHomeData?.dailyEssentials) && groceryHomeData.dailyEssentials.length > 0)
+        ? groceryHomeData.dailyEssentials
+        : (groceryHomeData?.staples || groceryCatalog?.slice(10, 18));
     return (mapGroceryProducts(raw, isBengali) as unknown as DailyEssentialsProduct[]) || undefined;
-  }, [groceryHomeData, isBengali]);
+  }, [groceryHomeData, groceryCatalog, isBengali]);
+
+  const specialSavingsData = useMemo(() => {
+    const settingsFd = groceryHomeData?.settings?.freshDeals || {};
+    const rawFd = groceryHomeData?.freshDeals || {};
+    const topBanner = rawFd.topBanner || {};
+
+    return {
+      title: 'Special Savings!',
+      titleBn: 'বিশেষ সঞ্চয়!',
+      subtitle: settingsFd.title || rawFd.title || topBanner.title,
+      subtitleBn: settingsFd.titleBn || rawFd.titleBn || topBanner.titleBn,
+      image: settingsFd.image || topBanner.image || rawFd.image,
+      discountUpTo: settingsFd.discountUpTo || rawFd.discountUpTo || 40,
+      badge: settingsFd.badge || rawFd.badge || 'BIG SALE',
+      badgeBn: settingsFd.badgeBn || rawFd.badgeBn || 'বিশাল ছাড়',
+      link: settingsFd.topBannerLink || topBanner.link,
+    };
+  }, [groceryHomeData]);
 
   if (isGroceryLoading && !groceryHomeData) {
     return <GrocerySkeleton />;
@@ -137,18 +202,41 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
         onAllCategoriesPress={() => handleCategoryClick()}
       />
 
-      {/* 3. Special Savings Promo Card Section */}
-      <GrocerySpecialSavings
-        data={groceryHomeData?.settings?.freshDeals || groceryHomeData?.bestDealsBanner}
-        onViewAllPress={onViewAllSavingsPress || (() => handleCategoryClick())}
-      />
+      {/* 3 & 4. Special Savings & HAPPY HOUR Section (Responsive Row on wide screens, stacked on mobile) */}
+      {isWideScreen ? (
+        <View className="flex-row items-stretch mx-4 my-6 gap-4">
+          <View style={{ width: 310 }}>
+            <GrocerySpecialSavings
+              data={specialSavingsData}
+              noMargin
+              onViewAllPress={onViewAllSavingsPress || (() => handleCategoryClick())}
+            />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <GroceryHappyHour
+              products={happyHourProducts}
+              noMargin
+              onAddToCart={onAddToCart}
+              onViewAllPress={() => handleCategoryClick()}
+            />
+          </View>
+        </View>
+      ) : (
+        <>
+          {/* 3. Special Savings Promo Card Section */}
+          <GrocerySpecialSavings
+            data={specialSavingsData}
+            onViewAllPress={onViewAllSavingsPress || (() => handleCategoryClick())}
+          />
 
-      {/* 4. HAPPY HOUR Flash Deals Section */}
-      <GroceryHappyHour
-        products={happyHourProducts}
-        onAddToCart={onAddToCart}
-        onViewAllPress={() => handleCategoryClick()}
-      />
+          {/* 4. HAPPY HOUR Flash Deals Section */}
+          <GroceryHappyHour
+            products={happyHourProducts}
+            onAddToCart={onAddToCart}
+            onViewAllPress={() => handleCategoryClick()}
+          />
+        </>
+      )}
 
       {/* 5. SNACKS, NOODLES & MORE Section */}
       <GrocerySnacksNoodles

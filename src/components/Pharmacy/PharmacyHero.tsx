@@ -465,15 +465,13 @@ export const PharmacyHero: React.FC<PharmacyHeroProps> = ({
           />
 
           {/* Pharmacy Pharmacist Showcase Illustration (Dynamic from API) */}
-          <Image
-            source={
-              heroImageUri
-                ? { uri: resolveImageUrl(heroImageUri) }
-                : require('../../assets/images/image (10).webp')
-            }
-            className="w-full h-80"
-            resizeMode="contain"
-          />
+          {heroImageUri ? (
+            <Image
+              source={{ uri: resolveImageUrl(heroImageUri) }}
+              className="w-full h-80"
+              resizeMode="contain"
+            />
+          ) : null}
         </View>
       </View>
     </View>

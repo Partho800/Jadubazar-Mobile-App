@@ -6,6 +6,7 @@ import { baseApi } from './baseApi';
 import { API_ENDPOINTS } from '../endpoints';
 
 export const orderApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     validateCart: builder.mutation<any, { items: any[] }>({
       query: (body) => ({
@@ -24,10 +25,67 @@ export const orderApi = baseApi.injectEndpoints({
     }),
 
     getOrders: builder.query<any[], void>({
-      query: () => ({
-        url: API_ENDPOINTS.ORDERS.BASE,
-        method: 'GET',
-      }),
+      async queryFn(_arg, _queryApi, _extraOptions, fetchWithBQ) {
+        const ordersResult = await fetchWithBQ({
+          url: API_ENDPOINTS.ORDERS.BASE,
+          method: 'GET',
+        });
+        if (ordersResult.error) return { error: ordersResult.error };
+
+        const rawData = ordersResult.data as any;
+        const rawList: any[] = Array.isArray(rawData)
+          ? rawData
+          : Array.isArray(rawData?.orders)
+          ? rawData.orders
+          : Array.isArray(rawData?.data)
+          ? rawData.data
+          : [];
+
+        // Enrich orders with item details if items array is missing in list response
+        const enrichedOrders = await Promise.all(
+          rawList.map(async (order: any) => {
+            if (Array.isArray(order.items) && order.items.length > 0) {
+              return order;
+            }
+            const orderKey = order.id || order.saleNumber;
+            if (!orderKey) return order;
+
+            try {
+              const detailResult = await fetchWithBQ({
+                url: API_ENDPOINTS.ORDERS.BY_ID(orderKey),
+                method: 'GET',
+              });
+              const detailData = detailResult.data as any;
+              const detailOrder = detailData?.order || detailData;
+              if (detailOrder && Array.isArray(detailOrder.items)) {
+                let formattedAddress = order.deliveryAddress;
+                if (detailOrder.deliveryAddress) {
+                  if (typeof detailOrder.deliveryAddress === 'string') {
+                    formattedAddress = detailOrder.deliveryAddress;
+                  } else if (typeof detailOrder.deliveryAddress === 'object') {
+                    const addr = detailOrder.deliveryAddress;
+                    const parts = [addr.addressLine || addr.address, addr.city, addr.district].filter(Boolean);
+                    formattedAddress = parts.length > 0 ? parts.join(', ') : (addr.recipientName || 'Dhaka, Bangladesh');
+                  }
+                }
+
+                return {
+                  ...order,
+                  items: detailOrder.items,
+                  deliveryAddress: formattedAddress,
+                  rawDeliveryAddress: detailOrder.deliveryAddress,
+                  notes: detailOrder.notes || order.notes,
+                };
+              }
+            } catch (e) {
+              // Ignore single detail failure and keep base order
+            }
+            return order;
+          })
+        );
+
+        return { data: enrichedOrders };
+      },
       providesTags: ['Orders'],
     }),
 
@@ -62,11 +120,63 @@ export const orderApi = baseApi.injectEndpoints({
       invalidatesTags: ['Orders', 'Cart'],
     }),
 
-    sendRiderMessage: builder.mutation<any, { orderId: string; message: string }>({
-      query: ({ orderId, message }) => ({
+    sendRiderMessage: builder.mutation<any, { orderId: string; message: string; imageUrl?: string }>({
+      query: ({ orderId, message, imageUrl }) => ({
         url: API_ENDPOINTS.ORDERS.RIDER_CHAT(orderId),
         method: 'POST',
-        body: { message },
+        body: { message, imageUrl },
+      }),
+      invalidatesTags: (_result, _error, { orderId }) => [{ type: 'Orders', id: `RIDER_CHAT_${orderId}` }],
+    }),
+
+    getRiderChat: builder.query<
+      {
+        success: boolean;
+        orderId: string;
+        saleNumber?: string;
+        rider?: any;
+        messages: Array<{
+          id: string;
+          orderId?: string;
+          senderId?: string;
+          recipientId?: string;
+          sender: 'user' | 'rider' | 'customer';
+          text?: string;
+          message?: string;
+          imageUrl?: string | null;
+          time?: string;
+          timestamp?: string;
+        }>;
+      },
+      string
+    >({
+      query: (orderId) => ({
+        url: API_ENDPOINTS.ORDERS.RIDER_CHAT(orderId),
+        method: 'GET',
+      }),
+      providesTags: (_result, _error, orderId) => [{ type: 'Orders', id: `RIDER_CHAT_${orderId}` }],
+    }),
+
+    getOrderTracking: builder.query<any, string>({
+      query: (orderId) => ({
+        url: API_ENDPOINTS.ORDERS.TRACKING(orderId),
+        method: 'GET',
+      }),
+      providesTags: (_result, _error, orderId) => [{ type: 'Orders', id: `TRACKING_${orderId}` }],
+    }),
+
+    getRiders: builder.query<{ success: boolean; assignedRiders: any[]; deliveryPartners: any[] }, void>({
+      query: () => ({
+        url: API_ENDPOINTS.RIDERS.BASE,
+        method: 'GET',
+      }),
+      providesTags: ['Orders'],
+    }),
+
+    getOrderInvoice: builder.query<any, { orderId: string; format?: 'json' | 'html' }>({
+      query: ({ orderId, format = 'json' }) => ({
+        url: API_ENDPOINTS.ORDERS.INVOICE(orderId, format),
+        method: 'GET',
       }),
     }),
   }),
@@ -81,4 +191,9 @@ export const {
   useGetRiderByOrderQuery,
   useCreateOrderMutation,
   useSendRiderMessageMutation,
+  useGetRiderChatQuery,
+  useGetOrderTrackingQuery,
+  useGetRidersQuery,
+  useGetOrderInvoiceQuery,
+  useLazyGetOrderInvoiceQuery,
 } = orderApi;

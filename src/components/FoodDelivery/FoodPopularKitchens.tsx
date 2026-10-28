@@ -79,43 +79,6 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
             JaduBazar Kitchen
           </Text>
         </View>
-
-        {/* Circular Scroll Buttons Container */}
-        <View className="flex-row items-center gap-1.5 shrink-0">
-          <View
-            className={`flex-row items-center rounded-full border p-1 shadow-xs ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100/90 border-slate-200'
-            }`}
-          >
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollPrev}
-              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center shadow-xs ${
-                isDarkMode ? 'bg-slate-800' : 'bg-white'
-              }`}
-            >
-              <Ionicons
-                name="chevron-back"
-                size={16}
-                color={isDarkMode ? '#CBD5E1' : '#334155'}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollNext}
-              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center shadow-xs ml-1 ${
-                isDarkMode ? 'bg-slate-800' : 'bg-white'
-              }`}
-            >
-              <Ionicons
-                name="chevron-forward"
-                size={16}
-                color={isDarkMode ? '#CBD5E1' : '#334155'}
-              />
-            </TouchableOpacity>
-          </View>
-        </View>
       </View>
 
       {/* 2. Horizontal Cards ScrollView */}

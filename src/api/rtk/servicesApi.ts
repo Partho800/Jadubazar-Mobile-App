@@ -54,6 +54,7 @@ export interface ServicesHomeData {
 }
 
 export const servicesApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     getServicesHome: builder.query<ServicesHomeData, void>({
       query: () => ({

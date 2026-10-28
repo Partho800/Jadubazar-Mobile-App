@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
@@ -43,7 +43,6 @@ const getSafeString = (val: any): string => {
 };
 
 export const ProductDetailView: React.FC = () => {
-  const navigation = useNavigation<any>();
   const { isDarkMode, theme } = useTheme();
   const { isBangla, t } = useLanguage();
   const { user, isLoggedIn } = useUser();
@@ -109,6 +108,7 @@ export const ProductDetailView: React.FC = () => {
   // Customer Reviews State
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [selectedRating, setSelectedRating] = useState(5);
+  const [reviewHeadline, setReviewHeadline] = useState('');
   const [reviewComment, setReviewComment] = useState('');
   const [reviewerName, setReviewerName] = useState('');
   const [submitSuccess, setSubmitSuccess] = useState(false);
@@ -272,26 +272,37 @@ export const ProductDetailView: React.FC = () => {
     }
 
     try {
-      await submitReviewMutation({
+      const res: any = await submitReviewMutation({
         productId: String(productId),
         productTitle: product.title,
         restaurantId: restaurantName ? String(restaurantName) : undefined,
         restaurantName: restaurantName,
         category: categoryName.toLowerCase(),
         rating: selectedRating,
+        headline: reviewHeadline.trim() || undefined,
         comment: reviewComment.trim(),
         userName: reviewerName.trim() || user?.name || (isBangla ? 'ভেরিফাইড ক্রেতা' : 'Verified Buyer'),
         userId: user?.id,
       }).unwrap();
 
       setShowReviewForm(false);
+      setReviewHeadline('');
       setReviewComment('');
       setSelectedRating(5);
       setSubmitSuccess(true);
       setTimeout(() => setSubmitSuccess(false), 5000);
       refetchReviews();
-    } catch (err) {
+
+      Alert.alert(
+        isBangla ? 'ধন্যবাদ!' : 'Thank you!',
+        res?.message || (isBangla ? 'আপনার রিভিউ সফলভাবে জমা হয়েছে।' : 'Your review has been submitted successfully.')
+      );
+    } catch (err: any) {
       console.warn('Failed to submit review:', err);
+      Alert.alert(
+        isBangla ? 'ত্রুটি' : 'Error',
+        err?.data?.message || err?.message || (isBangla ? 'রিভিউ সাবমিট করা যায়নি।' : 'Failed to submit review.')
+      );
     }
   };
 
@@ -385,7 +396,7 @@ export const ProductDetailView: React.FC = () => {
     }
 
     closeProductDetails();
-    navigation.navigate('CheckoutTab');
+    rootNavigate('CheckoutTab');
   };
 
   if (!selectedProduct) {
@@ -1091,6 +1102,28 @@ export const ProductDetailView: React.FC = () => {
                     />
                   </View>
 
+                  {/* Headline Input */}
+                  <View className="mb-3">
+                    <Text
+                      style={{ color: isDarkMode ? '#CBD5E1' : '#334155' }}
+                      className="text-xs font-bold mb-1.5"
+                    >
+                      {isBangla ? 'রিভিউ শিরোনাম (ঐচ্ছিক)' : 'Headline (Optional)'}
+                    </Text>
+                    <TextInput
+                      value={reviewHeadline}
+                      onChangeText={setReviewHeadline}
+                      placeholder={isBangla ? 'যেমন: খুব ভালো কোয়ালিটি' : 'e.g. Great quality product'}
+                      placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                      style={{
+                        backgroundColor: isDarkMode ? '#020617' : '#F8FAFC',
+                        borderColor: isDarkMode ? '#334155' : '#CBD5E1',
+                        color: isDarkMode ? '#F8FAFC' : '#0F172A',
+                      }}
+                      className="h-11 px-3.5 rounded-xl border text-xs font-semibold"
+                    />
+                  </View>
+
                   {/* Review Textarea */}
                   <View className="mb-4">
                     <Text
@@ -1243,6 +1276,16 @@ export const ProductDetailView: React.FC = () => {
                         ))}
                       </View>
 
+                      {/* Review Headline */}
+                      {review.headline ? (
+                        <Text
+                          style={{ color: isDarkMode ? '#F8FAFC' : '#0F172A' }}
+                          className="text-xs font-black mb-1"
+                        >
+                          {review.headline}
+                        </Text>
+                      ) : null}
+
                       {/* Review Comment */}
                       <Text
                         style={{ color: isDarkMode ? '#CBD5E1' : '#334155' }}
@@ -1250,6 +1293,20 @@ export const ProductDetailView: React.FC = () => {
                       >
                         {review.comment}
                       </Text>
+
+                      {/* Attached Images */}
+                      {Array.isArray(review.images) && review.images.length > 0 && (
+                        <View className="flex-row flex-wrap gap-2 mb-3">
+                          {review.images.map((imgUri, idx) => (
+                            <Image
+                              key={idx}
+                              source={{ uri: resolveImageUrl(imgUri) }}
+                              style={{ width: 56, height: 56, borderRadius: 10 }}
+                              resizeMode="cover"
+                            />
+                          ))}
+                        </View>
+                      )}
 
                       {/* Helpful Button */}
                       <TouchableOpacity

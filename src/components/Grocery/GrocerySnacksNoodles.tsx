@@ -122,39 +122,8 @@ export const GrocerySnacksNoodles: React.FC<GrocerySnacksNoodlesProps> = ({
           </View>
         </View>
 
-        {/* Right Side: Prev / Next 1-Card Step Arrows & View All Button */}
-        <View className="flex-row items-center gap-1.5 shrink-0">
-          {/* Scroll Prev (<) */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleScrollPrev}
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border items-center justify-center shadow-xs ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
-            }`}
-          >
-            <Ionicons
-              name="chevron-back"
-              size={16}
-              color={isDarkMode ? '#94A3B8' : '#475569'}
-            />
-          </TouchableOpacity>
-
-          {/* Scroll Next (>) */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleScrollNext}
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border items-center justify-center shadow-xs ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
-            }`}
-          >
-            <Ionicons
-              name="chevron-forward"
-              size={16}
-              color={isDarkMode ? '#94A3B8' : '#475569'}
-            />
-          </TouchableOpacity>
-
-          {/* View All Button */}
+        {/* Right Side: View All Button */}
+        <View className="flex-row items-center shrink-0">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onViewAllPress}

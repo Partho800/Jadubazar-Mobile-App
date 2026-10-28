@@ -13,10 +13,6 @@ import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
 import { resolveImageUrl } from '../../api/config';
 
-// High-resolution fallback image link of professional service technician in uniform
-const FALLBACK_TECHNICIAN_IMAGE =
-  'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1200&q=80';
-
 interface ServicesHeroProps {
   banner?: any;
   onExploreServicesPress?: () => void;
@@ -50,14 +46,12 @@ export const ServicesHero: React.FC<ServicesHeroProps> = ({
     : (banner?.ctaPrimary?.label || banner?.ctaPrimary?.labelBn || (t('exploreServices') !== 'exploreServices' ? t('exploreServices') : 'EXPLORE SERVICES'));
 
   const rawBg = banner?.bgImage;
-  const heroImageUri = (rawBg && !rawBg.includes('bangladeshi_technician.jpg'))
-    ? resolveImageUrl(rawBg)
-    : FALLBACK_TECHNICIAN_IMAGE;
+  const heroImageUri = rawBg ? resolveImageUrl(rawBg) : '';
 
   return (
     <View className="w-full overflow-hidden relative">
       <ImageBackground
-        source={{ uri: heroImageUri || FALLBACK_TECHNICIAN_IMAGE }}
+        source={heroImageUri ? { uri: heroImageUri } : (undefined as any)}
         style={{ width: '100%', minHeight: 440 }}
         imageStyle={{ width: '100%', height: '100%', resizeMode: 'cover' }}
         resizeMode="cover"
@@ -145,10 +139,10 @@ export const ServicesHero: React.FC<ServicesHeroProps> = ({
             </View>
 
             {/* Right Column: Professional Technician Image Card */}
-            {isWide ? (
+            {isWide && heroImageUri ? (
               <View className="w-[380px] h-[340px] rounded-3xl overflow-hidden shadow-2xl border-4 border-white dark:border-slate-800 bg-slate-900 shrink-0">
                 <Image
-                  source={{ uri: heroImageUri || FALLBACK_TECHNICIAN_IMAGE }}
+                  source={{ uri: heroImageUri }}
                   className="w-full h-full"
                   resizeMode="cover"
                 />

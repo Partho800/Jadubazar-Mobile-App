@@ -73,9 +73,7 @@ export const GroceryHero: React.FC<GroceryHeroProps> = ({
       : defaultFeatures;
 
   const resolvedBgImage = banner?.bgImage ? resolveImageUrl(banner.bgImage) : null;
-  const imageSource = resolvedBgImage
-    ? { uri: resolvedBgImage }
-    : require('../../assets/images/grocery-hero-bg.jpg');
+  const imageSource = resolvedBgImage ? { uri: resolvedBgImage } : undefined;
 
   const bannerBadge = isBengali
     ? banner?.badgeBn || banner?.badge || t('eatFreshLiveHealthy')

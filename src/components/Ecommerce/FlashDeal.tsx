@@ -5,7 +5,7 @@ import {
   ScrollView,
   Image,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -44,7 +44,6 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
   title,
   countdown,
 }) => {
-  const navigation = useNavigation<any>();
   const { setActiveCategory } = useCategory();
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
@@ -53,7 +52,7 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
   const handleViewAll = () => {
     setActiveCategory('ecommerce');
     try {
-      navigation.navigate('OffersTab');
+      rootNavigate('OffersTab');
     } catch (e) {}
   };
 
@@ -108,7 +107,7 @@ const DEFAULT_FLASH_PRODUCTS: DealProduct[] = [
     originalPrice: '৳155,000',
     salePrice: '৳125,000',
     rating: 5,
-    image: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=600&q=80',
+    image: '',
   },
   {
     id: 'p2',
@@ -118,7 +117,7 @@ const DEFAULT_FLASH_PRODUCTS: DealProduct[] = [
     originalPrice: '৳45,000',
     salePrice: '৳28,500',
     rating: 5,
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+    image: '',
   },
   {
     id: 'p3',
@@ -128,7 +127,7 @@ const DEFAULT_FLASH_PRODUCTS: DealProduct[] = [
     originalPrice: '৳38,000',
     salePrice: '৳29,900',
     rating: 5,
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+    image: '',
   },
   {
     id: 'p4',
@@ -138,7 +137,7 @@ const DEFAULT_FLASH_PRODUCTS: DealProduct[] = [
     originalPrice: '৳6,500',
     salePrice: '৳4,800',
     rating: 5,
-    image: 'https://images.unsplash.com/photo-1627123424574-724758594e93?auto=format&fit=crop&w=600&q=80',
+    image: '',
   },
 ];
 
@@ -267,12 +266,18 @@ const DEFAULT_FLASH_PRODUCTS: DealProduct[] = [
                 style={{ borderTopLeftRadius: 14, borderTopRightRadius: 14 }}
                 className="w-full h-[135px] overflow-hidden relative"
               >
-                <Image
-                  source={typeof prod.image === 'string' ? { uri: prod.image } : prod.image}
-                  style={{ width: '100%', height: '100%' }}
-                  className="w-full h-full"
-                  resizeMode="cover"
-                />
+                {prod.image ? (
+                  <Image
+                    source={typeof prod.image === 'string' ? { uri: prod.image } : prod.image}
+                    style={{ width: '100%', height: '100%' }}
+                    className="w-full h-full"
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View className="w-full h-full items-center justify-center bg-slate-100 dark:bg-slate-700">
+                    <Ionicons name="cube-outline" size={32} color={isDarkMode ? '#94A3B8' : '#64748B'} />
+                  </View>
+                )}
               </View>
 
               <View className="flex-1 justify-between p-3 pt-2">

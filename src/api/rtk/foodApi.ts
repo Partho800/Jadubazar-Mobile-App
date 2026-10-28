@@ -13,6 +13,7 @@ import {
 } from '../services/food.service';
 
 export const foodApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     getFoodHome: builder.query<any, void>({
       query: () => ({

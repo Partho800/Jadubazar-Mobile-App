@@ -26,8 +26,9 @@ import { AppText as Text } from '../../components/common/AppText';
 import { addressService } from '../../api/services/address.service';
 import { useGetAddressesQuery } from '../../api/rtk/addressApi';
 import { useValidateCouponMutation, useCreateOrderMutation } from '../../api/rtk/orderApi';
-import { useInitiatePaymentMutation } from '../../api/rtk/paymentApi';
+import { useInitiatePaymentMutation, usePaymentCallbackMutation } from '../../api/rtk/paymentApi';
 import { PaymentGatewayModal } from '../../components/Checkout/PaymentGatewayModal';
+import { resolveImageUrl } from '../../api/config';
 
 export const CheckoutScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -41,6 +42,7 @@ export const CheckoutScreen: React.FC = () => {
   const [validateCouponMutation] = useValidateCouponMutation();
   const [createOrderMutation, { isLoading: isCreatingOrder }] = useCreateOrderMutation();
   const [initiatePaymentMutation] = useInitiatePaymentMutation();
+  const [paymentCallbackMutation] = usePaymentCallbackMutation();
 
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
   const [paymentSession, setPaymentSession] = useState<{
@@ -194,11 +196,7 @@ export const CheckoutScreen: React.FC = () => {
     let items = cartStore.getItems();
     const validItems = items.map((item) => ({
       ...item,
-      image:
-        item.image && item.image.trim() !== '' && !item.image.includes('83865001e8ac')
-          ? item.image
-          : (item as any).imageUrl ||
-            'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=500&q=80',
+      image: resolveImageUrl(item.image || (item as any).imageUrl) || '',
     }));
 
     setCartItems(validItems);
@@ -207,11 +205,7 @@ export const CheckoutScreen: React.FC = () => {
     return cartStore.subscribe(() => {
       const currentItems = cartStore.getItems().map((item) => ({
         ...item,
-        image:
-          item.image && item.image.trim() !== '' && !item.image.includes('83865001e8ac')
-            ? item.image
-            : (item as any).imageUrl ||
-              'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=500&q=80',
+        image: resolveImageUrl(item.image || (item as any).imageUrl) || '',
       }));
       setCartItems(currentItems);
       setSelectedItemIds((prev) => prev.filter((id) => currentItems.some((i) => i.id === id)));
@@ -405,18 +399,29 @@ export const CheckoutScreen: React.FC = () => {
 
     // 1. If Cash on Delivery (COD), place order directly
     if (paymentMethod === 'cod') {
+      let finalOrderId = newOrderId;
       try {
-        createOrderMutation({
+        const serverRes = await createOrderMutation({
           ...orderPayload,
           paymentStatus: 'pending',
-        }).catch((e) => console.log('[Checkout] createOrder background dispatch note:', e));
-      } catch (e) {}
+        }).unwrap();
+
+        if (serverRes?.order?.saleNumber) {
+          finalOrderId = serverRes.order.saleNumber;
+        } else if (serverRes?.orders?.[0]?.saleNumber) {
+          finalOrderId = serverRes.orders[0].saleNumber;
+        } else if (serverRes?.order?.id) {
+          finalOrderId = serverRes.order.id;
+        }
+      } catch (e) {
+        console.log('[Checkout] createOrder background dispatch note:', e);
+      }
 
       cartStore.clearCart();
 
       try {
         navigation.navigate('OrderSuccessTab', {
-          orderId: newOrderId,
+          orderId: finalOrderId,
           totalAmount: finalAmount,
           paymentMethod: 'cod',
           paymentStatus: 'pending',
@@ -461,7 +466,7 @@ export const CheckoutScreen: React.FC = () => {
     }
   };
 
-  const handlePaymentSuccess = (result: { transactionId: string; paymentMethod: string }) => {
+  const handlePaymentSuccess = async (result: { transactionId: string; paymentMethod: string }) => {
     setIsPaymentModalOpen(false);
 
     const deliveryAddr =
@@ -471,12 +476,13 @@ export const CheckoutScreen: React.FC = () => {
         ? detectedAddress
         : customAddress;
 
-    const currentOrderId = paymentSession?.orderId || `JB-${Math.floor(100000 + Math.random() * 900000)}`;
+    const fallbackOrderId = paymentSession?.orderId || `JB-${Math.floor(100000 + Math.random() * 900000)}`;
+    let finalOrderId = fallbackOrderId;
 
     // Dispatch live order creation to ERP backend with verified 'paid' status and transaction ID
     try {
-      createOrderMutation({
-        orderId: currentOrderId,
+      const serverRes = await createOrderMutation({
+        orderId: fallbackOrderId,
         items: selectedItems.map((item) => ({
           id: item.id,
           name: item.name,
@@ -497,14 +503,38 @@ export const CheckoutScreen: React.FC = () => {
         discount: appliedDiscount,
         total: grandTotal,
         notes: orderNotes.trim() || undefined,
-      }).catch((e) => console.log('[Checkout] createOrder background dispatch note:', e));
-    } catch (e) {}
+      }).unwrap();
+
+      if (serverRes?.order?.saleNumber) {
+        finalOrderId = serverRes.order.saleNumber;
+      } else if (serverRes?.orders?.[0]?.saleNumber) {
+        finalOrderId = serverRes.orders[0].saleNumber;
+      } else if (serverRes?.order?.id) {
+        finalOrderId = serverRes.order.id;
+      }
+    } catch (e) {
+      console.log('[Checkout] createOrder background dispatch note:', e);
+    }
+
+    // Automatically notify payment callback on server so /payment/status/:orderId is 100% in sync
+    try {
+      await paymentCallbackMutation({
+        orderId: finalOrderId,
+        transactionId: result.transactionId,
+        paymentMethod: result.paymentMethod,
+        status: 'success',
+        amount: grandTotal,
+        currency: 'BDT',
+      }).unwrap();
+    } catch (e) {
+      console.log('[Checkout] paymentCallback sync note:', e);
+    }
 
     cartStore.clearCart();
 
     try {
       navigation.navigate('OrderSuccessTab', {
-        orderId: currentOrderId,
+        orderId: finalOrderId,
         totalAmount: grandTotal,
         transactionId: result.transactionId,
         paymentMethod: result.paymentMethod,
@@ -1166,16 +1196,19 @@ export const CheckoutScreen: React.FC = () => {
                   <View className={`w-12 h-12 rounded-xl overflow-hidden items-center justify-center border ${
                     isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
                   }`}>
-                    <Image
-                      source={{
-                        uri:
-                          item.image ||
-                          (item as any).imageUrl ||
-                          'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=500&q=80',
-                      }}
-                      style={{ width: 48, height: 48 }}
-                      resizeMode="cover"
-                    />
+                    {item.image ? (
+                      <Image
+                        source={{ uri: resolveImageUrl(item.image) }}
+                        style={{ width: 48, height: 48 }}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <Ionicons
+                        name="bag-handle-outline"
+                        size={22}
+                        color={isDarkMode ? '#64748B' : '#94A3B8'}
+                      />
+                    )}
                   </View>
 
                   <View className="flex-1 px-2.5">

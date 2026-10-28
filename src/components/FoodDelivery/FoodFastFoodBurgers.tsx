@@ -23,7 +23,7 @@ const BURGER_PRODUCTS: FoodItem[] = [
     id: 'burg1',
     brand: 'BURGER KING',
     title: 'Monster Smokey Beef Burger',
-    imageUrl: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '15% OFF',
     rating: 4.8,
     reviewsCount: 280,
@@ -35,7 +35,7 @@ const BURGER_PRODUCTS: FoodItem[] = [
     id: 'burg2',
     brand: 'KFC BD',
     title: 'Zinger Burger & Fries Combo',
-    imageUrl: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '12% OFF',
     rating: 4.7,
     reviewsCount: 350,
@@ -47,7 +47,7 @@ const BURGER_PRODUCTS: FoodItem[] = [
     id: 'burg3',
     brand: 'PIZZA HUT',
     title: 'Loaded Chicken Supreme Pizza (8")',
-    imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '20% OFF',
     rating: 4.8,
     reviewsCount: 490,
@@ -59,7 +59,7 @@ const BURGER_PRODUCTS: FoodItem[] = [
     id: 'burg4',
     brand: 'TASTEBUD',
     title: 'Loaded Cheese French Fries',
-    imageUrl: 'https://images.unsplash.com/photo-1576107232684-1279f3908594?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '10% OFF',
     rating: 4.6,
     reviewsCount: 120,
@@ -114,41 +114,7 @@ export const FoodFastFoodBurgers: React.FC<FoodFastFoodBurgersProps> = ({
           🍔 {t('fastFoodBurgersTitle')}
         </Text>
 
-        <View className="flex-row items-center gap-1 sm:gap-1.5 shrink-0">
-          <View
-            className={`flex-row items-center rounded-full border p-0.5 shadow-xs ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100/80 border-slate-200'
-            }`}
-          >
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollPrev}
-              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full items-center justify-center ${
-                isDarkMode ? 'bg-slate-800' : 'bg-white shadow-xs'
-              }`}
-            >
-              <Ionicons
-                name="chevron-back"
-                size={14}
-                color={isDarkMode ? '#94A3B8' : '#475569'}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollNext}
-              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full items-center justify-center ${
-                isDarkMode ? 'bg-slate-800' : 'bg-white shadow-xs'
-              }`}
-            >
-              <Ionicons
-                name="chevron-forward"
-                size={14}
-                color={isDarkMode ? '#94A3B8' : '#475569'}
-              />
-            </TouchableOpacity>
-          </View>
-
+        <View className="flex-row items-center shrink-0">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onViewAllPress}
@@ -227,11 +193,17 @@ export const FoodFastFoodBurgers: React.FC<FoodFastFoodBurgersProps> = ({
                   />
                 </TouchableOpacity>
 
-              <Image
-                source={{ uri: item.imageUrl }}
-                className="w-full h-full"
-                resizeMode="cover"
-              />
+              {item.imageUrl ? (
+                <Image
+                  source={{ uri: item.imageUrl }}
+                  className="w-full h-full"
+                  resizeMode="cover"
+                />
+              ) : (
+                <View className="w-full h-full items-center justify-center bg-slate-100 dark:bg-slate-800">
+                  <Ionicons name="fast-food-outline" size={32} color="#EA580C" />
+                </View>
+              )}
             </View>
 
             <View className="p-3 pt-2.5 pb-3 justify-between flex-1">

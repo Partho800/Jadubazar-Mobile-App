@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -23,12 +23,14 @@ import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
 import { RiderChatModal } from '../../components/order/RiderChatModal';
 import { wishlistStore } from '../../store/wishlistStore';
-import { reviewService, formatReviewDate } from '../../api/services/review.service';
+import { reviewService, formatReviewDate, toBanglaNumber } from '../../api/services/review.service';
 import { DefaultUserAvatar } from '../../components/common/DefaultUserAvatar';
+import { resolveImageUrl } from '../../api/config';
 import { storage } from '../../storage/storage';
 import { authService } from '../../api/services/auth.service';
 import { addressService } from '../../api/services/address.service';
 import { useChangePasswordMutation } from '../../api/rtk/authApi';
+import { useGetRidersQuery, useGetOrdersQuery } from '../../api/rtk/orderApi';
 import {
   useGetAddressesQuery,
   useAddAddressMutation,
@@ -89,7 +91,7 @@ export const ProfileScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { openMenuDrawer } = useMenuDrawer();
-  const { user, updateUser } = useUser();
+  const { user, updateUser, saveProfileToServer, refreshUserProfile, isLoggedIn } = useUser();
   const { activeCategoryColor } = useCategory();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
@@ -110,6 +112,24 @@ export const ProfileScreen: React.FC = () => {
   const [userReviews, setUserReviews] = useState<UserReviewItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [wishlistCount, setWishlistCount] = useState<number>(wishlistStore.getItems().length);
+
+  // Live Orders RTK Query for Profile stats and Recent Orders
+  const { data: myOrdersData, refetch: refetchOrders } = useGetOrdersQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
+
+  const ordersList: any[] = useMemo(() => {
+    if (Array.isArray(myOrdersData)) return myOrdersData;
+    if (Array.isArray((myOrdersData as any)?.orders)) return (myOrdersData as any).orders;
+    if (Array.isArray((myOrdersData as any)?.data)) return (myOrdersData as any).data;
+    return [];
+  }, [myOrdersData]);
+
+  useEffect(() => {
+    if (isFocused) {
+      refetchOrders();
+    }
+  }, [isFocused, refetchOrders]);
 
   useEffect(() => {
     setWishlistCount(wishlistStore.getItems().length);
@@ -163,6 +183,35 @@ export const ProfileScreen: React.FC = () => {
   const [updateAddressMutation] = useUpdateAddressMutation();
   const [deleteAddressMutation] = useDeleteAddressMutation();
   const [setDefaultAddressMutation] = useSetDefaultAddressMutation();
+  const { data: liveRidersData } = useGetRidersQuery(undefined, { skip: !user });
+
+  // Sync assigned delivery riders from live backend /riders API
+  useEffect(() => {
+    if (liveRidersData?.assignedRiders && Array.isArray(liveRidersData.assignedRiders) && liveRidersData.assignedRiders.length > 0) {
+      setDeliveryOrders(
+        liveRidersData.assignedRiders.map((item: any) => ({
+          id: item.saleNumber || item.orderId || 'ORD-1001',
+          date: item.date || 'Today',
+          status: (item.orderStatus === 'DELIVERED' ? 'completed' : 'active') as any,
+          statusLabelEn: item.orderStatus || 'Out for Delivery',
+          statusLabelBn: item.orderStatus === 'DELIVERED' ? 'ডেলিভারি সম্পন্ন' : 'ডেলিভারি চলমান',
+          totalAmount: item.totalAmount || item.amount || 0,
+          itemsSummary: item.itemsSummary || 'Order Package',
+          deliveryAddress: item.address || 'Dhaka, Bangladesh',
+          rider: item.rider
+            ? {
+                name: item.rider.name,
+                rating: item.rider.rating || 4.9,
+                phone: item.rider.phone || '+880 1700-000000',
+                vehicleInfo: item.rider.vehicle || 'Delivery Motorbike',
+                photoUrl: resolveImageUrl(item.rider.avatar || item.rider.photoUrl || ''),
+                deliveryCount: '50+ deliveries',
+              }
+            : undefined,
+        }))
+      );
+    }
+  }, [liveRidersData]);
 
   // Saved Addresses State (Populated from backend API with offline cache)
   const [savedAddresses, setSavedAddresses] = useState<SavedAddressItem[]>([]);
@@ -322,6 +371,7 @@ export const ProfileScreen: React.FC = () => {
   const [phone, setPhone] = useState(user.phone);
   const [dob, setDob] = useState(user.dateOfBirth);
   const [address, setAddress] = useState(user.address);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Change Password State
   const [isChangePasswordModalVisible, setIsChangePasswordModalVisible] = useState(false);
@@ -369,25 +419,45 @@ export const ProfileScreen: React.FC = () => {
     }
   };
 
-  // Track whether initial values have been synced from user profile
-  const initialSyncDone = useRef(false);
-  const lastUserId = useRef(user.id);
-
+  // Synchronize form fields whenever user profile data updates (e.g. from backend / web)
   useEffect(() => {
-    // Only sync if initial load or if user account switched, never wipe active user edits
-    const userSwitched = lastUserId.current !== user.id;
-    if (!initialSyncDone.current || userSwitched) {
-      if (user.id || user.name || user.email || user.address) {
-        initialSyncDone.current = true;
-        lastUserId.current = user.id;
-        setFullName((prev) => (prev ? prev : (user.name && user.name !== 'User' ? user.name : '')));
-        setEmail((prev) => (prev ? prev : user.email || ''));
-        setPhone((prev) => (prev ? prev : user.phone || ''));
-        setDob((prev) => (prev ? prev : user.dateOfBirth || ''));
-        setAddress((prev) => (prev ? prev : user.address || ''));
-      }
+    if (user.name && user.name !== 'User') {
+      setFullName((prev) => {
+        // If empty or matches email prefix or user id, populate with real name
+        if (!prev || prev === user.id || prev === user.email?.split('@')[0]) {
+          return user.name;
+        }
+        return prev;
+      });
     }
-  }, [user.id]);
+    if (user.phone) {
+      setPhone((prev) => (!prev ? user.phone : prev));
+    }
+    if (user.dateOfBirth) {
+      setDob((prev) => (!prev ? user.dateOfBirth : prev));
+    }
+    if (user.address) {
+      setAddress((prev) => (!prev ? user.address : prev));
+    }
+    if (user.email) {
+      setEmail((prev) => (!prev ? user.email : prev));
+    }
+  }, [user.name, user.phone, user.dateOfBirth, user.address, user.email, user.id]);
+
+  // When Profile screen is opened or focused, fetch fresh live profile from ERP server
+  useEffect(() => {
+    if (isFocused && isLoggedIn) {
+      refreshUserProfile().then((fresh) => {
+        if (fresh) {
+          if (fresh.name && fresh.name !== 'User') setFullName(fresh.name);
+          if (fresh.phone) setPhone(fresh.phone);
+          if (fresh.dateOfBirth) setDob(fresh.dateOfBirth);
+          if (fresh.address) setAddress(fresh.address);
+          if (fresh.email) setEmail(fresh.email);
+        }
+      });
+    }
+  }, [isFocused, isLoggedIn]);
 
   // Attempt to restore any cached name, email, or phone if current profile is missing them
   useEffect(() => {
@@ -421,25 +491,41 @@ export const ProfileScreen: React.FC = () => {
     }
   }, [isFocused, route?.params?.viewMode, route?.params?.timestamp]);
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     const cleanFullName = fullName.trim();
     const cleanEmail = email.trim();
     const cleanPhone = phone.trim();
+    const cleanDob = dob.trim();
+    const cleanAddress = address.trim();
 
-    updateUser({
-      name: cleanFullName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      dateOfBirth: dob.trim(),
-      address: address.trim(),
-      savedAddressesCount: savedAddresses.length,
-    });
-    Alert.alert(
-      isBangla ? 'প্রোফাইল আপডেট হয়েছে' : 'Profile Updated',
-      isBangla
-        ? 'আপনার প্রোফাইলের নতুন তথ্য সফলভাবে সংরক্ষিত হয়েছে।'
-        : 'Your profile details have been updated successfully!'
-    );
+    setIsSavingProfile(true);
+    try {
+      await saveProfileToServer({
+        name: cleanFullName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        dateOfBirth: cleanDob,
+        address: cleanAddress,
+        savedAddressesCount: savedAddresses.length,
+      });
+
+      Alert.alert(
+        isBangla ? 'প্রোফাইল আপডেট হয়েছে' : 'Profile Updated',
+        isBangla
+          ? 'আপনার প্রোফাইলের নতুন তথ্য সফলভাবে সংরক্ষিত হয়েছে এবং সার্ভারের সাথে সিন্ক হয়েছে।'
+          : 'Your profile details have been saved and synced with the server successfully!'
+      );
+    } catch (err: any) {
+      console.warn('Save profile error:', err);
+      Alert.alert(
+        isBangla ? 'সতর্কতা' : 'Notice',
+        isBangla
+          ? 'প্রোফাইল ডিভাইসে সংরক্ষিত হয়েছে, তবে সার্ভারে সিঙ্ক করতে সমস্যা হয়েছে।'
+          : 'Profile saved locally, but server sync failed. Please check your connection.'
+      );
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const handleOpenChat = (orderId: string, riderName: string) => {
@@ -877,7 +963,7 @@ export const ProfileScreen: React.FC = () => {
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
-                    0
+                    {isBangla ? toBanglaNumber(ordersList.length) : ordersList.length}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -912,7 +998,7 @@ export const ProfileScreen: React.FC = () => {
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
-                    0
+                    {isBangla ? toBanglaNumber(ordersList.length) : ordersList.length}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -1015,24 +1101,99 @@ export const ProfileScreen: React.FC = () => {
                 </TouchableOpacity>
               </View>
 
-              {/* Empty State */}
-              <View className="items-center justify-center py-8 gap-2">
-                <View
-                  className={`w-14 h-14 rounded-2xl items-center justify-center mb-1 ${
-                    isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
-                  }`}
-                >
-                  <Ionicons name="receipt-outline" size={28} color={isDarkMode ? '#475569' : '#94A3B8'} />
+              {/* Orders List or Empty State */}
+              {ordersList.length > 0 ? (
+                <View className="gap-2.5">
+                  {ordersList.slice(0, 3).map((ord: any) => {
+                    const orderNum = ord.saleNumber || ord.orderNumber || ord.orderId || String(ord.id || '').slice(-6).toUpperCase();
+                    const orderDate = ord.createdAt ? new Date(ord.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : (ord.date || 'Today');
+                    const isConfirmed = ord.status === 'CONFIRMED' || ord.status === 'DELIVERED';
+                    const statusText = ord.status === 'CONFIRMED'
+                      ? (isBangla ? 'নিশ্চিত করা হয়েছে' : 'Confirmed')
+                      : ord.status === 'DELIVERED'
+                      ? (isBangla ? 'ডেলিভারি সম্পন্ন' : 'Delivered')
+                      : ord.status === 'CANCELLED'
+                      ? (isBangla ? 'বাতিল' : 'Cancelled')
+                      : (isBangla ? 'প্রক্রিয়াধীন' : 'Processing');
+
+                    const firstItemImage = ord.items?.[0]?.image ? resolveImageUrl(ord.items[0].image) : '';
+
+                    return (
+                      <TouchableOpacity
+                        key={ord.id || orderNum}
+                        activeOpacity={0.8}
+                        onPress={() => navigation.navigate('OrdersTab')}
+                        className={`p-3 rounded-xl border flex-row items-center justify-between ${
+                          isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <View className="flex-row items-center gap-3">
+                          {firstItemImage ? (
+                            <Image
+                              source={{ uri: firstItemImage }}
+                              className="w-10 h-10 rounded-xl bg-slate-200"
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <View
+                              className={`w-10 h-10 rounded-xl items-center justify-center ${
+                                isConfirmed ? 'bg-emerald-500/10' : 'bg-amber-500/10'
+                              }`}
+                            >
+                              <Ionicons
+                                name="receipt"
+                                size={20}
+                              color={isConfirmed ? '#10B981' : '#F59E0B'}
+                            />
+                            </View>
+                          )}
+                          <View>
+                            <View className="flex-row items-center gap-2">
+                              <Text className={`text-xs font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                {orderNum}
+                              </Text>
+                              <View className={`px-2 py-0.5 rounded-md ${isConfirmed ? 'bg-emerald-500/15' : 'bg-amber-500/15'}`}>
+                                <Text className={`text-[10px] font-bold ${isConfirmed ? 'text-emerald-500' : 'text-amber-500'}`}>
+                                  {statusText}
+                                </Text>
+                              </View>
+                            </View>
+                            <Text className="text-[11px] font-medium text-slate-400 mt-0.5">
+                              {orderDate} • {ord.itemCount || 1} {isBangla ? 'টি পণ্য' : 'item(s)'}
+                            </Text>
+                          </View>
+                        </View>
+                        <View className="items-end">
+                          <Text className={`text-xs font-black ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`}>
+                            ৳{ord.grandTotal || ord.totalAmount || ord.subTotal || 0}
+                          </Text>
+                          <Text className="text-[10px] font-bold text-slate-400 uppercase">
+                            {ord.paymentMethod === 'bkash' ? 'bKash' : (ord.paymentMethod || 'COD')}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
-                <Text className={`text-sm font-black ${
-                  isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}>
-                  {isBangla ? 'কোনো অর্ডার নেই' : 'No orders yet'}
-                </Text>
-                <Text className="text-xs font-medium text-slate-400 text-center">
-                  {isBangla ? 'আপনার প্রথম অর্ডার দিন!' : 'Place your first order to see it here.'}
-                </Text>
-              </View>
+              ) : (
+                <View className="items-center justify-center py-8 gap-2">
+                  <View
+                    className={`w-14 h-14 rounded-2xl items-center justify-center mb-1 ${
+                      isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
+                    }`}
+                  >
+                    <Ionicons name="receipt-outline" size={28} color={isDarkMode ? '#475569' : '#94A3B8'} />
+                  </View>
+                  <Text className={`text-sm font-black ${
+                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}>
+                    {isBangla ? 'কোনো অর্ডার নেই' : 'No orders yet'}
+                  </Text>
+                  <Text className="text-xs font-medium text-slate-400 text-center">
+                    {isBangla ? 'আপনার প্রথম অর্ডার দিন!' : 'Place your first order to see it here.'}
+                  </Text>
+                </View>
+              )}
             </View>
 
             {/* ACTIVE BOOKINGS CARD */}
@@ -1313,12 +1474,22 @@ export const ProfileScreen: React.FC = () => {
               {/* Save Profile Button */}
               <TouchableOpacity
                 activeOpacity={0.85}
+                disabled={isSavingProfile}
                 onPress={handleSaveProfile}
-                className="w-full py-4 rounded-2xl bg-[#F59E0B] active:bg-amber-600 items-center justify-center shadow-lg shadow-amber-500/20 active:scale-[0.99] mt-2"
+                className="w-full py-4 rounded-2xl bg-[#F59E0B] active:bg-amber-600 items-center justify-center shadow-lg shadow-amber-500/20 active:scale-[0.99] mt-2 flex-row gap-2"
               >
-                <Text className="text-sm font-black text-slate-900 tracking-wide">
-                  {isBangla ? 'প্রোফাইল বিবরণ সংরক্ষণ করুন' : 'Save Profile Details'}
-                </Text>
+                {isSavingProfile ? (
+                  <>
+                    <ActivityIndicator size="small" color="#0F172A" />
+                    <Text className="text-sm font-black text-slate-900 tracking-wide">
+                      {isBangla ? 'সংরক্ষণ করা হচ্ছে...' : 'Saving Details...'}
+                    </Text>
+                  </>
+                ) : (
+                  <Text className="text-sm font-black text-slate-900 tracking-wide">
+                    {isBangla ? 'প্রোফাইল বিবরণ সংরক্ষণ করুন' : 'Save Profile Details'}
+                  </Text>
+                )}
               </TouchableOpacity>
 
               {/* Change Password Button */}
@@ -2340,7 +2511,11 @@ export const ProfileScreen: React.FC = () => {
                             isDarkMode ? 'text-slate-300' : 'text-slate-600'
                           }`}
                         >
-                          {order.deliveryAddress || user.address || (isBangla ? 'ঠিকানা নির্ধারণ করা হয়নি' : 'No address set')}
+                          {typeof order.deliveryAddress === 'string'
+                            ? order.deliveryAddress
+                            : typeof user.address === 'string' && user.address
+                            ? user.address
+                            : (isBangla ? 'ঠিকানা নির্ধারণ করা হয়নি' : 'No address set')}
                         </Text>
                       </View>
                     </View>
@@ -2356,12 +2531,10 @@ export const ProfileScreen: React.FC = () => {
                       >
                         <View className="flex-row items-center mb-3">
                           <View className="relative mr-3">
-                            <Image
-                              source={{
-                                uri: order.rider.photoUrl,
-                              }}
-                              className="w-12 h-12 rounded-2xl bg-slate-200 border-2 border-emerald-500"
-                              style={{ width: 48, height: 48, borderRadius: 16 }}
+                            <DefaultUserAvatar
+                              uri={order.rider.photoUrl}
+                              size={48}
+                              isDarkMode={isDarkMode}
                             />
                             <View className="w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white absolute bottom-0 right-0" />
                           </View>
@@ -2492,6 +2665,80 @@ export const ProfileScreen: React.FC = () => {
                 ))
               )}
             </View>
+
+            {/* OFFICIAL DELIVERY PARTNERS FLEET CARD */}
+            {liveRidersData?.deliveryPartners && liveRidersData.deliveryPartners.length > 0 && (
+              <View
+                className={`p-5 mt-4 rounded-3xl border shadow-sm ${
+                  isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
+                }`}
+              >
+                <View className="flex-row items-center gap-2.5 mb-3.5">
+                  <View
+                    className={`w-9 h-9 rounded-xl items-center justify-center border ${
+                      isDarkMode ? 'bg-emerald-950/80 border-emerald-800' : 'bg-emerald-100/70 border-emerald-200'
+                    }`}
+                  >
+                    <Ionicons name="shield-checkmark" size={18} color="#10B981" />
+                  </View>
+                  <View className="flex-1">
+                    <Text
+                      className={`text-sm font-black ${
+                        isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                      }`}
+                    >
+                      {isBangla ? 'অফিসিয়াল ডেলিভারি পার্টনার্স' : 'Official Delivery Partners'}
+                    </Text>
+                    <Text className="text-[11px] font-semibold text-slate-400">
+                      {isBangla ? 'ভেরিফাইড দ্রুত ও নিরাপদ ডেলিভারি ফ্লিট' : 'Verified fast & secure delivery fleets'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View className="gap-2.5">
+                  {liveRidersData.deliveryPartners.map((partner: any) => (
+                    <View
+                      key={partner.id}
+                      className={`p-3.5 rounded-2xl border flex-row items-center justify-between ${
+                        isDarkMode ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-50/80 border-slate-100'
+                      }`}
+                    >
+                      <View className="flex-1 mr-3">
+                        <View className="flex-row items-center gap-2 mb-1">
+                          <Text
+                            className={`text-xs font-black ${
+                              isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                            }`}
+                          >
+                            {partner.name}
+                          </Text>
+                          {partner.badge && (
+                            <View className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30">
+                              <Text className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">
+                                {partner.badge}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text className="text-[11px] font-medium text-slate-400">
+                          {partner.type || partner.estimatedTime || 'Verified Partner'}
+                          {partner.estimatedTime && partner.type ? ` • ${partner.estimatedTime}` : ''}
+                        </Text>
+                      </View>
+
+                      <View className="items-end">
+                        <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                          <Ionicons name="star" size={12} color="#F59E0B" />
+                          <Text className="text-xs font-black text-amber-600 dark:text-amber-400">
+                            {partner.rating || '4.9'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
           </>
         )}
       </ScrollView>

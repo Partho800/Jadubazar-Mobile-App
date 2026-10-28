@@ -47,12 +47,14 @@ interface GroceryHappyHourProps {
   onAddToCart?: (product: HappyHourProduct) => void;
   onViewAllPress?: () => void;
   products?: HappyHourProduct[];
+  noMargin?: boolean;
 }
 
 export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
   onAddToCart,
   onViewAllPress,
   products,
+  noMargin = false,
 }) => {
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
@@ -81,7 +83,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
   const displayList = filteredProducts.length > 0 ? filteredProducts : productSource;
 
   return (
-    <View className="mx-4 my-6 relative">
+    <View className={noMargin ? 'w-full relative' : 'mx-4 my-6 relative'}>
       {/* Backdrop Overlay to Close Dropdown on Outside Tap */}
       {openDropdownId ? (
         <TouchableOpacity

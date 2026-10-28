@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
@@ -33,7 +33,6 @@ export const ShopByCategory: React.FC<ShopByCategoryProps> = ({
   categories,
   title,
 }) => {
-  const navigation = useNavigation<any>();
   const { isDarkMode } = useTheme();
   const { width } = useWindowDimensions();
   const { t, isBangla } = useLanguage();
@@ -51,7 +50,7 @@ export const ShopByCategory: React.FC<ShopByCategoryProps> = ({
     setActiveCategory('ecommerce');
     setActiveSubCategory(subCategoryName || null);
     try {
-      navigation.navigate('CategoriesTab');
+      rootNavigate('CategoriesTab');
     } catch (e) {
       console.log('Navigation error:', e);
     }

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Image, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useService } from '../../context/ServiceContext';
@@ -10,9 +10,9 @@ import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
 import { useGetServiceSlotsQuery } from '../../api/rtk/servicesApi';
 import { resolveImageUrl } from '../../api/config';
+import { DefaultUserAvatar } from '../common/DefaultUserAvatar';
 
 export const ServiceDetailView: React.FC = () => {
-  const navigation = useNavigation<any>();
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
   const { selectedService, closeServiceDetails } = useService();
@@ -37,13 +37,13 @@ export const ServiceDetailView: React.FC = () => {
       id: selectedService.id || `srv-${Date.now()}`,
       name: selectedService.title,
       price: numericPrice,
-      image: resolveImageUrl(selectedService.imageUrl) || 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+      image: resolveImageUrl(selectedService.imageUrl) || '',
     });
 
     if (!added) return;
 
     closeServiceDetails();
-    navigation.navigate('CheckoutTab');
+    rootNavigate('CheckoutTab');
   };
 
   if (!selectedService) return null;
@@ -114,15 +114,19 @@ export const ServiceDetailView: React.FC = () => {
           style={{ width: '100%', height: 360, minHeight: 260 }}
           className="rounded-3xl overflow-hidden shadow-sm border border-slate-100 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 relative"
         >
-          <Image
-            source={{
-              uri:
-                resolveImageUrl(selectedService.imageUrl) ||
-                'https://images.unsplash.com/photo-1517677208171-0bc6725a3e60?auto=format&fit=crop&w=1200&q=80',
-            }}
-            style={{ width: '100%', height: '100%', minHeight: 260 }}
-            resizeMode="cover"
-          />
+          {selectedService.imageUrl ? (
+            <Image
+              source={{
+                uri: resolveImageUrl(selectedService.imageUrl),
+              }}
+              style={{ width: '100%', height: '100%', minHeight: 260 }}
+              resizeMode="cover"
+            />
+          ) : (
+            <View className="w-full h-[260px] items-center justify-center bg-slate-100 dark:bg-slate-800">
+              <Ionicons name="construct-outline" size={48} color={isDarkMode ? '#64748B' : '#94A3B8'} />
+            </View>
+          )}
         </View>
       </View>
 
@@ -261,14 +265,8 @@ export const ServiceDetailView: React.FC = () => {
           </Text>
 
           {/* Pro Avatar Image */}
-          <View className="w-20 h-20 rounded-full overflow-hidden border-2 border-white dark:border-slate-700 shadow-md mb-3 bg-slate-200">
-            <Image
-              source={{
-                uri: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
-              }}
-              className="w-full h-full"
-              resizeMode="cover"
-            />
+          <View className="mb-3">
+            <DefaultUserAvatar size={80} isDarkMode={isDarkMode} />
           </View>
 
           {/* Pro Name & Verified Badge */}

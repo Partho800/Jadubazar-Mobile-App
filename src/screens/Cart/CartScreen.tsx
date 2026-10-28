@@ -19,6 +19,7 @@ import { EmptyBagCard } from '../../components/common/EmptyBagCard';
 import { cartStore, CartItem } from '../../store/cartStore';
 import { AppText as Text } from '../../components/common/AppText';
 import { useValidateCartMutation } from '../../api/rtk/orderApi';
+import { resolveImageUrl } from '../../api/config';
 
 export const CartScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -37,10 +38,7 @@ export const CartScreen: React.FC = () => {
     const items = cartStore.getItems();
     const sanitizedItems = items.map((item) => ({
       ...item,
-      image:
-        !item.image || item.image.includes('83865001e8ac')
-          ? 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=500&q=80'
-          : item.image,
+      image: resolveImageUrl(item.image) || '',
     }));
 
     setCartItems(sanitizedItems);
@@ -49,10 +47,7 @@ export const CartScreen: React.FC = () => {
     return cartStore.subscribe(() => {
       const currentItems = cartStore.getItems().map((item) => ({
         ...item,
-        image:
-          !item.image || item.image.includes('83865001e8ac')
-            ? 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=500&q=80'
-            : item.image,
+        image: resolveImageUrl(item.image) || '',
       }));
       setCartItems(currentItems);
       setSelectedIds((prev) => prev.filter((id) => currentItems.some((item) => item.id === id)));
@@ -418,19 +413,26 @@ export const CartScreen: React.FC = () => {
                         </View>
                       </TouchableOpacity>
 
-                      {/* Item Thumbnail Image with Category Tag */}
                       <View
-                        className={`w-16 h-16 rounded-xl overflow-hidden relative mr-3 border ${
+                        className={`w-16 h-16 rounded-xl overflow-hidden relative mr-3 border items-center justify-center ${
                           isDarkMode
                             ? 'bg-slate-800 border-slate-700/60'
                             : 'bg-white border-slate-200/60'
                         }`}
                       >
-                        <Image
-                          source={{ uri: item.image }}
-                          className="w-full h-full"
-                          resizeMode="cover"
-                        />
+                        {item.image ? (
+                          <Image
+                            source={{ uri: item.image }}
+                            className="w-full h-full"
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <Ionicons
+                            name="bag-handle-outline"
+                            size={24}
+                            color={isDarkMode ? '#64748B' : '#94A3B8'}
+                          />
+                        )}
                         <View
                           style={{ backgroundColor: activeCategoryColor }}
                           className="absolute bottom-0 left-0 right-0 py-0.5 items-center"

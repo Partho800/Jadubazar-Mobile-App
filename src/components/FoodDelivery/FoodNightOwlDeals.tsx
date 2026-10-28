@@ -35,7 +35,7 @@ const NIGHT_OWL_PRODUCTS: FoodItem[] = [
     id: 'night1',
     brand: 'JADUBAZAR KITCHEN',
     title: 'Kacchi & Borhani Combo Box',
-    imageUrl: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '25% OFF',
     rating: 4.9,
     reviewsCount: 310,
@@ -47,7 +47,7 @@ const NIGHT_OWL_PRODUCTS: FoodItem[] = [
     id: 'night2',
     brand: 'BURGER LAB',
     title: 'Double Cheese Beef Burger Meal',
-    imageUrl: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '30% OFF',
     rating: 4.8,
     reviewsCount: 190,
@@ -59,7 +59,7 @@ const NIGHT_OWL_PRODUCTS: FoodItem[] = [
     id: 'night3',
     brand: 'CHILLI ON',
     title: 'Crispy Fried Chicken (4 Pcs Combo)',
-    imageUrl: 'https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '20% OFF',
     rating: 4.7,
     reviewsCount: 145,
@@ -118,25 +118,7 @@ export const FoodNightOwlDeals: React.FC<FoodNightOwlDealsProps> = ({
           </View>
         </View>
 
-        <View className="flex-row items-center gap-1 sm:gap-1.5 shrink-0">
-          <View className="flex-row items-center bg-[#581C87] border border-purple-400/30 p-0.5 rounded-full shadow-xs">
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollPrev}
-              className="w-6 h-6 sm:w-8 sm:h-8 rounded-full items-center justify-center"
-            >
-              <Ionicons name="chevron-back" size={14} color="#C084FC" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollNext}
-              className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-[#7E22CE] items-center justify-center shadow-xs"
-            >
-              <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-
+        <View className="flex-row items-center shrink-0">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onViewAllPress}
@@ -207,11 +189,17 @@ export const FoodNightOwlDeals: React.FC<FoodNightOwlDealsProps> = ({
                 />
               </TouchableOpacity>
 
-              <Image
-                source={{ uri: item.imageUrl }}
-                className="w-full h-full"
-                resizeMode="cover"
-              />
+              {item.imageUrl ? (
+                <Image
+                  source={{ uri: item.imageUrl }}
+                  className="w-full h-full"
+                  resizeMode="cover"
+                />
+              ) : (
+                <View className="w-full h-full items-center justify-center bg-slate-100 dark:bg-slate-800">
+                  <Ionicons name="fast-food-outline" size={32} color="#8B5CF6" />
+                </View>
+              )}
             </View>
 
             {/* Info Box */}

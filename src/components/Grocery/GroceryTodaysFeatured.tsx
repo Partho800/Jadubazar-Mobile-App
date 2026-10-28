@@ -116,34 +116,8 @@ export const GroceryTodaysFeatured: React.FC<GroceryTodaysFeaturedProps> = ({
           </View>
         </View>
 
-        {/* Right Side: Prev / Next Arrows Pill & View All Button */}
-        <View className="flex-row items-center gap-1 sm:gap-1.5 shrink-0">
-          <View className="flex-row items-center bg-[#1E293B] border border-slate-700/60 p-0.5 rounded-full shadow-xs">
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollPrev}
-              className="w-6 h-6 sm:w-8 sm:h-8 rounded-full items-center justify-center"
-            >
-              <Ionicons
-                name="chevron-back"
-                size={14}
-                color="#94A3B8"
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollNext}
-              className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-[#334155] items-center justify-center shadow-xs"
-            >
-              <Ionicons
-                name="chevron-forward"
-                size={14}
-                color="#FFFFFF"
-              />
-            </TouchableOpacity>
-          </View>
-
+        {/* Right Side: View All Button */}
+        <View className="flex-row items-center shrink-0">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onViewAllPress}

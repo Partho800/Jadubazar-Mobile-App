@@ -141,7 +141,7 @@ const DEFAULT_RETAIL_BANNER = {
   reviewsScore: 4.9,
   reviewsCount: '12,400+ Verified Buyers',
   reviewsCountBn: '১২,৪০০+ ভেরিফাইড ক্রেতা',
-  bgImage: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80',
+  bgImage: '',
   showPromoBadge: true,
   promoBadgePrefix: 'Up To',
   promoBadgePrefixBn: 'সর্বোচ্চ',
@@ -167,7 +167,7 @@ const DEFAULT_TOP_BANNER = {
     minutesLeft: 45,
     secondsLeft: 45,
     gradient: 'from-blue-600 to-indigo-900',
-    image: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=800&auto=format&fit=crop&q=80',
+    image: '',
   },
   banner2: {
     badge: 'New Season Fits',
@@ -182,7 +182,7 @@ const DEFAULT_TOP_BANNER = {
     discountBadge: '70% Off',
     discountBadgeBn: '৭০% ছাড়',
     gradient: 'from-orange-500 to-rose-700',
-    image: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&auto=format&fit=crop&q=80',
+    image: '',
   },
 };
 

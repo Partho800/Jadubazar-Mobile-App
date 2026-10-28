@@ -41,14 +41,8 @@ export const FoodIftarFestBanner: React.FC<FoodIftarFestBannerProps> = ({ onPres
             </View>
           </View>
 
-          <View className="w-[110px] h-[120px] sm:w-[150px] sm:h-[150px] rounded-2xl border border-amber-400/40 overflow-hidden relative shadow-md bg-slate-900 shrink-0">
-            <Image
-              source={{
-                uri: 'https://images.unsplash.com/photo-1633945274405-b6c8069047b0?auto=format&fit=crop&w=800&q=80',
-              }}
-              className="w-full h-full"
-              resizeMode="cover"
-            />
+          <View className="w-[110px] h-[120px] sm:w-[150px] sm:h-[150px] rounded-2xl border border-amber-400/40 overflow-hidden relative shadow-md bg-slate-900 shrink-0 items-center justify-center">
+            <Ionicons name="restaurant" size={42} color="#F59E0B" />
           </View>
         </View>
       </TouchableOpacity>

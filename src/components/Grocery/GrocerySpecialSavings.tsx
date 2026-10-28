@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -13,35 +13,46 @@ import { AppText as Text } from '../common/AppText';
 interface GrocerySpecialSavingsProps {
   onViewAllPress?: () => void;
   data?: any;
+  noMargin?: boolean;
 }
 
 export const GrocerySpecialSavings: React.FC<GrocerySpecialSavingsProps> = ({
   onViewAllPress,
   data,
+  noMargin = false,
 }) => {
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const isBengali = isBangla;
 
-  const title = isBengali
-    ? data?.titleBn || data?.title || ''
-    : data?.title || data?.titleBn || '';
+  const [imageError, setImageError] = useState(false);
 
-  const imageUrl = resolveImageUrl(data?.image);
+  // Title: Default to "Special Savings!" or Bengali equivalent
+  const defaultTitle = t('specialSavingsTitle') || (isBengali ? 'বিশেষ ছাড় ও অফার!' : 'Special Savings!');
+  const title = (isBengali ? (data?.titleBn || data?.title) : (data?.title || data?.titleBn)) || defaultTitle;
 
+  // Image resolution from API result
+  const resolvedUri = data?.image ? resolveImageUrl(data.image) : null;
+  const isInvalidUrl = !resolvedUri || resolvedUri.includes('/grocery/best-deals-banner.jpg');
+  const imageSource = !isInvalidUrl && !imageError && resolvedUri ? { uri: resolvedUri } : null;
+
+  // Badge text: Use discount percentage if available, or "BIG SALE"
   const badgeText = data?.discountUpTo
     ? `${data.discountUpTo}%\n${isBengali ? 'ছাড়' : 'OFF'}`
-    : `BIG\nSALE`;
+    : (t('bigSaleText') || (isBengali ? 'বিশাল\nছাড়' : 'BIG\nSALE'));
+
+  // Button text
+  const buttonText = t('viewAllSpecialSavings') || (isBengali ? 'সব বিশেষ ছাড় দেখুন' : 'VIEW ALL SPECIAL SAVINGS');
 
   return (
-    <View className="mx-4 my-6">
+    <View className={noMargin ? 'w-full' : 'mx-4 my-6'}>
       {/* Outer Card Wrapper */}
       <View
         className={`rounded-3xl border shadow-md overflow-hidden ${
           isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-[#F8FAFC] border-slate-200/80'
         }`}
       >
-        {/* 1. Top Red Header Banner (Full width top) */}
+        {/* 1. Top Red Header Banner (Full width top curved banner) */}
         <View className="bg-[#E11D48] pt-4 pb-7 px-4 items-center justify-center relative">
           <Text className="text-white text-xl sm:text-2xl font-black italic tracking-wide text-center">
             {title}
@@ -55,17 +66,23 @@ export const GrocerySpecialSavings: React.FC<GrocerySpecialSavingsProps> = ({
           }`}
         >
           {/* Center Product Image Box with Floating BIG SALE Badge */}
-          <View className="w-full max-w-[460px] h-[280px] sm:h-[350px] rounded-2xl overflow-hidden self-center relative mb-5 items-center justify-center bg-white shadow-sm border border-slate-100 dark:border-slate-800">
-            {/* Direct High Quality Grocery Bag / Produce Image Link */}
-            <Image
-              source={{ uri: imageUrl }}
-              className="w-full h-full"
-              resizeMode="cover"
-            />
+          <View className="w-full max-w-[460px] h-[260px] sm:h-[320px] rounded-2xl overflow-hidden self-center relative mb-5 items-center justify-center bg-white shadow-sm border border-slate-100 dark:border-slate-800 p-2">
+            {imageSource ? (
+              <Image
+                source={imageSource}
+                onError={() => setImageError(true)}
+                className="w-full h-full"
+                resizeMode="contain"
+              />
+            ) : (
+              <View className="w-full h-full items-center justify-center bg-rose-50 dark:bg-rose-950/20 rounded-xl">
+                <Ionicons name="basket-outline" size={64} color="#E11D48" />
+              </View>
+            )}
 
             {/* Floating BIG SALE Round Red Badge at Bottom Right */}
-            <View className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#E11D48] absolute bottom-3 right-3 items-center justify-center shadow-lg border-2 border-white transform rotate-[-8deg] z-10">
-              <Text className="text-white font-black text-xs sm:text-sm tracking-wider text-center leading-4">
+            <View className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#E11D48] absolute bottom-3 right-3 items-center justify-center shadow-lg border-2 border-white transform rotate-[-8deg] z-10">
+              <Text className="text-white font-black text-[11px] sm:text-xs tracking-wider text-center leading-3">
                 {badgeText}
               </Text>
             </View>
@@ -81,7 +98,7 @@ export const GrocerySpecialSavings: React.FC<GrocerySpecialSavingsProps> = ({
               numberOfLines={1}
               className="text-white font-black text-xs sm:text-sm tracking-wider uppercase"
             >
-              {t('viewAllSpecialSavings')}
+              {buttonText}
             </Text>
             <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
           </TouchableOpacity>
@@ -90,3 +107,4 @@ export const GrocerySpecialSavings: React.FC<GrocerySpecialSavingsProps> = ({
     </View>
   );
 };
+

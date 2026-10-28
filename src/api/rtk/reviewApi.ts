@@ -7,6 +7,7 @@ import { baseApi } from './baseApi';
 import { reviewService, ReviewItem, SubmitReviewPayload } from '../services/review.service';
 
 export const reviewApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     getReviews: builder.query<
       ReviewItem[],

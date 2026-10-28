@@ -27,6 +27,7 @@ export interface GroceryProductFilter {
 }
 
 export const groceryApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     getGroceryHome: builder.query<GroceryHomeResponse, void>({
       query: () => ({

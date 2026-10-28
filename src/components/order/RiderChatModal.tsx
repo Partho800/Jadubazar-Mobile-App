@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   TouchableWithoutFeedback,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
@@ -18,7 +19,8 @@ import { useCategory } from '../../context/CategoryContext';
 import { requestCallPermission } from '../../utils/permissionHelper';
 import { AppText as Text } from '../common/AppText';
 import { DefaultUserAvatar } from '../common/DefaultUserAvatar';
-import { useSendRiderMessageMutation } from '../../api/rtk/orderApi';
+import { useSendRiderMessageMutation, useGetRiderChatQuery } from '../../api/rtk/orderApi';
+import { realtimeWs } from '../../api/websocketClient';
 
 export interface ChatMessage {
   id: string;
@@ -39,124 +41,82 @@ interface RiderChatModalProps {
 export const RiderChatModal: React.FC<RiderChatModalProps> = ({
   visible,
   onClose,
-  orderId = 'JB-670457',
-  riderName = 'Abul Hasan',
-  riderPhone = '+8801712345678',
+  orderId = '',
+  riderName = '',
+  riderPhone = '',
   riderImage,
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { activeCategoryColor } = useCategory();
 
-  const [sendRiderMessageMutation] = useSendRiderMessageMutation();
+  // Fetch real chat history from live API with 3s polling
+  const {
+    data: chatData,
+    refetch,
+    isLoading: isChatLoading,
+  } = useGetRiderChatQuery(orderId, {
+    skip: !visible || !orderId,
+    pollingInterval: 3000,
+  });
+
+  const [sendRiderMessageMutation, { isLoading: isSending }] = useSendRiderMessageMutation();
   const [inputText, setInputText] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: '1',
-      sender: 'rider',
-      text: isBangla
-        ? 'আসসালামু আলাইকুম! আমি আপনার ডেলিভারির উদ্দেশ্যে রওনা হয়েছি।'
-        : 'Assalamu Alaikum! I have picked up your order and am on my way.',
-      time: '12:45 PM',
-    },
-    {
-      id: '2',
-      sender: 'user',
-      text: isBangla ? 'ধন্যবাদ ভাই, কতক্ষণ লাগবে?' : 'Thanks! How long will it take?',
-      time: '12:47 PM',
-    },
-    {
-      id: '3',
-      sender: 'rider',
-      text: isBangla
-        ? 'আর প্রায় ১০-১৫ মিনিট লাগবে ইনশাআল্লাহ। রোডে কিছুটা ট্রাফিক আছে।'
-        : 'About 10-15 minutes inshaAllah. Road has slight traffic.',
-      time: '12:48 PM',
-    },
-  ]);
+  const scrollViewRef = useRef<any>(null);
 
-  const quickReplies = [
-    {
-      id: 'qr-1',
-      icon: 'location-outline' as keyof typeof Ionicons.glyphMap,
-      iconColor: isDarkMode ? '#FBBF24' : '#D97706',
-      iconBgLight: 'bg-amber-100/70 border-amber-200',
-      iconBgDark: 'bg-amber-950/60 border-amber-800',
-      text: isBangla ? 'আপনি কোন রোডে আছেন?' : 'Which road are you on?',
-      messageText: isBangla
-        ? 'ভাই আপনি এখন কোন রোডে আছেন?'
-        : 'Brother, which road are you currently on?',
-    },
-    {
-      id: 'qr-2',
-      icon: 'call-outline' as keyof typeof Ionicons.glyphMap,
-      iconColor: isDarkMode ? '#34D399' : '#059669',
-      iconBgLight: 'bg-emerald-100/70 border-emerald-200',
-      iconBgDark: 'bg-emerald-950/60 border-emerald-800',
-      text: isBangla ? 'গেটে এসে কল দিন' : 'Please call at gate',
-      messageText: isBangla
-        ? 'গেটে এসে কল দিবেন দয়া করে।'
-        : 'Please call me when you reach the gate.',
-    },
-    {
-      id: 'qr-3',
-      icon: 'thumbs-up-outline' as keyof typeof Ionicons.glyphMap,
-      iconColor: isDarkMode ? '#818CF8' : '#4F46E5',
-      iconBgLight: 'bg-indigo-100/70 border-indigo-200',
-      iconBgDark: 'bg-indigo-950/60 border-indigo-800',
-      text: isBangla ? 'আমি অপেক্ষা করছি' : 'I am waiting',
-      messageText: isBangla ? 'আমি অপেক্ষা করছি।' : 'I am waiting here.',
-    },
-    {
-      id: 'qr-4',
-      icon: 'cash-outline' as keyof typeof Ionicons.glyphMap,
-      iconColor: isDarkMode ? '#38BDF8' : '#0284C7',
-      iconBgLight: 'bg-sky-100/70 border-sky-200',
-      iconBgDark: 'bg-sky-950/60 border-sky-800',
-      text: isBangla ? 'ভাংতি টাকা আছে তো?' : 'Have exact change?',
-      messageText: isBangla
-        ? 'আপনার কাছে ভাংতি টাকা আছে তো?'
-        : 'Do you have change for 1000/500 note?',
-    },
-  ];
-
-  const handleSendMessage = (textToSend?: string) => {
-    const text = textToSend || inputText;
-    if (!text.trim()) return;
-
-    const newMsg: ChatMessage = {
-      id: `usr-${Date.now()}`,
-      sender: 'user',
-      text: text.trim(),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  // Subscribe to real-time WebSocket channel for this order's chat
+  useEffect(() => {
+    if (!visible || !orderId) return;
+    const unsubscribe = realtimeWs.subscribe(`order_chat_${orderId}`, () => {
+      refetch();
+    });
+    return () => {
+      unsubscribe();
     };
+  }, [visible, orderId]);
 
-    setMessages((prev) => [...prev, newMsg]);
+  // Derive dynamic rider details from API response
+  const activeRiderName =
+    chatData?.rider?.name ||
+    riderName ||
+    (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider');
+  const activeRiderPhone = chatData?.rider?.phone || riderPhone;
+  const activeRiderImage = chatData?.rider?.avatar || riderImage;
+
+  // Extract clean messages array strictly from API response
+  const apiMessages: ChatMessage[] = (chatData?.messages || []).map((m: any) => ({
+    id: m.id || String(Math.random()),
+    sender: (m.sender === 'rider' ? 'rider' : 'user') as 'rider' | 'user',
+    text: m.text || m.message || '',
+    time:
+      m.time ||
+      (m.timestamp
+        ? new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : ''),
+  }));
+
+  const handleSendMessage = async (textToSend?: string) => {
+    const text = (textToSend || inputText).trim();
+    if (!text || !orderId) return;
+
     if (!textToSend) setInputText('');
 
-    // Dispatch message to backend via RTK mutation
-    if (orderId) {
-      sendRiderMessageMutation({ orderId, message: text.trim() }).catch((err) =>
-        console.log('[RiderChatModal] Message send note:', err)
-      );
+    try {
+      await sendRiderMessageMutation({ orderId, message: text }).unwrap();
+      refetch();
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 150);
+    } catch (err) {
+      console.log('[RiderChatModal] Message send error:', err);
     }
-
-    // Simulated Rider reply
-    setTimeout(() => {
-      const riderReply: ChatMessage = {
-        id: `rdr-${Date.now()}`,
-        sender: 'rider',
-        text: isBangla ? 'ঠিক আছে ভাই, বুঝতে পেরেছি।' : 'Got it brother, noted!',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setMessages((prev) => [...prev, riderReply]);
-    }, 1200);
   };
 
   const handleCallRider = async () => {
+    if (!activeRiderPhone) return;
     const hasPermission = await requestCallPermission(isBangla);
     if (hasPermission) {
-      Linking.openURL(`tel:${riderPhone}`).catch((err) => console.log('Call error', err));
+      Linking.openURL(`tel:${activeRiderPhone}`).catch((err: any) => console.log('Call error', err));
     }
   };
 
@@ -193,7 +153,7 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
               {/* Rider Avatar with Green Online Indicator */}
               <View className="relative mr-3">
                 <DefaultUserAvatar
-                  uri={riderImage}
+                  uri={activeRiderImage}
                   size={44}
                   isDarkMode={isDarkMode}
                   borderColor="#10B981"
@@ -209,7 +169,7 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
-                    {riderName}
+                    {activeRiderName}
                   </Text>
                   {/* Rating Badge */}
                   <View className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex-row items-center gap-0.5">
@@ -225,7 +185,7 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
                     isDarkMode ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
-                  {riderName.includes('Support') || riderName.includes('সাপোর্ট')
+                  {activeRiderName.includes('Support') || activeRiderName.includes('সাপোর্ট')
                     ? isBangla
                       ? `অর্ডার হেল্প ডেস্ক • #${orderId}`
                       : `Order Help Desk • #${orderId}`
@@ -273,121 +233,114 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
             <View className="flex-row items-center gap-1.5">
               <View className="w-2 h-2 rounded-full bg-emerald-500" />
               <Text className="text-xs font-black text-emerald-600 dark:text-emerald-400">
-                Live Connected
+                Live Connected (API & Socket)
               </Text>
             </View>
           </View>
 
           {/* MESSAGES LIST AREA */}
           <ScrollView
+            ref={scrollViewRef}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ padding: 16, paddingBottom: 24, gap: 12 }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 24, gap: 12, flexGrow: 1 }}
             className="flex-1"
           >
-            {/* Centered Today Date Badge */}
-            <View className="items-center my-1">
-              <View
-                className={`px-3 py-1 rounded-full ${
-                  isDarkMode ? 'bg-slate-800/80' : 'bg-slate-100'
-                }`}
-              >
-                <Text
-                  className={`text-[10px] font-bold ${
-                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  Today
+            {isChatLoading && apiMessages.length === 0 ? (
+              <View className="flex-1 items-center justify-center py-12">
+                <ActivityIndicator size="small" color="#F59E0B" />
+                <Text className="text-xs font-bold text-slate-400 mt-2">
+                  {isBangla ? 'মেসেজ লোড হচ্ছে...' : 'Loading chat...'}
                 </Text>
               </View>
-            </View>
-
-            {messages.map((msg) => {
-              const isRider = msg.sender === 'rider';
-              return (
-                <View
-                  key={msg.id}
-                  className={`flex-row items-start gap-2 ${
-                    isRider ? 'justify-start' : 'justify-end'
-                  }`}
-                >
-                  {isRider && (
-                    <View className="mt-0.5">
-                      <DefaultUserAvatar
-                        uri={riderImage}
-                        size={28}
-                        isDarkMode={isDarkMode}
-                        borderColor="#10B981"
-                      />
-                    </View>
-                  )}
-
-                  <View className={`max-w-[82%] ${isRider ? 'items-start' : 'items-end'}`}>
-                    <View
-                      className={`p-3.5 px-4 rounded-2xl ${
-                        isRider
-                          ? isDarkMode
-                            ? 'bg-slate-800/80 border border-slate-700/60 rounded-bl-sm'
-                            : 'bg-slate-50 border border-slate-100 rounded-bl-sm'
-                          : 'bg-amber-500 rounded-br-sm shadow-sm'
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-semibold leading-relaxed ${
-                          isRider
-                            ? isDarkMode
-                              ? 'text-slate-100'
-                              : 'text-slate-800'
-                            : 'text-white font-bold'
-                        }`}
-                      >
-                        {msg.text}
-                      </Text>
-                    </View>
+            ) : apiMessages.length === 0 ? (
+              <View className="flex-1 items-center justify-center py-12 px-6">
+                <View className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/40 items-center justify-center mb-3">
+                  <Ionicons name="chatbubbles-outline" size={26} color="#F59E0B" />
+                </View>
+                <Text className={`text-sm font-black text-center ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                  {isBangla ? 'রাইডারের সাথে সরাসরি চ্যাট' : 'Direct Rider Chat'}
+                </Text>
+                <Text className="text-xs font-medium text-slate-400 text-center mt-1">
+                  {isBangla
+                    ? 'এখনো কোনো বার্তা পাঠানো হয়নি। নিচের মেসেজ বক্স বা শর্টকাট বাটনে ট্যাপ করে রাইডারকে মেসেজ দিন।'
+                    : 'No messages yet. Use the message box below or tap a quick question to contact your rider.'}
+                </Text>
+              </View>
+            ) : (
+              <>
+                {/* Centered Today Date Badge */}
+                <View className="items-center my-1">
+                  <View
+                    className={`px-3 py-1 rounded-full ${
+                      isDarkMode ? 'bg-slate-800/80' : 'bg-slate-100'
+                    }`}
+                  >
                     <Text
-                      className={`text-[9px] font-medium mt-1 px-1 ${
-                        isDarkMode ? 'text-slate-500' : 'text-slate-400'
+                      className={`text-[10px] font-bold ${
+                        isDarkMode ? 'text-slate-400' : 'text-slate-500'
                       }`}
                     >
-                      {msg.time}
+                      Today
                     </Text>
                   </View>
                 </View>
-              );
-            })}
-          </ScrollView>
 
-          {/* QUICK REPLIES SCROLL CHIPS */}
-          <View className="py-2 px-3 border-t border-slate-100 dark:border-slate-800/60">
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 4 }}>
-              {quickReplies.map((qr) => (
-                <TouchableOpacity
-                  key={qr.id}
-                  activeOpacity={0.75}
-                  onPress={() => handleSendMessage(qr.messageText)}
-                  className={`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full border transition-colors ${
-                    isDarkMode
-                      ? 'bg-slate-900/70 border-slate-800 active:bg-slate-800'
-                      : 'bg-slate-50/80 border-slate-100 active:bg-slate-100'
-                  }`}
-                >
-                  <View
-                    className={`w-5 h-5 rounded-full items-center justify-center ${
-                      isDarkMode ? qr.iconBgDark : qr.iconBgLight
-                    }`}
-                  >
-                    <Ionicons name={qr.icon} size={11} color={qr.iconColor} />
-                  </View>
-                  <Text
-                    className={`text-xs font-bold ${
-                      isDarkMode ? 'text-slate-200' : 'text-slate-700'
-                    }`}
-                  >
-                    {qr.text}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
+                {apiMessages.map((msg) => {
+                  const isRider = msg.sender === 'rider';
+                  return (
+                    <View
+                      key={msg.id}
+                      className={`flex-row items-start gap-2 ${
+                        isRider ? 'justify-start' : 'justify-end'
+                      }`}
+                    >
+                      {isRider && (
+                        <View className="mt-0.5">
+                          <DefaultUserAvatar
+                            uri={activeRiderImage}
+                            size={28}
+                            isDarkMode={isDarkMode}
+                            borderColor="#10B981"
+                          />
+                        </View>
+                      )}
+
+                      <View className={`max-w-[82%] ${isRider ? 'items-start' : 'items-end'}`}>
+                        <View
+                          className={`p-3.5 px-4 rounded-2xl ${
+                            isRider
+                              ? isDarkMode
+                                ? 'bg-slate-800/80 border border-slate-700/60 rounded-bl-sm'
+                                : 'bg-slate-50 border border-slate-100 rounded-bl-sm'
+                              : 'bg-amber-500 rounded-br-sm shadow-sm'
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-semibold leading-relaxed ${
+                              isRider
+                                ? isDarkMode
+                                  ? 'text-slate-100'
+                                  : 'text-slate-800'
+                                : 'text-white font-bold'
+                            }`}
+                          >
+                            {msg.text}
+                          </Text>
+                        </View>
+                        <Text
+                          className={`text-[9px] font-medium mt-1 px-1 ${
+                            isDarkMode ? 'text-slate-500' : 'text-slate-400'
+                          }`}
+                        >
+                          {msg.time}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </>
+            )}
+          </ScrollView>
 
           {/* BOTTOM INPUT & SEND BUTTON */}
           <View

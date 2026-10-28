@@ -39,7 +39,7 @@ export const HomeScreen: React.FC = () => {
   const { selectedService, closeServiceDetails } = useService();
   const { activeCategory, setActiveCategory } = useCategory();
 
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<any>(null);
 
   const handleCategoryChange = useCallback(
     (catId: string) => {

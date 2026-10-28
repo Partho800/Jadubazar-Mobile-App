@@ -31,8 +31,7 @@ export const DEFAULT_LAUNDRY_SERVICE: ServiceData = {
   reviewsCount: 95,
   duration: 'Pickup (15 min)',
   price: 499,
-  imageUrl:
-    'https://images.unsplash.com/photo-1517677208171-0bc6725a3e60?auto=format&fit=crop&w=1200&q=80',
+  imageUrl: '',
   breadcrumb: ['HOME', 'SERVICES', 'OTHER', 'LAUNDRY'],
 };
 

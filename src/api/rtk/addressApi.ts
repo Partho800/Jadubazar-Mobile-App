@@ -7,6 +7,7 @@ import { API_ENDPOINTS } from '../endpoints';
 import { AddressItem, CreateAddressPayload, UpdateAddressPayload } from '../services/address.service';
 
 export const addressApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     getAddresses: builder.query<AddressItem[], void>({
       query: () => ({

@@ -51,7 +51,24 @@ export interface PaymentCallbackResponse {
 }
 
 export const paymentApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
+    getPaymentMethods: builder.query<{ success: boolean; paymentMethods: any[] }, void>({
+      query: () => ({
+        url: API_ENDPOINTS.PAYMENTS.METHODS,
+        method: 'GET',
+      }),
+      providesTags: ['Payments'],
+    }),
+
+    getPaymentStatus: builder.query<any, string>({
+      query: (orderId) => ({
+        url: API_ENDPOINTS.PAYMENTS.STATUS(orderId),
+        method: 'GET',
+      }),
+      providesTags: (_res, _err, id) => [{ type: 'Payments', id }],
+    }),
+
     initiatePayment: builder.mutation<InitiatePaymentResponse, InitiatePaymentPayload>({
       async queryFn(payload, _queryApi, _extraOptions, fetchWithBQ) {
         const generatedTrxId = `TRX-${payload.paymentMethod.toUpperCase()}-${Math.floor(
@@ -60,10 +77,12 @@ export const paymentApi = baseApi.injectEndpoints({
 
         try {
           const res = await fetchWithBQ({
-            url: API_ENDPOINTS.PAYMENTS.INITIATE,
+            url: API_ENDPOINTS.PAYMENTS.INIT,
             method: 'POST',
             body: {
-              ...payload,
+              orderId: payload.orderId,
+              gateway: payload.paymentMethod,
+              amount: payload.amount,
               currency: payload.currency || 'BDT',
             },
           });
@@ -74,11 +93,11 @@ export const paymentApi = baseApi.injectEndpoints({
               data: {
                 success: true,
                 orderId: payload.orderId,
-                transactionId: data?.transactionId || data?.trxId || generatedTrxId,
-                gatewayUrl: data?.gatewayUrl || data?.url,
+                transactionId: data?.transactionId || data?.trxId || data?.paymentId || generatedTrxId,
+                gatewayUrl: data?.gatewayUrl || data?.paymentUrl || data?.url,
                 paymentId: data?.paymentId,
                 paymentMethod: payload.paymentMethod,
-                amount: payload.amount,
+                amount: data?.amount || payload.amount,
                 currency: payload.currency || 'BDT',
                 message: data?.message || 'Payment initiated successfully',
               },
@@ -88,7 +107,7 @@ export const paymentApi = baseApi.injectEndpoints({
           // Fall through to client-side gateway session
         }
 
-        // Resilient fallback when backend route is not yet deployed
+        // Resilient fallback
         return {
           data: {
             success: true,
@@ -111,8 +130,10 @@ export const paymentApi = baseApi.injectEndpoints({
             url: API_ENDPOINTS.PAYMENTS.CALLBACK,
             method: 'POST',
             body: {
-              ...payload,
-              currency: payload.currency || 'BDT',
+              paymentId: payload.transactionId || `PAY-${payload.orderId}`,
+              orderId: payload.orderId,
+              status: payload.status === 'success' ? 'SUCCESS' : 'FAILED',
+              trxId: payload.bankTrxId || payload.transactionId,
             },
           });
 
@@ -152,6 +173,8 @@ export const paymentApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetPaymentMethodsQuery,
+  useGetPaymentStatusQuery,
   useInitiatePaymentMutation,
   usePaymentCallbackMutation,
 } = paymentApi;

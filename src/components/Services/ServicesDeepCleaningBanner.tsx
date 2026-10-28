@@ -6,9 +6,6 @@ import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
 import { resolveImageUrl } from '../../api/config';
 
-const FALLBACK_CLEANING_IMAGE =
-  'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1000&q=80';
-
 interface ServicesDeepCleaningBannerProps {
   promotion?: any;
   onBookServicePress?: (promo?: any) => void;
@@ -40,7 +37,7 @@ export const ServicesDeepCleaningBanner: React.FC<ServicesDeepCleaningBannerProp
     ? (promotion?.ctaTextBn || promotion?.ctaText || (t('bookServiceNow') !== 'bookServiceNow' ? t('bookServiceNow') : 'Book Service Now'))
     : (promotion?.ctaText || promotion?.ctaTextBn || (t('bookServiceNow') !== 'bookServiceNow' ? t('bookServiceNow') : 'Book Service Now'));
 
-  const imageUri = promotion?.image ? resolveImageUrl(promotion.image) : FALLBACK_CLEANING_IMAGE;
+  const imageUri = promotion?.image ? resolveImageUrl(promotion.image) : '';
 
   return (
     <View className="my-8 w-full max-w-[1100px] self-center px-4">
@@ -103,12 +100,16 @@ export const ServicesDeepCleaningBanner: React.FC<ServicesDeepCleaningBannerProp
         </View>
 
         {/* Right Image Area */}
-        <View className="w-full md:w-[45%] h-[240px] md:h-[360px] relative overflow-hidden bg-slate-100 dark:bg-slate-950">
-          <Image
-            source={{ uri: imageUri }}
-            className="w-full h-full"
-            resizeMode="cover"
-          />
+        <View className="w-full md:w-[45%] h-[240px] md:h-[360px] relative overflow-hidden bg-slate-100 dark:bg-slate-950 items-center justify-center">
+          {imageUri ? (
+            <Image
+              source={{ uri: imageUri }}
+              className="w-full h-full"
+              resizeMode="cover"
+            />
+          ) : (
+            <Ionicons name="sparkles" size={56} color="#8B5CF6" />
+          )}
         </View>
       </View>
     </View>

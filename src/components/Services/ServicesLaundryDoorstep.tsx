@@ -77,10 +77,10 @@ export const ServicesLaundryDoorstep: React.FC<ServicesLaundryDoorstepProps> = (
 
   return (
     <View className="my-8 w-full max-w-[1100px] self-center">
-      {/* 1. Header Area with Prev (<) & Next (>) Arrows */}
-      <View className="flex-row items-center justify-between px-4 mb-5">
+      {/* 1. Header Area */}
+      <View className="px-4 mb-5">
         <Text
-          className={`flex-1 mr-3 text-lg sm:text-xl font-bold tracking-tight ${
+          className={`text-lg sm:text-xl font-bold tracking-tight ${
             isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
           }`}
         >
@@ -88,43 +88,6 @@ export const ServicesLaundryDoorstep: React.FC<ServicesLaundryDoorstepProps> = (
             ? t('laundryDoorstepTitle')
             : 'Laundry & Doorstep Services'}
         </Text>
-
-        {/* Scroll Navigation Arrows */}
-        <View className="flex-row items-center gap-2">
-          {/* Scroll Prev */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleScrollPrev}
-            className={`w-9 h-9 rounded-full border items-center justify-center shadow-xs ${
-              isDarkMode
-                ? 'bg-slate-900 border-slate-800'
-                : 'bg-white border-slate-200'
-            }`}
-          >
-            <Ionicons
-              name="chevron-back"
-              size={18}
-              color={isDarkMode ? '#CBD5E1' : '#475569'}
-            />
-          </TouchableOpacity>
-
-          {/* Scroll Next */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleScrollNext}
-            className={`w-9 h-9 rounded-full border items-center justify-center shadow-xs ${
-              isDarkMode
-                ? 'bg-slate-900 border-slate-800'
-                : 'bg-white border-slate-200'
-            }`}
-          >
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={isDarkMode ? '#CBD5E1' : '#475569'}
-            />
-          </TouchableOpacity>
-        </View>
       </View>
 
       {/* 2. Carousel ScrollView */}

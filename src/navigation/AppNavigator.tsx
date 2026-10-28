@@ -13,8 +13,6 @@ export const AppNavigator: React.FC = () => {
   return (
     <>
       <RNStatusBar
-        backgroundColor="transparent"
-        translucent
         barStyle={theme.statusBarStyle === 'dark' ? 'dark-content' : 'light-content'}
       />
       <StatusBar style={theme.statusBarStyle} />

@@ -23,7 +23,7 @@ const COMBO_PRODUCTS: FoodItem[] = [
     id: 'comb1',
     brand: 'JADUBAZAR KITCHEN',
     title: 'Family Feast Combo (4 Persons)',
-    imageUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '35% OFF',
     rating: 4.9,
     reviewsCount: 520,
@@ -35,7 +35,7 @@ const COMBO_PRODUCTS: FoodItem[] = [
     id: 'comb2',
     brand: 'STAR KACCHI',
     title: 'Kacchi + Jorda + Borhani Value Box',
-    imageUrl: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '25% OFF',
     rating: 4.9,
     reviewsCount: 430,
@@ -47,7 +47,7 @@ const COMBO_PRODUCTS: FoodItem[] = [
     id: 'comb3',
     brand: 'DOMINOS',
     title: '2 Medium Pizzas + 1L Coke Combo',
-    imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80',
+    imageUrl: '',
     discountText: '30% OFF',
     rating: 4.8,
     reviewsCount: 380,
@@ -102,41 +102,7 @@ export const FoodHeavyDiscountCombos: React.FC<FoodHeavyDiscountCombosProps> = (
           🏷️ {t('heavyDiscountCombosTitle')}
         </Text>
 
-        <View className="flex-row items-center gap-1 sm:gap-1.5 shrink-0">
-          <View
-            className={`flex-row items-center rounded-full border p-0.5 shadow-xs ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100/80 border-slate-200'
-            }`}
-          >
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollPrev}
-              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full items-center justify-center ${
-                isDarkMode ? 'bg-slate-800' : 'bg-white shadow-xs'
-              }`}
-            >
-              <Ionicons
-                name="chevron-back"
-                size={14}
-                color={isDarkMode ? '#94A3B8' : '#475569'}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleScrollNext}
-              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full items-center justify-center ${
-                isDarkMode ? 'bg-slate-800' : 'bg-white shadow-xs'
-              }`}
-            >
-              <Ionicons
-                name="chevron-forward"
-                size={14}
-                color={isDarkMode ? '#94A3B8' : '#475569'}
-              />
-            </TouchableOpacity>
-          </View>
-
+        <View className="flex-row items-center shrink-0">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onViewAllPress}
@@ -215,11 +181,17 @@ export const FoodHeavyDiscountCombos: React.FC<FoodHeavyDiscountCombosProps> = (
                 />
               </TouchableOpacity>
 
-              <Image
-                source={{ uri: item.imageUrl }}
-                className="w-full h-full"
-                resizeMode="cover"
-              />
+              {item.imageUrl ? (
+                <Image
+                  source={{ uri: item.imageUrl }}
+                  className="w-full h-full"
+                  resizeMode="cover"
+                />
+              ) : (
+                <View className="w-full h-full items-center justify-center bg-slate-100 dark:bg-slate-800">
+                  <Ionicons name="fast-food-outline" size={32} color="#F97316" />
+                </View>
+              )}
             </View>
 
             <View className="p-3 pt-2.5 pb-3 justify-between flex-1">

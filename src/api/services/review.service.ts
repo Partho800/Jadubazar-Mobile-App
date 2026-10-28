@@ -22,7 +22,9 @@ export interface ReviewItem {
   userName: string;
   userAvatar?: string;
   rating: number; // 1-5
+  headline?: string;
   comment: string;
+  images?: string[];
   date: string; // ISO string or date
   isVerifiedPurchase?: boolean;
   helpfulCount?: number;
@@ -35,7 +37,9 @@ export interface SubmitReviewPayload {
   restaurantName?: string;
   category?: string;
   rating: number;
+  headline?: string;
   comment: string;
+  images?: string[];
   userName?: string;
   userId?: string;
 }
@@ -151,14 +155,20 @@ class ReviewService {
 
     try {
       const queryParts: string[] = [];
-      if (params?.productId) queryParts.push(`product_id=${encodeURIComponent(params.productId)}`);
-      if (params?.restaurantId) queryParts.push(`restaurant_id=${encodeURIComponent(params.restaurantId)}`);
+      if (params?.productId) {
+        queryParts.push(`productId=${encodeURIComponent(params.productId)}`);
+      }
+      if (params?.restaurantId) {
+        queryParts.push(`restaurant_id=${encodeURIComponent(params.restaurantId)}`);
+      }
       if (params?.category) queryParts.push(`category=${encodeURIComponent(params.category)}`);
 
       const queryString = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
       const endpoint = `${API_ENDPOINTS.REVIEWS.BASE}${queryString}`;
 
-      const res = await apiRequest<any>(endpoint, { method: 'GET', requiresAuth: false });
+      // If no productId is supplied, auth is required by ERP backend to fetch customer reviews
+      const requiresAuth = !params?.productId && !params?.restaurantId;
+      const res = await apiRequest<any>(endpoint, { method: 'GET', requiresAuth });
 
       const rawList = Array.isArray(res)
         ? res
@@ -171,18 +181,20 @@ class ReviewService {
       if (rawList.length > 0) {
         remoteReviews = rawList.map((item: any) => ({
           id: String(item.id || item._id || `rev-${Math.random().toString(36).substring(7)}`),
-          productId: item.product_id || item.productId || params?.productId,
-          productTitle: item.product_title || item.productTitle,
-          restaurantId: item.restaurant_id || item.restaurantId || params?.restaurantId,
-          restaurantName: item.restaurant_name || item.restaurantName,
+          productId: item.productId || item.product_id || params?.productId,
+          productTitle: item.productTitle || item.product_title,
+          restaurantId: item.restaurantId || item.restaurant_id || params?.restaurantId,
+          restaurantName: item.restaurantName || item.restaurant_name,
           category: item.category || params?.category,
-          userId: item.user_id || item.userId,
-          userName: item.user_name || item.userName || item.name || 'Customer',
-          userAvatar: item.user_avatar || item.avatar,
+          userId: item.userId || item.user_id,
+          userName: item.customerName || item.user_name || item.userName || item.name || 'Customer',
+          userAvatar: item.customerAvatar || item.user_avatar || item.avatar,
           rating: Number(item.rating || 5),
+          headline: item.headline || '',
           comment: item.comment || item.review || item.text || '',
-          date: item.created_at || item.createdAt || item.date || new Date().toISOString(),
-          isVerifiedPurchase: item.is_verified_purchase ?? true,
+          images: Array.isArray(item.images) ? item.images : [],
+          date: item.createdAt || item.created_at || item.date || new Date().toISOString(),
+          isVerifiedPurchase: item.isVerified ?? item.is_verified_purchase ?? true,
           helpfulCount: Number(item.helpful_count || item.helpfulCount || 0),
         }));
       }
@@ -236,7 +248,9 @@ class ReviewService {
       userId: payload.userId,
       userName: payload.userName?.trim() || 'Verified Customer',
       rating: Math.min(5, Math.max(1, payload.rating)),
+      headline: payload.headline || '',
       comment: payload.comment.trim(),
+      images: Array.isArray(payload.images) ? payload.images : [],
       date: new Date().toISOString(),
       isVerifiedPurchase: true,
       helpfulCount: 0,
@@ -249,15 +263,11 @@ class ReviewService {
     // 2. Dispatch to backend POST /api/ecommerce/reviews
     try {
       const backendPayload = {
-        product_id: payload.productId,
-        product_title: payload.productTitle,
-        restaurant_id: payload.restaurantId,
-        restaurant_name: payload.restaurantName,
-        category: payload.category,
-        rating: payload.rating,
-        comment: payload.comment,
-        user_name: payload.userName,
-        user_id: payload.userId,
+        productId: payload.productId,
+        rating: Math.min(5, Math.max(1, payload.rating)),
+        headline: payload.headline || (payload.comment.length > 30 ? payload.comment.slice(0, 30) + '...' : payload.comment) || 'Verified Customer Review',
+        comment: payload.comment.trim(),
+        images: Array.isArray(payload.images) ? payload.images : [],
       };
 
       const res = await apiRequest<any>(API_ENDPOINTS.REVIEWS.BASE, {
@@ -269,40 +279,81 @@ class ReviewService {
       if (res?.review?.id || res?.data?.id) {
         newReview.id = String(res.review?.id || res.data?.id);
       }
+      if (res?.review?.createdAt) {
+        newReview.date = res.review.createdAt;
+      }
 
       return {
         success: true,
         data: newReview,
-        message: 'Review successfully submitted to server!',
+        message: res?.message || 'Thank you! Your review has been submitted.',
       };
     } catch (err: any) {
       console.warn('[ReviewService] POST /reviews network error, stored review locally:', err);
       return {
         success: true,
         data: newReview,
-        message: 'Review saved successfully!',
+        message: 'Review saved locally! (Will sync when server is reachable)',
       };
     }
   }
 
   /**
    * Get all reviews written by the logged-in user
+   * Fetches live from GET /api/ecommerce/reviews with Bearer Token and merges local cache
    */
   async getUserReviews(): Promise<ReviewItem[]> {
+    let remoteUserReviews: ReviewItem[] = [];
+    try {
+      const res = await apiRequest<any>(API_ENDPOINTS.REVIEWS.BASE, {
+        method: 'GET',
+        requiresAuth: true,
+      });
+      const rawList = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.reviews)
+        ? res.reviews
+        : Array.isArray(res?.data)
+        ? res.data
+        : [];
+
+      if (rawList.length > 0) {
+        remoteUserReviews = rawList.map((item: any) => ({
+          id: String(item.id || item._id),
+          productId: item.product?.id || item.productId,
+          productTitle: item.product?.nameBn || item.product?.name || item.productTitle || 'Product',
+          rating: Number(item.rating || 5),
+          headline: item.headline || '',
+          comment: item.comment || '',
+          images: Array.isArray(item.images) ? item.images : [],
+          date: item.createdAt || new Date().toISOString(),
+          userName: item.customerName || 'You',
+          isVerifiedPurchase: true,
+        }));
+      }
+    } catch (err) {
+      console.warn('[ReviewService] GET user reviews from server failed:', err);
+    }
+
+    // Merge with any local offline reviews
+    let localList: ReviewItem[] = [];
     try {
       const saved = await storage.getItem(STORAGE_USER_REVIEWS_KEY);
-      if (!saved) return [];
-      const list: ReviewItem[] = JSON.parse(saved);
-      return list.filter(
-        (r) =>
-          !r.id.startsWith('rev-def-') &&
-          !r.id.startsWith('rev-food-') &&
-          !r.id.startsWith('rev-groc-') &&
-          !r.id.startsWith('rev-pharm-')
-      );
-    } catch (e) {
-      return [];
+      if (saved) {
+        localList = JSON.parse(saved);
+      }
+    } catch (e) {}
+
+    const combined = [...remoteUserReviews, ...localList];
+    const seen = new Set<string>();
+    const unique: ReviewItem[] = [];
+    for (const r of combined) {
+      if (!seen.has(r.id)) {
+        seen.add(r.id);
+        unique.push(r);
+      }
     }
+    return unique;
   }
 
   private async getLocalReviews(): Promise<ReviewItem[]> {

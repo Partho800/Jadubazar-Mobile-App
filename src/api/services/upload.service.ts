@@ -57,6 +57,9 @@ export const uploadService = {
 
     if (folder) {
       formData.append('folder', folder);
+      formData.append('category', folder);
+    } else {
+      formData.append('category', 'prescriptions');
     }
 
     try {

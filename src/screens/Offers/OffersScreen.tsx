@@ -282,7 +282,9 @@ export const OffersScreen: React.FC = () => {
         refreshControl={
           <RefreshControl
             refreshing={isFetching}
-            onRefresh={refetch}
+            onRefresh={() => {
+              refetch();
+            }}
             tintColor={isDarkMode ? '#A5B4FC' : '#6366F1'}
             colors={['#6366F1']}
           />

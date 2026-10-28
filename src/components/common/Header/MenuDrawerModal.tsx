@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Modal,
   View,
@@ -8,7 +8,9 @@ import {
   Image,
   ActivityIndicator,
   Platform,
+  StatusBar as RNStatusBar,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { rootNavigate } from '../../../navigation/navigationRef';
 import { useMenuDrawer } from '../../../context/MenuDrawerContext';
@@ -26,6 +28,14 @@ interface MenuDrawerModalProps {
 }
 
 export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTab }) => {
+  const insets = useSafeAreaInsets();
+  const topSafeArea = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight || 0) : 0,
+    Platform.OS === 'ios' ? 44 : 24
+  );
+  const containerPaddingTop = Math.max(topSafeArea, 24) + 8;
+
   const { isMenuDrawerOpen, closeMenuDrawer } = useMenuDrawer();
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
@@ -33,8 +43,14 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
   const { activeCategoryColor } = useCategory();
   const [logoutMutation] = useLogoutMutation();
 
-  // Profile Menu active item state
-  const [activeMenuItem, setActiveMenuItem] = useState<string>('settings');
+  // Profile Menu active item state (default is 'dashboard')
+  const [activeMenuItem, setActiveMenuItem] = useState<string>('dashboard');
+
+  useEffect(() => {
+    if (isMenuDrawerOpen) {
+      setActiveMenuItem('dashboard');
+    }
+  }, [isMenuDrawerOpen]);
 
   if (!isMenuDrawerOpen) return null;
 
@@ -137,25 +153,34 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
         <View className={`flex-1 justify-start ${isDarkMode ? 'bg-black/75' : 'bg-black/40'}`}>
           <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
             <View
-              className={`w-full max-h-[95vh] rounded-b-[28px] pt-7 pb-6 shadow-2xl border-b ${
+              style={{ paddingTop: containerPaddingTop }}
+              className={`w-full max-h-[95vh] rounded-b-[28px] pb-6 shadow-2xl border-b ${
                 isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
               }`}
             >
-              {/* Top Drag Pill & Close Button */}
-              <View className="flex-row items-center justify-between px-5 pt-2 pb-3">
+              {/* Top Drag Pill & Close Button Header */}
+              <View className="flex-row items-center justify-between px-5 pb-3">
+                {/* Left Spacer for center balance */}
+                <View className="w-9 h-9" />
+
+                {/* Center Drag Handle Pill */}
                 <View
                   className={`w-10 h-1.5 rounded-full ${
                     isDarkMode ? 'bg-slate-700' : 'bg-slate-300'
                   }`}
                 />
+
+                {/* Right Close Button */}
                 <TouchableOpacity
                   activeOpacity={0.7}
                   onPress={closeMenuDrawer}
-                  className={`w-8 h-8 rounded-full items-center justify-center ${
+                  hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+                  className={`w-9 h-9 rounded-full items-center justify-center ${
                     isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
                   }`}
+                  accessibilityLabel="Close Menu"
                 >
-                  <Ionicons name="close" size={19} color={isDarkMode ? '#94A3B8' : '#475569'} />
+                  <Ionicons name="close" size={20} color={isDarkMode ? '#94A3B8' : '#475569'} />
                 </TouchableOpacity>
               </View>
 

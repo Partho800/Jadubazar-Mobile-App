@@ -152,6 +152,8 @@ export const authService = {
         requiresAuth: true,
       });
       return (
+        response?.client ||
+        response?.data?.client ||
         response?.user ||
         response?.data?.user ||
         response?.data?.customer ||
@@ -162,6 +164,107 @@ export const authService = {
     } catch (e) {
       console.warn('[authService] Could not fetch current user:', e);
       return null;
+    }
+  },
+
+  /**
+   * Update authenticated user profile on backend (/api/ecommerce/auth/me)
+   * Sends both camelCase and snake_case properties to ensure ERP compatibility.
+   */
+  async updateProfile(profileData: Partial<UserProfile> | Record<string, any>): Promise<any> {
+    const token = await storage.getItem('auth_token');
+    if (!token) {
+      throw new Error('Not authenticated');
+    }
+
+    const payload: Record<string, any> = {};
+
+    if (profileData.name !== undefined) {
+      const trimmedName = String(profileData.name).trim();
+      payload.name = trimmedName;
+      payload.fullName = trimmedName;
+      payload.full_name = trimmedName;
+      payload.client_name = trimmedName;
+    }
+    if (profileData.email !== undefined) {
+      const trimmedEmail = String(profileData.email).trim();
+      payload.email = trimmedEmail;
+      payload.email_address = trimmedEmail;
+    }
+    if (profileData.phone !== undefined) {
+      const trimmedPhone = String(profileData.phone).trim();
+      payload.phone = trimmedPhone;
+      payload.phoneNumber = trimmedPhone;
+      payload.phone_no = trimmedPhone;
+      payload.mobile = trimmedPhone;
+      payload.mobile_number = trimmedPhone;
+      payload.contact_no = trimmedPhone;
+    }
+    if (profileData.dateOfBirth !== undefined) {
+      const trimmedDob = String(profileData.dateOfBirth).trim();
+      payload.dateOfBirth = trimmedDob;
+      payload.date_of_birth = trimmedDob;
+      payload.dob = trimmedDob;
+      payload.birth_date = trimmedDob;
+    }
+    if (profileData.address !== undefined) {
+      const trimmedAddr = String(profileData.address).trim();
+      payload.address = trimmedAddr;
+      payload.deliveryAddress = trimmedAddr;
+      payload.delivery_address = trimmedAddr;
+      payload.shippingAddress = trimmedAddr;
+      payload.shipping_address = trimmedAddr;
+    }
+    if (profileData.avatar !== undefined) {
+      payload.avatar = profileData.avatar;
+      payload.profile_image = profileData.avatar;
+      payload.profileImage = profileData.avatar;
+      payload.image = profileData.avatar;
+    }
+
+    try {
+      // Primary ERP endpoint: PUT /api/ecommerce/auth/me
+      const response = await apiRequest<any>(API_ENDPOINTS.AUTH.ME, {
+        method: 'PUT',
+        body: payload,
+        requiresAuth: true,
+      });
+
+      const serverUser =
+        response?.client ||
+        response?.data?.client ||
+        response?.user ||
+        response?.data?.user ||
+        response?.data ||
+        response;
+
+      if (serverUser && typeof serverUser === 'object') {
+        await storage.setItem('auth_user', JSON.stringify(serverUser));
+      }
+      return response;
+    } catch (err: any) {
+      // Fallback ERP endpoint: PUT /api/ecommerce/client/profile
+      try {
+        const fallbackRes = await apiRequest<any>('/client/profile', {
+          method: 'PUT',
+          body: payload,
+          requiresAuth: true,
+        });
+        const serverUser =
+          fallbackRes?.client ||
+          fallbackRes?.data?.client ||
+          fallbackRes?.user ||
+          fallbackRes?.data?.user ||
+          fallbackRes?.data ||
+          fallbackRes;
+        if (serverUser && typeof serverUser === 'object') {
+          await storage.setItem('auth_user', JSON.stringify(serverUser));
+        }
+        return fallbackRes;
+      } catch (fallbackErr) {
+        console.warn('[authService] updateProfile error:', err);
+        throw err;
+      }
     }
   },
 
@@ -274,16 +377,23 @@ export const authService = {
   formatUserProfile(rawInput: any, fallback?: Partial<UserProfile>): Partial<UserProfile> {
     if (!rawInput && !fallback) return {};
 
-    // Unwrap nested user object if present
-    const raw =
-      rawInput?.user ||
-      rawInput?.data?.user ||
-      rawInput?.data?.customer ||
-      rawInput?.customer ||
-      rawInput?.client ||
-      rawInput?.data ||
-      rawInput ||
-      {};
+    // Deep unwrap nested user/client object if present
+    let raw = rawInput;
+    if (raw && typeof raw === 'object') {
+      if (raw.client && typeof raw.client === 'object') {
+        raw = raw.client;
+      } else if (raw.data && typeof raw.data === 'object') {
+        if (raw.data.client && typeof raw.data.client === 'object') raw = raw.data.client;
+        else if (raw.data.user && typeof raw.data.user === 'object') raw = raw.data.user;
+        else if (raw.data.customer && typeof raw.data.customer === 'object') raw = raw.data.customer;
+        else raw = raw.data;
+      } else if (raw.user && typeof raw.user === 'object') {
+        raw = raw.user;
+      } else if (raw.customer && typeof raw.customer === 'object') {
+        raw = raw.customer;
+      }
+    }
+    raw = raw || {};
 
     const extractedName =
       raw.name ||
@@ -329,37 +439,68 @@ export const authService = {
       raw.phone ||
       raw.phoneNumber ||
       raw.phone_number ||
+      raw.phone_no ||
       raw.mobile ||
       raw.mobileNumber ||
       raw.mobile_number ||
+      raw.mobile_no ||
       raw.contact ||
       raw.contactNumber ||
       raw.contact_no ||
+      raw.contact_number ||
+      raw.tel ||
+      raw.telephone ||
       (raw.username && /^[+0-9\s-]+$/.test(raw.username) && raw.username.length >= 8 ? raw.username : undefined) ||
       fallback?.phone ||
       '';
 
-    const extractedDob =
+    const rawDobValue =
       raw.dateOfBirth ||
+      raw.date_of_birth ||
       raw.dob ||
       raw.birthDate ||
       raw.birth_date ||
+      raw.birthday ||
+      raw.birth_day ||
+      raw.dateofbirth ||
+      raw.DateOfBirth ||
       fallback?.dateOfBirth ||
       '';
+
+    // If ISO date like 1998-05-12T00:00:00.000Z, strip the timestamp part
+    const extractedDob =
+      typeof rawDobValue === 'string' && rawDobValue.includes('T')
+        ? rawDobValue.split('T')[0]
+        : String(rawDobValue || '');
 
     const extractedAvatar =
       raw.avatar ||
       raw.profileImage ||
       raw.profile_image ||
       raw.photoUrl ||
+      raw.photo_url ||
+      raw.image ||
+      raw.imageUrl ||
+      raw.image_url ||
       fallback?.avatar;
 
     const extractedAddress =
       raw.address ||
       raw.addressLine ||
+      raw.address_line ||
       raw.deliveryAddress ||
       raw.delivery_address ||
       raw.shippingAddress ||
+      raw.shipping_address ||
+      raw.street_address ||
+      raw.present_address ||
+      raw.permanent_address ||
+      (Array.isArray(raw.addresses) && raw.addresses.length > 0
+        ? (raw.addresses.find((a: any) => a.isDefault)?.addressLine ||
+           raw.addresses[0]?.addressLine ||
+           raw.addresses[0]?.address ||
+           '')
+        : '') ||
       fallback?.address ||
       '';
 

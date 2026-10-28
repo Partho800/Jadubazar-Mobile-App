@@ -10,6 +10,7 @@
 
 import { retailService } from './retail.service';
 import { foodService } from './food.service';
+import { groceryService } from './grocery.service';
 import { reviewService } from './review.service';
 import { apiRequest } from '../client';
 import { API_ENDPOINTS } from '../endpoints';
@@ -32,12 +33,10 @@ export const catalogService = {
   getFoodPageFeed: () => foodService.getFoodPageFeed(),
 
   // Grocery Vertical
-  getGroceryHome: () =>
-    apiRequest(API_ENDPOINTS.CATALOG.GROCERY.HOME, { method: 'GET', requiresAuth: false }),
-  getGroceryProducts: () =>
-    apiRequest(API_ENDPOINTS.CATALOG.GROCERY.PRODUCTS, { method: 'GET', requiresAuth: false }),
-  getGroceryCategories: () =>
-    apiRequest(API_ENDPOINTS.CATALOG.GROCERY.CATEGORIES, { method: 'GET', requiresAuth: false }),
+  grocery: groceryService,
+  getGroceryHome: () => groceryService.getHome(),
+  getGroceryProducts: (filter?: any) => groceryService.getProducts(filter),
+  getGroceryCategories: () => groceryService.getCategories(),
 
   // Pharmacy Vertical
   getPharmacyProducts: () =>
@@ -59,4 +58,5 @@ export const catalogService = {
   submitReview: (payload: any) => reviewService.submitReview(payload),
 };
 
-export { retailService, foodService, reviewService };
+export { retailService, foodService, groceryService, reviewService };
+

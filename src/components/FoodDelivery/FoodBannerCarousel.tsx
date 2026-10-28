@@ -146,22 +146,6 @@ export const FoodBannerCarousel: React.FC<FoodBannerCarouselProps> = ({
       }
     }
 
-    // 4. Default fallback banners if API data is not yet available
-    if (list.length === 0) {
-      list.push(
-        {
-          id: 'b1',
-          source: require('../../assets/images/kacchi-festival-banner.webp'),
-          alt: 'Kacchi Biryani Festival Banner',
-        },
-        {
-          id: 'b2',
-          source: require('../../assets/images/best-deals-banner (1).webp'),
-          alt: 'Best Deals Food Banner',
-        }
-      );
-    }
-
     return list;
   }, [banners, dealsBanner, dailyDeals, isBangla]);
 

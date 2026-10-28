@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -9,13 +9,21 @@ import {
   Platform,
   StyleSheet,
   TouchableWithoutFeedback,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
+import { useUser } from '../../context/UserContext';
 import { AppText as Text } from './AppText';
 import { SupportAgentAvatar } from './SupportAgentAvatar';
+import {
+  useGetSupportChatQuery,
+  useSendSupportMessageMutation,
+} from '../../api/rtk/supportApi';
+import { realtimeWs } from '../../api/websocketClient';
 
 export interface SupportChatMessage {
   id: string;
@@ -28,118 +36,89 @@ export const SupportChatFloatingButton: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { activeCategoryColor } = useCategory();
+  const { isLoggedIn } = useUser();
 
   const [isOpen, setIsOpen] = useState(false);
-  const [hasInteracted, setHasInteracted] = useState(false);
   const [inputText, setInputText] = useState('');
-  const scrollViewRef = useRef<ScrollView>(null);
-  const [messages, setMessages] = useState<SupportChatMessage[]>([
-    {
-      id: 'supp-1',
-      sender: 'support',
-      text: isBangla
-        ? 'জাদুডিজিটাল হেল্পডেস্কে আপনাকে স্বাগতম। আমরা কীভাবে আপনাকে সাহায্য করতে পারি?'
-        : 'Welcome to JaduBazar Live Support 24/7. How can we help you today?',
-      time: '12:00 PM',
-    },
-  ]);
+  const scrollViewRef = useRef<any>(null);
 
-  const quickQuestions = [
-    {
-      id: 'q1',
-      label: isBangla ? 'আমার অর্ডার কোথায়?' : 'Where is my order?',
-      icon: 'cube-outline' as const,
-      iconColor: '#2563EB',
-      iconBg: '#EFF6FF',
-      darkIconBg: '#1E3A8A35',
-      reply: isBangla
-        ? 'আপনার অর্ডারের সর্বশেষ তথ্য দেখতে "My Account > Delivery Man" বা "Orders" পেজে যান।'
-        : 'To track your latest order status, please visit "My Account > Delivery Man" or your "Orders" tab.',
-    },
-    {
-      id: 'q2',
-      label: isBangla ? 'পেমেন্ট ও রিফান্ড সংক্রান্ত' : 'Payment & Refund issue',
-      icon: 'card-outline' as const,
-      iconColor: '#059669',
-      iconBg: '#ECFDF5',
-      darkIconBg: '#064E3B35',
-      reply: isBangla
-        ? 'পেমেন্ট ব্যর্থ হলে বা রিফান্ড সংক্রান্ত অনুসন্ধানের জন্য আমাদের হেল্পলাইন +8809612345678-এ যোগাযোগ করুন।'
-        : 'For payment failures or refund inquiries, our financial team is available 24/7 at +8809612345678.',
-    },
-    {
-      id: 'q3',
-      label: isBangla ? 'রাইডারের সাথে যোগাযোগ' : 'Rider Contact',
-      icon: 'bicycle-outline' as const,
-      iconColor: '#D97706',
-      iconBg: '#FFFBEB',
-      darkIconBg: '#78350F35',
-      reply: isBangla
-        ? 'আপনার অর্ডারে অ্যাসাইনড রাইডারের সাথে সরাসরি মাস্কড কলে কথা বলতে "Delivery Partners & Rider Hub"-এ ক্লিক করুন।'
-        : 'You can directly call or message your assigned rider via "Delivery Partners & Rider Hub" under Account menu.',
-    },
-    {
-      id: 'q4',
-      label: isBangla ? 'সরাসরি প্রতিনিধির সাথে কথা' : 'Speak to Representative',
-      icon: 'headset-outline' as const,
-      iconColor: '#7C3AED',
-      iconBg: '#F5F3FF',
-      darkIconBg: '#4C1D9535',
-      reply: isBangla
-        ? 'আমাদের গ্রাহক সেবা প্রতিনিধি আপনার প্রশ্নের উত্তর দিতে যুক্ত হচ্ছেন, অনুগ্রহ করে লাইনে থাকুন...'
-        : 'A customer support representative is connecting to your chat, please hold on tight...',
-    },
-  ];
+  // Real 24/7 Support Chat Query with 4-second polling
+  const {
+    data: supportData,
+    refetch,
+    isLoading: isChatLoading,
+  } = useGetSupportChatQuery(undefined, {
+    skip: !isOpen,
+    pollingInterval: 4000,
+  });
 
-  const handleSend = (textToSend?: string) => {
+  const [sendSupportMessageMutation, { isLoading: isSending }] = useSendSupportMessageMutation();
+
+  // WebSocket subscription for instant customer support replies
+  useEffect(() => {
+    if (!isOpen) return;
+    const unsub = realtimeWs.subscribe('support_chat', () => {
+      refetch();
+    });
+    return () => {
+      unsub();
+    };
+  }, [isOpen]);
+
+  // Dynamic agent info directly from backend
+  const agentName =
+    supportData?.agent?.name ||
+    (isBangla ? 'জাদুলাইভ সাপোর্ট' : 'JaduBazar Support');
+  const agentRole =
+    supportData?.agent?.role ||
+    (isBangla ? '২৪/৭ গ্রাহক সেবা হেল্পডেস্ক' : '24/7 Customer Support Desk');
+  const isAgentOnline = supportData?.agent?.isOnline ?? true;
+
+  // Format messages directly from backend API
+  const apiMessages: SupportChatMessage[] = (supportData?.messages || []).map((m: any) => ({
+    id: m.id || String(Math.random()),
+    sender: m.sender === 'customer' || m.sender === 'user' ? 'user' : 'support',
+    text: m.text || m.message || '',
+    time:
+      m.time ||
+      (m.createdAt
+        ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : ''),
+  }));
+
+  const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputText).trim();
     if (!text) return;
 
-    setHasInteracted(true);
+    if (!isLoggedIn) {
+      Alert.alert(
+        isBangla ? 'লগইন প্রয়োজন' : 'Login Required',
+        isBangla
+          ? '২৪/৭ গ্রাহক সেবা হেল্পডেস্ক প্রতিনিধির সাথে কথা বলতে অনুগ্রহ করে আপনার অ্যাকাউন্টে লগইন করুন।'
+          : 'Please log in to your account first to chat with our 24/7 customer support desk.'
+      );
+      return;
+    }
 
-    const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const userMsg: SupportChatMessage = {
-      id: `user-${Date.now()}`,
-      sender: 'user',
-      text,
-      time: currentTime,
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInputText('');
 
-    setTimeout(() => {
-      scrollViewRef.current?.scrollToEnd({ animated: true });
-    }, 100);
-
-    // Auto bot / support response
-    setTimeout(() => {
-      let replyText = isBangla
-        ? 'ধন্যবাদ! আপনার বার্তাটি আমাদের কাস্টমার সাপোর্ট টিমের নিকট পৌঁছানো হয়েছে।'
-        : 'Thank you! Your query has been logged. Our support representative will assist you shortly.';
-
-      const lower = text.toLowerCase();
-      if (lower.includes('order') || lower.includes('অর্ডার')) {
-        replyText = isBangla
-          ? 'আপনার অর্ডারের বিস্তারিত তথ্য "My Orders" সেকশনে রয়েছে।'
-          : 'You can review all active order logs and tracking details under your Profile > Orders tab.';
-      } else if (lower.includes('refund') || lower.includes('রিফান্ড')) {
-        replyText = isBangla
-          ? 'রিফান্ড প্রসেস সাধারণত ২৪-৪৮ ঘণ্টার মধ্যে সম্পন্ন হয়।'
-          : 'Standard refund processing takes 24-48 business hours back to your original payment method.';
-      }
-
-      const botMsg: SupportChatMessage = {
-        id: `supp-${Date.now()}`,
-        sender: 'support',
-        text: replyText,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setMessages((prev) => [...prev, botMsg]);
+    try {
+      await sendSupportMessageMutation({ message: text }).unwrap();
+      refetch();
       setTimeout(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
-      }, 100);
-    }, 1000);
+      }, 150);
+    } catch (err: any) {
+      console.log('[SupportChat] Send error:', err);
+      if (err?.status === 401 || err?.data?.error === 'UNAUTHORIZED') {
+        Alert.alert(
+          isBangla ? 'লগইন প্রয়োজন' : 'Login Required',
+          isBangla
+            ? 'আপনার সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে পুনরায় লগইন করুন।'
+            : 'Your session has expired. Please log in again.'
+        );
+      }
+    }
   };
 
   return (
@@ -213,7 +192,7 @@ export const SupportChatFloatingButton: React.FC = () => {
                       size={44}
                       isDarkMode={isDarkMode}
                       color={activeCategoryColor}
-                      showOnlineDot={true}
+                      showOnlineDot={isAgentOnline}
                     />
                   </View>
 
@@ -224,11 +203,11 @@ export const SupportChatFloatingButton: React.FC = () => {
                           isDarkMode ? 'text-slate-50' : 'text-slate-900'
                         }`}
                       >
-                        {isBangla ? 'জাদুলাইভ সাপোর্ট' : 'JaduBazar Support'}
+                        {agentName}
                       </Text>
                       <View className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
                         <Text className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
-                          Live 24/7
+                          {isAgentOnline ? 'Live 24/7' : 'Offline'}
                         </Text>
                       </View>
                     </View>
@@ -237,7 +216,7 @@ export const SupportChatFloatingButton: React.FC = () => {
                         isDarkMode ? 'text-slate-400' : 'text-slate-500'
                       }`}
                     >
-                      {isBangla ? '২৪/৭ গ্রাহক সেবা হেল্পডেস্ক' : 'Always here to help you'}
+                      {agentRole}
                     </Text>
                   </View>
                 </View>
@@ -260,120 +239,109 @@ export const SupportChatFloatingButton: React.FC = () => {
                 onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 }}
+                contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24, flexGrow: 1 }}
                 className="flex-1"
               >
-                {messages.map((msg) => {
-                  const isUser = msg.sender === 'user';
-                  return (
-                    <View
-                      key={msg.id}
-                      className={`flex-row ${isUser ? 'justify-end' : 'justify-start'} mb-1`}
-                    >
-                      {!isUser && (
-                        <View className="mr-2 self-end mb-0.5">
-                          <SupportAgentAvatar
-                            size={28}
-                            isDarkMode={isDarkMode}
-                            color={activeCategoryColor}
-                            showOnlineDot={false}
-                          />
-                        </View>
-                      )}
-
-                      <View
-                        style={{
-                          backgroundColor: isUser
-                            ? activeCategoryColor
-                            : isDarkMode
-                            ? '#1E293B'
-                            : '#F8FAFC',
-                        }}
-                        className={`max-w-[82%] p-3.5 px-4 rounded-2xl ${
-                          isUser
-                            ? 'rounded-br-sm'
-                            : isDarkMode
-                            ? 'rounded-bl-sm border border-slate-800/80'
-                            : 'rounded-bl-sm border border-slate-100'
-                        }`}
-                      >
-                        <Text
-                          className={`text-xs font-semibold leading-relaxed ${
-                            isUser
-                              ? 'text-white'
-                              : isDarkMode
-                              ? 'text-slate-100'
-                              : 'text-slate-800'
-                          }`}
-                        >
-                          {msg.text}
-                        </Text>
-                        <Text
-                          className={`text-[9px] font-bold mt-1 self-end ${
-                            isUser
-                              ? 'text-white/75'
-                              : isDarkMode
-                              ? 'text-slate-400'
-                              : 'text-slate-400'
-                          }`}
-                        >
-                          {msg.time}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-
-                {/* QUICK QUESTIONS PROMPTS */}
-                {!hasInteracted && (
-                  <View className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                    <Text className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-2.5 px-1">
-                      {isBangla ? 'দ্রুত প্রশ্ন সমাধান:' : 'FREQUENTLY ASKED:'}
+                {isChatLoading && apiMessages.length === 0 ? (
+                  <View className="flex-1 items-center justify-center py-12">
+                    <ActivityIndicator size="small" color={activeCategoryColor} />
+                    <Text className="text-xs font-bold text-slate-400 mt-2">
+                      {isBangla ? 'সাপোর্ট চ্যাট লোড হচ্ছে...' : 'Connecting to support desk...'}
                     </Text>
-                    <View className="gap-2">
-                      {quickQuestions.map((q) => (
-                        <TouchableOpacity
-                          key={q.id}
-                          activeOpacity={0.75}
-                          onPress={() => handleSend(q.reply)}
-                          className={`p-2.5 px-3 rounded-xl border flex-row items-center justify-between transition-colors ${
-                            isDarkMode
-                              ? 'bg-slate-900/60 border-slate-800/80 active:bg-slate-800'
-                              : 'bg-slate-50/70 border-slate-100 active:bg-slate-100'
-                          }`}
-                        >
-                          <View className="flex-row items-center gap-2.5 flex-1 mr-2">
-                            <View
-                              style={{
-                                backgroundColor: isDarkMode ? q.darkIconBg : q.iconBg,
-                              }}
-                              className="w-7 h-7 rounded-lg items-center justify-center"
-                            >
-                              <Ionicons
-                                name={q.icon}
-                                size={15}
-                                color={q.iconColor}
-                              />
-                            </View>
-                            <Text
-                              className={`text-xs font-bold ${
-                                isDarkMode ? 'text-slate-200' : 'text-slate-700'
-                              }`}
-                            >
-                              {q.label}
-                            </Text>
-                          </View>
-                          <Ionicons
-                            name="chevron-forward"
-                            size={14}
-                            color={isDarkMode ? '#64748B' : '#94A3B8'}
-                          />
-                        </TouchableOpacity>
-                      ))}
+                  </View>
+                ) : apiMessages.length === 0 ? (
+                  <View className="flex-1 justify-center py-6">
+                    <View className="items-center mb-6">
+                      <View className="w-16 h-16 rounded-3xl bg-blue-50 dark:bg-blue-950/40 items-center justify-center mb-3">
+                        <Ionicons name="headset" size={30} color="#2563EB" />
+                      </View>
+                      <Text className={`text-base font-black text-center ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                        {isBangla ? 'জাদুবাজার ২৪/৭ লাইভ সাপোর্ট' : 'JaduBazar 24/7 Live Support'}
+                      </Text>
+                      <Text className="text-xs font-medium text-slate-400 text-center mt-1 px-4">
+                        {isBangla
+                          ? 'আমাদের হেল্পডেস্কে আপনাকে স্বাগতম। আপনার যেকোনো প্রশ্ন বা সহায়তার জন্য সরাসরি মেসেজ পাঠান।'
+                          : 'Welcome to our helpdesk. Our support specialists are available 24/7 to assist with your orders, refunds, and queries.'}
+                      </Text>
                     </View>
                   </View>
+                ) : (
+                  <>
+                    {apiMessages.map((msg) => {
+                      const isUser = msg.sender === 'user';
+                      return (
+                        <View
+                          key={msg.id}
+                          className={`flex-row ${isUser ? 'justify-end' : 'justify-start'} mb-1`}
+                        >
+                          {!isUser && (
+                            <View className="mr-2 self-end mb-0.5">
+                              <SupportAgentAvatar
+                                size={28}
+                                isDarkMode={isDarkMode}
+                                color={activeCategoryColor}
+                                showOnlineDot={false}
+                              />
+                            </View>
+                          )}
+
+                          <View
+                            style={{
+                              backgroundColor: isUser
+                                ? activeCategoryColor
+                                : isDarkMode
+                                ? '#1E293B'
+                                : '#F8FAFC',
+                            }}
+                            className={`max-w-[82%] p-3.5 px-4 rounded-2xl ${
+                              isUser
+                                ? 'rounded-br-sm'
+                                : isDarkMode
+                                ? 'rounded-bl-sm border border-slate-800/80'
+                                : 'rounded-bl-sm border border-slate-100'
+                            }`}
+                          >
+                            <Text
+                              className={`text-xs font-semibold leading-relaxed ${
+                                isUser
+                                  ? 'text-white'
+                                  : isDarkMode
+                                  ? 'text-slate-100'
+                                  : 'text-slate-800'
+                              }`}
+                            >
+                              {msg.text}
+                            </Text>
+                            <Text
+                              className={`text-[9px] font-bold mt-1 self-end ${
+                                isUser
+                                  ? 'text-white/75'
+                                  : isDarkMode
+                                  ? 'text-slate-400'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {msg.time}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </>
                 )}
               </ScrollView>
+
+              {/* Login Reminder Banner if unauthenticated */}
+              {!isLoggedIn && (
+                <View className="p-2.5 mx-4 mb-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex-row items-center gap-2">
+                  <Ionicons name="information-circle" size={17} color="#F59E0B" />
+                  <Text className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex-1">
+                    {isBangla
+                      ? 'সরাসরি হেল্পডেস্ক প্রতিনিধির সাথে কথা বলতে প্রথমে লগইন করুন।'
+                      : 'Please log in to your customer account to message live support.'}
+                  </Text>
+                </View>
+              )}
 
               {/* INPUT FOOTER */}
               <View

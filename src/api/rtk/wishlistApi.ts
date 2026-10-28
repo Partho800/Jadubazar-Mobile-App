@@ -73,6 +73,7 @@ function normalizeWishlistItem(raw: any): WishlistItem {
 }
 
 export const wishlistApi = baseApi.injectEndpoints({
+  overrideExisting: true,
   endpoints: (builder) => ({
     getWishlist: builder.query<WishlistItem[], void>({
       async queryFn(_arg, _queryApi, _extraOptions, fetchWithBQ) {

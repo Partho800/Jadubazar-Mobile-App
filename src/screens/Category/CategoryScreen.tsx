@@ -25,8 +25,10 @@ import { useWishlist } from '../../hooks/useWishlist';
 import { ProductDetailView } from '../../components/product/ProductDetailView';
 import { retailService, resolveImageUrl } from '../../api/services/retail.service';
 import { foodService } from '../../api/services/food.service';
+import { groceryService } from '../../api/services/grocery.service';
 import { useGetRetailCategoriesQuery, useGetRetailProductsQuery } from '../../api/rtk/retailApi';
 import { useGetFoodCategoriesQuery, useGetFoodDishesQuery } from '../../api/rtk/foodApi';
+import { useGetGroceryCategoriesQuery, useGetGroceryProductsQuery } from '../../api/rtk/groceryApi';
 
 export interface CatalogProductItem {
   id: string;
@@ -35,6 +37,7 @@ export interface CatalogProductItem {
   categoryKey: string; // 'ecommerce' | 'grocery' | 'food' | 'pharmacy' | 'services'
   subCategoryId?: string;
   subCategoryName?: string;
+  subCategoryRawId?: string;
   discountBadge?: string;
   originalPrice: number;
   price: number;
@@ -62,10 +65,15 @@ export const CategoryScreen: React.FC = () => {
   const { width } = useWindowDimensions();
 
   const isFoodCategory = activeCategory === 'food';
-  const { data: retailCategoriesData } = useGetRetailCategoriesQuery(undefined, { skip: isFoodCategory });
-  const { data: retailProductsData } = useGetRetailProductsQuery({ limit: 100 }, { skip: isFoodCategory });
+  const isGroceryCategory = activeCategory === 'grocery';
+  const isRetailCategory = !isFoodCategory && !isGroceryCategory;
+
+  const { data: retailCategoriesData } = useGetRetailCategoriesQuery(undefined, { skip: !isRetailCategory });
+  const { data: retailProductsData } = useGetRetailProductsQuery({ limit: 100 }, { skip: !isRetailCategory });
   const { data: foodCategoriesData } = useGetFoodCategoriesQuery(undefined, { skip: !isFoodCategory });
   const { data: foodDishesData } = useGetFoodDishesQuery({ limit: 100 }, { skip: !isFoodCategory });
+  const { data: groceryCategoriesData } = useGetGroceryCategoriesQuery(undefined, { skip: !isGroceryCategory });
+  const { data: groceryProductsData } = useGetGroceryProductsQuery({ limit: 100 }, { skip: !isGroceryCategory });
 
   // Dynamic products and categories from live API
   const [allProducts, setAllProducts] = useState<CatalogProductItem[]>([]);
@@ -74,12 +82,15 @@ export const CategoryScreen: React.FC = () => {
     if (activeCategory === 'food') {
       return !foodDishesData || foodDishesData.length === 0;
     }
+    if (activeCategory === 'grocery') {
+      return !groceryProductsData || groceryProductsData.length === 0;
+    }
     return !retailProductsData?.products || retailProductsData.products.length === 0;
   });
 
   // Sync RTK Retail Categories
   useEffect(() => {
-    if (!isFoodCategory && retailCategoriesData?.categories) {
+    if (isRetailCategory && retailCategoriesData?.categories) {
       const mappedCats: SubCategoryItem[] = retailCategoriesData.categories.map((c: any) => ({
         id: String(c.slug || c.id || ''),
         name: String(c.name || c.titleEn || c.title || c.subCategoryName || ''),
@@ -88,11 +99,11 @@ export const CategoryScreen: React.FC = () => {
       }));
       setSubcategories(mappedCats);
     }
-  }, [isFoodCategory, retailCategoriesData]);
+  }, [isRetailCategory, retailCategoriesData]);
 
   // Sync RTK Retail Products
   useEffect(() => {
-    if (!isFoodCategory && retailProductsData?.products && retailProductsData.products.length > 0) {
+    if (isRetailCategory && retailProductsData?.products && retailProductsData.products.length > 0) {
       const mappedProds: CatalogProductItem[] = retailProductsData.products.map((p: any) => {
         const priceNum =
           typeof p.salesPrice === 'number'
@@ -117,7 +128,7 @@ export const CategoryScreen: React.FC = () => {
         return {
           id: String(p.id),
           brand: String(p.brand || p.category || 'JaduBazar').toUpperCase(),
-          title: isBangla && p.titleBn ? p.titleBn : p.title || p.name || '',
+          title: isBangla && p.titleBn ? p.titleBn : p.name || p.title || '',
           categoryKey: 'ecommerce',
           subCategoryId: p.categorySlug || p.category,
           subCategoryName: p.categoryName || p.categorySlug || p.category,
@@ -134,7 +145,7 @@ export const CategoryScreen: React.FC = () => {
       setAllProducts(mappedProds);
       setIsLoading(false);
     }
-  }, [isFoodCategory, retailProductsData, isBangla]);
+  }, [isRetailCategory, retailProductsData, isBangla]);
 
   // Sync RTK Food Categories
   useEffect(() => {
@@ -173,13 +184,66 @@ export const CategoryScreen: React.FC = () => {
     }
   }, [isFoodCategory, foodDishesData, isBangla]);
 
-  // Fetch live products and categories from API (E-Commerce or Food) fallback
+  // Sync RTK Grocery Categories
+  useEffect(() => {
+    if (isGroceryCategory && groceryCategoriesData && groceryCategoriesData.length > 0) {
+      const mappedCats: SubCategoryItem[] = groceryCategoriesData.map((c: any) => ({
+        id: String(c.slug || c.id || ''),
+        rawId: String(c.id || ''),
+        name: String(c.name || c.title || ''),
+        nameBN: c.nameBn || c.titleBn || undefined,
+        imageUrl: resolveImageUrl(c.image || c.imageUrl || c.icon),
+      }));
+      setSubcategories(mappedCats);
+    }
+  }, [isGroceryCategory, groceryCategoriesData]);
+
+  // Sync RTK Grocery Products
+  useEffect(() => {
+    if (isGroceryCategory && groceryProductsData && groceryProductsData.length > 0) {
+      const mappedProds: CatalogProductItem[] = groceryProductsData.map((p: any) => {
+        const priceNum = Number(p.price ?? p.salesPrice ?? 0);
+        const rawOldPrice = p.prevPrice ?? p.oldPrice ?? null;
+        const oldPriceNum = rawOldPrice !== null && Number(rawOldPrice) > priceNum ? Number(rawOldPrice) : undefined;
+        const catObj = typeof p.category === 'object' && p.category ? p.category : null;
+        const subCat = catObj ? (catObj.slug || catObj.name || catObj.id) : p.category;
+        const subCatName = catObj ? (catObj.name || catObj.title || catObj.slug) : p.category;
+        const subCatRawId = catObj?.id ? String(catObj.id) : undefined;
+
+        return {
+          id: String(p.id),
+          brand: String(p.origin || p.brand?.name || p.brand || 'Jadu Fresh').toUpperCase(),
+          title: isBangla && p.titleBn ? p.titleBn : p.name || p.title || '',
+          categoryKey: 'grocery',
+          subCategoryId: subCat,
+          subCategoryName: subCatName,
+          subCategoryRawId: subCatRawId,
+          discountBadge: p.badge || (p.discount ? `${p.discount}% OFF` : undefined),
+          originalPrice: oldPriceNum || priceNum,
+          price: priceNum,
+          rating: typeof p.rating === 'number' ? p.rating : 4.8,
+          reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+          imageUrl: resolveImageUrl(p.featuredImage || p.image || (Array.isArray(p.images) && p.images[0]) || ''),
+          inStock: p.outOfStock !== true && p.availableStock !== 0,
+        };
+      });
+      setAllProducts(mappedProds);
+      setIsLoading(false);
+    }
+  }, [isGroceryCategory, groceryProductsData, isBangla]);
+
+  // Fetch live products and categories from API (E-Commerce, Food, or Grocery) fallback
   useEffect(() => {
     let isMounted = true;
 
     // If RTK cache already supplied data, skip slow network blocking
     if (activeCategory === 'food') {
       if (foodDishesData && foodDishesData.length > 0) {
+        setIsLoading(false);
+        return;
+      }
+    } else if (activeCategory === 'grocery') {
+      if (groceryProductsData && groceryProductsData.length > 0) {
         setIsLoading(false);
         return;
       }
@@ -234,6 +298,61 @@ export const CategoryScreen: React.FC = () => {
         })
         .catch((err) => {
           console.warn('[CategoryScreen] Failed to load food items:', err);
+        })
+        .finally(() => {
+          if (isMounted) setIsLoading(false);
+        });
+    } else if (activeCategory === 'grocery') {
+      Promise.allSettled([
+        groceryService.getCategories(),
+        groceryService.getProducts({ limit: 100 }),
+      ])
+        .then(([catsRes, prodsRes]) => {
+          if (!isMounted) return;
+
+          if (catsRes.status === 'fulfilled' && Array.isArray(catsRes.value) && catsRes.value.length > 0) {
+            const mappedCats: SubCategoryItem[] = catsRes.value.map((c: any) => ({
+              id: String(c.slug || c.id || ''),
+              rawId: String(c.id || ''),
+              name: String(c.name || c.title || ''),
+              nameBN: c.nameBn || c.titleBn || undefined,
+              imageUrl: resolveImageUrl(c.image || c.imageUrl || c.icon),
+            }));
+            setSubcategories(mappedCats);
+          }
+
+          if (prodsRes.status === 'fulfilled' && Array.isArray(prodsRes.value) && prodsRes.value.length > 0) {
+            const mappedProds: CatalogProductItem[] = prodsRes.value.map((p: any) => {
+              const priceNum = Number(p.price ?? p.salesPrice ?? 0);
+              const rawOldPrice = p.prevPrice ?? p.oldPrice ?? null;
+              const oldPriceNum = rawOldPrice !== null && Number(rawOldPrice) > priceNum ? Number(rawOldPrice) : undefined;
+              const catObj = typeof p.category === 'object' && p.category ? p.category : null;
+              const subCat = catObj ? (catObj.slug || catObj.name || catObj.id) : p.category;
+              const subCatName = catObj ? (catObj.name || catObj.title || catObj.slug) : p.category;
+              const subCatRawId = catObj?.id ? String(catObj.id) : undefined;
+
+              return {
+                id: String(p.id),
+                brand: String(p.origin || p.brand?.name || p.brand || 'Jadu Fresh').toUpperCase(),
+                title: isBangla && p.titleBn ? p.titleBn : p.name || p.title || '',
+                categoryKey: 'grocery',
+                subCategoryId: subCat,
+                subCategoryName: subCatName,
+                subCategoryRawId: subCatRawId,
+                discountBadge: p.badge || (p.discount ? `${p.discount}% OFF` : undefined),
+                originalPrice: oldPriceNum || priceNum,
+                price: priceNum,
+                rating: typeof p.rating === 'number' ? p.rating : 4.8,
+                reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+                imageUrl: resolveImageUrl(p.featuredImage || p.image || (Array.isArray(p.images) && p.images[0]) || ''),
+                inStock: p.outOfStock !== true && p.availableStock !== 0,
+              };
+            });
+            setAllProducts(mappedProds);
+          }
+        })
+        .catch((err) => {
+          console.warn('[CategoryScreen] Failed to load grocery items:', err);
         })
         .finally(() => {
           if (isMounted) setIsLoading(false);
@@ -359,7 +478,7 @@ export const CategoryScreen: React.FC = () => {
     setActiveSubCategory(sub);
   };
 
-  const subCatScrollRef = useRef<ScrollView>(null);
+  const subCatScrollRef = useRef<any>(null);
 
   // PanResponders for Left and Right Circle Handles
   const minPriceRef = useRef(minPrice);
@@ -444,23 +563,54 @@ export const CategoryScreen: React.FC = () => {
 
   // Filtered and Sorted Product List
   const filteredProducts = useMemo(() => {
-    let list = allProducts.filter(
-      (item) => item.categoryKey === activeCategory || activeCategory === 'ecommerce'
-    );
+    let list = allProducts.filter((item) => item.categoryKey === activeCategory);
 
     // 1. Subcategory Filter
     if (selectedSubCat && selectedSubCat !== 'all') {
       const subLower = selectedSubCat.toLowerCase().trim();
+      const matchedCat = subcategories.find(
+        (sc) =>
+          sc.id.toLowerCase() === subLower ||
+          (sc as any).rawId?.toLowerCase() === subLower ||
+          sc.name.toLowerCase() === subLower
+      );
+      const targetSlug = matchedCat ? matchedCat.id.toLowerCase() : '';
+      const targetName = matchedCat ? matchedCat.name.toLowerCase() : '';
+      const targetRawId = matchedCat && (matchedCat as any).rawId ? (matchedCat as any).rawId.toLowerCase() : '';
+
       list = list.filter((item) => {
         const itemSubLower = (item.subCategoryName || '').toLowerCase().trim();
         const itemIdLower = (item.subCategoryId || '').toLowerCase().trim();
-        return (
+        const itemRawIdLower = ((item as any).subCategoryRawId || '').toLowerCase().trim();
+        const itemTitleLower = (item.title || '').toLowerCase().trim();
+
+        if (
           itemSubLower === subLower ||
           itemIdLower === subLower ||
+          (itemRawIdLower && itemRawIdLower === subLower) ||
+          (targetSlug && (itemIdLower === targetSlug || itemSubLower.includes(targetSlug))) ||
+          (targetName && (itemSubLower === targetName || itemSubLower.includes(targetName))) ||
+          (targetRawId && itemRawIdLower === targetRawId) ||
           itemSubLower.includes(subLower) ||
           subLower.includes(itemSubLower) ||
           itemIdLower.includes(subLower) ||
           subLower.includes(itemIdLower)
+        ) {
+          return true;
+        }
+
+        const query = (targetName || targetSlug || subLower);
+        return (
+          (query.includes('veg') && (itemSubLower.includes('veg') || itemTitleLower.includes('shak') || itemTitleLower.includes('vegetable') || itemTitleLower.includes('onion') || itemTitleLower.includes('potato') || itemTitleLower.includes('tomato'))) ||
+          (query.includes('fruit') && (itemSubLower.includes('fruit') || itemTitleLower.includes('apple') || itemTitleLower.includes('banana') || itemTitleLower.includes('fruit'))) ||
+          (query.includes('meat') && (itemSubLower.includes('meat') || itemTitleLower.includes('chicken') || itemTitleLower.includes('beef') || itemTitleLower.includes('mutton'))) ||
+          (query.includes('fish') && (itemSubLower.includes('fish') || itemTitleLower.includes('ilish') || itemTitleLower.includes('rui') || itemTitleLower.includes('prawn'))) ||
+          (query.includes('dairy') && (itemSubLower.includes('dairy') || itemTitleLower.includes('milk') || itemTitleLower.includes('egg') || itemTitleLower.includes('ghee'))) ||
+          (query.includes('egg') && (itemSubLower.includes('egg') || itemTitleLower.includes('egg'))) ||
+          (query.includes('deal') && (itemSubLower.includes('deal') || itemTitleLower.includes('deal'))) ||
+          (query.includes('rice') && (itemSubLower.includes('rice') || itemTitleLower.includes('rice') || itemTitleLower.includes('oil') || itemTitleLower.includes('dal') || itemTitleLower.includes('atta'))) ||
+          (query.includes('oil') && (itemSubLower.includes('oil') || itemTitleLower.includes('oil'))) ||
+          (query.includes('snack') && (itemSubLower.includes('snack') || itemTitleLower.includes('biscuit') || itemTitleLower.includes('cracker') || itemTitleLower.includes('noodles') || itemTitleLower.includes('tea')))
         );
       });
     }
@@ -736,9 +886,34 @@ export const CategoryScreen: React.FC = () => {
 
         {/* 4. 2-Column Product Cards Grid */}
         <View className="px-4">
-          <View className="flex-row flex-wrap justify-between gap-y-4">
-            {displayedProducts.map((prod) => {
-              const isFaved = isWishlisted(prod.id);
+          {filteredProducts.length === 0 ? (
+            <View className="py-16 px-6 items-center justify-center">
+              <View className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 items-center justify-center mb-4">
+                <Ionicons name="bag-outline" size={32} color={activeCategoryColor} />
+              </View>
+              <Text className={`text-lg font-black mb-1 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                {isBangla ? 'কোন পণ্য পাওয়া যায়নি' : 'No products found'}
+              </Text>
+              <Text className="text-xs text-slate-400 text-center mb-4">
+                {isBangla
+                  ? 'অনুগ্রহ করে অন্য সাবক্যাটাগরি বা ফিল্টার পরিবর্তন করে দেখুন'
+                  : 'Try choosing a different subcategory or adjusting your price filters.'}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handleResetFilters}
+                style={{ backgroundColor: activeCategoryColor }}
+                className="px-5 py-2.5 rounded-full"
+              >
+                <Text className="text-white text-xs font-black">
+                  {isBangla ? 'ফিল্টার রিসেট করুন' : 'Reset Filters'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View className="flex-row flex-wrap justify-between gap-y-4">
+              {displayedProducts.map((prod) => {
+                const isFaved = isWishlisted(prod.id);
 
               return (
                 <View
@@ -891,6 +1066,7 @@ export const CategoryScreen: React.FC = () => {
               );
             })}
           </View>
+          )}
         </View>
 
         {/* 5. Load More Products Pagination Button */}

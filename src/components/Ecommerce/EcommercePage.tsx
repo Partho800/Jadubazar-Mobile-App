@@ -27,7 +27,7 @@ import { BeautyCosmetics } from './BeautyCosmetics';
 import { BestSellers } from './BestSellers';
 import { WatchesAccessories } from './WatchesAccessories';
 import { HomeDecor } from './HomeDecor';
-import { useNavigation } from '@react-navigation/native';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { useCategory } from '../../context/CategoryContext';
 import { TrustBadges } from './TrustBadges';
 import { EcommerceSkeleton } from '../common/Skeleton';
@@ -41,7 +41,6 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
   onShopCollectionPress: customShopCollection,
   onExploreDealsPress: customExploreDeals,
 }) => {
-  const navigation = useNavigation<any>();
   const { setActiveCategory } = useCategory();
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
@@ -52,7 +51,7 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
     } else {
       setActiveCategory('ecommerce');
       try {
-        navigation.navigate('CategoriesTab');
+        rootNavigate('CategoriesTab');
       } catch (e) {}
     }
   };
@@ -62,7 +61,7 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
       customExploreDeals();
     } else {
       try {
-        navigation.navigate('OffersTab');
+        rootNavigate('OffersTab');
       } catch (e) {}
     }
   };

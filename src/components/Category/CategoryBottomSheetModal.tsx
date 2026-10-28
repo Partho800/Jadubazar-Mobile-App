@@ -21,8 +21,11 @@ import { rootNavigate } from '../../navigation/navigationRef';
 import { AppText as Text } from '../common/AppText';
 import { retailService } from '../../api/services/retail.service';
 import { foodService } from '../../api/services/food.service';
+import { groceryService } from '../../api/services/grocery.service';
 import { useGetRetailCategoriesQuery } from '../../api/rtk/retailApi';
 import { useGetFoodCategoriesQuery } from '../../api/rtk/foodApi';
+import { useGetGroceryCategoriesQuery } from '../../api/rtk/groceryApi';
+
 
 import categoriesData from '../../data/categories.json';
 
@@ -32,6 +35,7 @@ export interface SubCategoryItem {
   nameBN?: string;
   imageUrl?: string;
   badge?: string;
+  rawId?: string;
 }
 
 export interface MainCategoryConfig {
@@ -117,6 +121,7 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
 
   const { data: rtkRetailCategories } = useGetRetailCategoriesQuery();
   const { data: rtkFoodCategories } = useGetFoodCategoriesQuery();
+  const { data: rtkGroceryCategories } = useGetGroceryCategoriesQuery();
 
   // Sync RTK query categories when available
   useEffect(() => {
@@ -140,6 +145,16 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
       }));
     }
 
+    if (rtkGroceryCategories && Array.isArray(rtkGroceryCategories) && rtkGroceryCategories.length > 0) {
+      nextDynamic.grocery = rtkGroceryCategories.map((cat: any) => ({
+        id: String(cat.slug || cat.id || ''),
+        rawId: String(cat.id || ''),
+        name: String(cat.name || cat.title || ''),
+        nameBN: cat.nameBn || cat.titleBn,
+        imageUrl: cat.image || cat.imageUrl || cat.icon,
+      }));
+    }
+
     if (Object.keys(nextDynamic).length > 0) {
       setDynamicSubcategories((prev) => ({
         ...prev,
@@ -147,9 +162,9 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
       }));
       setIsLoadingSubcats(false);
     }
-  }, [rtkRetailCategories, rtkFoodCategories]);
+  }, [rtkRetailCategories, rtkFoodCategories, rtkGroceryCategories]);
 
-  // Fetch dynamic categories from API (Retail & Food) fallback
+  // Fetch dynamic categories from API (Retail, Food & Grocery) fallback
   useEffect(() => {
     let isMounted = true;
     setIsLoadingSubcats(true);
@@ -157,8 +172,9 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
     Promise.allSettled([
       retailService.getCategories(),
       foodService.getCategories(),
+      groceryService.getCategories(),
     ])
-      .then(([retailRes, foodRes]) => {
+      .then(([retailRes, foodRes, groceryRes]) => {
         if (!isMounted) return;
 
         const nextDynamic: Record<string, SubCategoryItem[]> = {};
@@ -178,6 +194,16 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
             name: cat.name || cat.title,
             nameBN: cat.nameBn || cat.titleBn,
             imageUrl: cat.imageUrl,
+          }));
+        }
+
+        if (groceryRes.status === 'fulfilled' && Array.isArray(groceryRes.value) && groceryRes.value.length > 0) {
+          nextDynamic.grocery = groceryRes.value.map((cat: any) => ({
+            id: String(cat.slug || cat.id || ''),
+            rawId: String(cat.id || ''),
+            name: String(cat.name || cat.title || ''),
+            nameBN: cat.nameBn || cat.titleBn,
+            imageUrl: cat.image || cat.imageUrl || cat.icon,
           }));
         }
 

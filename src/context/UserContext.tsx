@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { Platform } from 'react-native';
 import { storage } from '../storage/storage';
 import { authService } from '../api/services/auth.service';
@@ -159,7 +159,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
   /**
    * Refetches user profile from backend ERP and updates local state & storage.
    */
-  const refreshUserProfile = async (): Promise<UserProfile | null> => {
+  const refreshUserProfile = useCallback(async (): Promise<UserProfile | null> => {
     try {
       const savedToken =
         storage.getItemSync(AUTH_TOKEN_KEY) ||
@@ -203,13 +203,13 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('[UserContext] refreshUserProfile error:', e);
     }
     return null;
-  };
+  }, []);
 
   /**
    * Saves profile details to both backend ERP and local state.
    * Throws if backend network call fails.
    */
-  const saveProfileToServer = async (updatedFields: Partial<UserProfile>): Promise<UserProfile> => {
+  const saveProfileToServer = useCallback(async (updatedFields: Partial<UserProfile>): Promise<UserProfile> => {
     const prev = userRef.current;
     const newName =
       updatedFields.name !== undefined && updatedFields.name !== ''
@@ -259,9 +259,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     return updated;
-  };
+  }, []);
 
-  const updateUser = (updatedFields: Partial<UserProfile>) => {
+  const updateUser = useCallback((updatedFields: Partial<UserProfile>) => {
     const prev = userRef.current;
     const newName =
       updatedFields.name !== undefined && updatedFields.name !== ''
@@ -304,9 +304,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('[UserContext] Background profile sync failed:', err);
       });
     }
-  };
+  }, []);
 
-  const loginUser = (userData?: Partial<UserProfile>, token?: string) => {
+  const loginUser = useCallback((userData?: Partial<UserProfile>, token?: string) => {
     const prev = userRef.current;
     // Pick best name: incoming valid name > existing valid name > email prefix > 'User'
     const existingName = prev.name && prev.name !== 'User' ? prev.name : '';
@@ -366,9 +366,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (e) {
       console.warn('[UserContext] Auto push token registration skipped:', e);
     }
-  };
+  }, []);
 
-  const logoutUser = async () => {
+  const logoutUser = useCallback(async () => {
     // 1. Grab token before clearing
     const existingToken =
       storage.getItemSync(AUTH_TOKEN_KEY) ||
@@ -401,7 +401,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     authService.logout(existingToken).catch((e) => {
       console.warn('Logout API error:', e);
     });
-  };
+  }, []);
 
   return (
     <UserContext.Provider

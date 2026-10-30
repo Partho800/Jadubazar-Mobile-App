@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -11,7 +11,11 @@ import {
   TouchableWithoutFeedback,
   ActivityIndicator,
   Alert,
+  Animated,
+  StatusBar,
+  BackHandler,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -23,7 +27,14 @@ import {
   useGetSupportChatQuery,
   useSendSupportMessageMutation,
 } from '../../api/rtk/supportApi';
+import {
+  useGetOrdersQuery,
+  useInitiateCallMutation,
+  useEndCallMutation,
+  useSendRiderMessageMutation,
+} from '../../api/rtk/orderApi';
 import { realtimeWs } from '../../api/websocketClient';
+import { navigationRef } from '../../navigation/navigationRef';
 
 export interface SupportChatMessage {
   id: string;
@@ -32,15 +43,105 @@ export interface SupportChatMessage {
   time: string;
 }
 
+// Global hooks for Order Tracking screen or other views to control support call & chat
+let globalOpenSupportChat: ((orderId?: string) => void) | null = null;
+let globalStartSupportCall: ((orderId?: string) => void) | null = null;
+let globalHideFloatingButton = false;
+const hideListeners: Array<(hide: boolean) => void> = [];
+
+export const setHideSupportFloatingButton = (hide: boolean) => {
+  globalHideFloatingButton = hide;
+  hideListeners.forEach((fn) => fn(hide));
+};
+
+export const openGlobalSupportChat = (orderId?: string) => {
+  if (globalOpenSupportChat) {
+    globalOpenSupportChat(orderId);
+  }
+};
+
+export const startGlobalSupportCall = (orderId?: string) => {
+  if (globalStartSupportCall) {
+    globalStartSupportCall(orderId);
+  }
+};
+
 export const SupportChatFloatingButton: React.FC = () => {
+  const insets = useSafeAreaInsets();
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { activeCategoryColor } = useCategory();
-  const { isLoggedIn } = useUser();
+  const { user, isLoggedIn } = useUser();
 
   const [isOpen, setIsOpen] = useState(false);
   const [inputText, setInputText] = useState('');
   const scrollViewRef = useRef<any>(null);
+
+  // Custom Order ID & Call Session ID tracking when triggered from Order Tracking Screen
+  const [customOrderId, setCustomOrderId] = useState<string | null>(null);
+  const currentCallOrderIdRef = useRef<string | null>(null);
+  const activeCallSessionIdRef = useRef<string | null>(null);
+
+  // Dynamic route & external hiding logic (e.g. hides on OrderTrackingScreen)
+  const [isExternallyHidden, setIsExternallyHidden] = useState(globalHideFloatingButton);
+  const [currentRoute, setCurrentRoute] = useState<string>('');
+
+  useEffect(() => {
+    const listener = (hide: boolean) => setIsExternallyHidden(hide);
+    hideListeners.push(listener);
+    return () => {
+      const idx = hideListeners.indexOf(listener);
+      if (idx > -1) hideListeners.splice(idx, 1);
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateRoute = () => {
+      try {
+        if (navigationRef.isReady()) {
+          const route = navigationRef.getCurrentRoute();
+          setCurrentRoute(route?.name || '');
+        }
+      } catch (e) {
+        // ignore
+      }
+    };
+    updateRoute();
+    const unsub = navigationRef.addListener('state', updateRoute);
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
+
+  const isTrackingScreen =
+    currentRoute === 'OrderTracking' ||
+    currentRoute === 'OrderTrackingTab' ||
+    currentRoute.toLowerCase().includes('tracking');
+
+  const shouldHideFloating = isExternallyHidden || isTrackingScreen;
+
+  // Active in-app VoIP call states
+  const [isCallActive, setIsCallActive] = useState(false);
+  const [callStatus, setCallStatus] = useState<'CALLING' | 'RINGING' | 'CONNECTED'>('CALLING');
+  const [callDuration, setCallDuration] = useState(0);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isSpeaker, setIsSpeaker] = useState(true);
+
+  const callStatusRef = useRef<'CALLING' | 'RINGING' | 'CONNECTED'>('CALLING');
+  const callDurationRef = useRef<number>(0);
+  const callTimeoutRef = useRef<any>(null);
+
+  useEffect(() => {
+    callStatusRef.current = callStatus;
+  }, [callStatus]);
+
+  useEffect(() => {
+    callDurationRef.current = callDuration;
+  }, [callDuration]);
+
+  // Animation values for ringing pulse
+  const pulseAnim1 = useRef(new Animated.Value(1)).current;
+  const pulseAnim2 = useRef(new Animated.Value(1)).current;
 
   // Real 24/7 Support Chat Query with 4-second polling
   const {
@@ -52,16 +153,39 @@ export const SupportChatFloatingButton: React.FC = () => {
     pollingInterval: 4000,
   });
 
+  const { data: ordersData } = useGetOrdersQuery(undefined, { skip: !isOpen });
   const [sendSupportMessageMutation, { isLoading: isSending }] = useSendSupportMessageMutation();
+  const [sendRiderMessageMutation] = useSendRiderMessageMutation();
+  const [initiateCallMutation] = useInitiateCallMutation();
+  const [endCallMutation] = useEndCallMutation();
 
-  // WebSocket subscription for instant customer support replies
+  const activeOrderId = customOrderId || null;
+
+  // WebSocket subscription for instant customer support replies and call updates
   useEffect(() => {
     if (!isOpen) return;
-    const unsub = realtimeWs.subscribe('support_chat', () => {
+    const unsubChat = realtimeWs.subscribe('support_chat', () => {
       refetch();
     });
+    const unsubCallAnswered = realtimeWs.subscribe('support_call_answered', () => {
+      setCallStatus('CONNECTED');
+    });
+    const unsubCallAccepted = realtimeWs.subscribe('support_call_accepted', () => {
+      setCallStatus('CONNECTED');
+    });
+    const unsubCallEnded = realtimeWs.subscribe('support_call_ended', () => {
+      handleEndInAppCall();
+    });
+    const unsubCallRejected = realtimeWs.subscribe('support_call_rejected', () => {
+      handleEndInAppCall();
+    });
+
     return () => {
-      unsub();
+      unsubChat();
+      unsubCallAnswered();
+      unsubCallAccepted();
+      unsubCallEnded();
+      unsubCallRejected();
     };
   }, [isOpen]);
 
@@ -75,16 +199,352 @@ export const SupportChatFloatingButton: React.FC = () => {
   const isAgentOnline = supportData?.agent?.isOnline ?? true;
 
   // Format messages directly from backend API
-  const apiMessages: SupportChatMessage[] = (supportData?.messages || []).map((m: any) => ({
-    id: m.id || String(Math.random()),
-    sender: m.sender === 'customer' || m.sender === 'user' ? 'user' : 'support',
-    text: m.text || m.message || '',
-    time:
-      m.time ||
-      (m.createdAt
-        ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        : ''),
-  }));
+  const apiMessages: SupportChatMessage[] = (supportData?.messages || [])
+    .filter((m: any) => {
+      const rawText = (m.text || m.message || '').trim();
+      // Filter out initiated notices or intermediate Calling notices so customer only sees final log
+      if (
+        rawText.includes('[IN-APP VOICE CALL INITIATED]') ||
+        rawText.includes('[অ্যাপ ভয়েস কল শুরু হয়েছে]') ||
+        rawText === 'Voice call\nCalling...' ||
+        rawText === 'Voice call\nরিং হচ্ছে...'
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .map((m: any) => {
+      let text = (m.text || m.message || '').trim();
+      // Clean up legacy ended call notices if present in history
+      if (text.includes('[VOICE CALL ENDED]') || text.includes('[ভয়েস কল সম্পন্ন]')) {
+        const match = text.match(/Duration:\s*([0-9:]+)/i) || text.match(/সময়কাল:\s*([0-9:]+)/i);
+        if (match && match[1]) {
+          const parts = match[1].split(':');
+          const mins = parseInt(parts[0], 10) || 0;
+          const secs = parseInt(parts[1], 10) || 0;
+          if (mins > 0 || secs > 0) {
+            text = `Voice call\n${mins}:${secs < 10 ? '0' : ''}${secs}`;
+          } else {
+            text = 'Voice call\nNo answer';
+          }
+        } else {
+          text = 'Voice call\nNo answer';
+        }
+      }
+
+      return {
+        id: m.id || String(Math.random()),
+        sender: m.sender === 'customer' || m.sender === 'user' ? 'user' : 'support',
+        text,
+        time:
+          m.time ||
+          (m.createdAt
+            ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : ''),
+      };
+    });
+
+  const formatShortDuration = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  };
+
+  useEffect(() => {
+    let interval: any = null;
+    if (isCallActive && callStatus === 'CONNECTED') {
+      interval = setInterval(() => {
+        setCallDuration((prev) => prev + 1);
+      }, 1000);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [isCallActive, callStatus]);
+
+  useEffect(() => {
+    let animLoop: Animated.CompositeAnimation | null = null;
+    if (isCallActive) {
+      animLoop = Animated.loop(
+        Animated.stagger(400, [
+          Animated.sequence([
+            Animated.timing(pulseAnim1, {
+              toValue: 1.25,
+              duration: 1200,
+              useNativeDriver: true,
+            }),
+            Animated.timing(pulseAnim1, {
+              toValue: 1,
+              duration: 1200,
+              useNativeDriver: true,
+            }),
+          ]),
+          Animated.sequence([
+            Animated.timing(pulseAnim2, {
+              toValue: 1.45,
+              duration: 1200,
+              useNativeDriver: true,
+            }),
+            Animated.timing(pulseAnim2, {
+              toValue: 1,
+              duration: 1200,
+              useNativeDriver: true,
+            }),
+          ]),
+        ])
+      );
+      animLoop.start();
+    } else {
+      pulseAnim1.setValue(1);
+      pulseAnim2.setValue(1);
+    }
+    return () => {
+      if (animLoop) animLoop.stop();
+    };
+  }, [isCallActive]);
+
+  // Support Android hardware back button to immediately dismiss and end in-app call
+  useEffect(() => {
+    if (!isCallActive) return;
+    const onBackPress = () => {
+      handleEndInAppCall();
+      return true;
+    };
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [isCallActive]);
+
+  const handleCloseModal = () => {
+    if (isCallActive) {
+      Alert.alert(
+        isBangla ? 'কল চলছে' : 'Call in Progress',
+        isBangla
+          ? 'আপনি কি কলটি শেষ করে চ্যাট উইন্ডো বন্ধ করতে চান?'
+          : 'Do you want to end the call and close the support window?',
+        [
+          { text: isBangla ? 'না' : 'Cancel', style: 'cancel' },
+          {
+            text: isBangla ? 'কল শেষ করুন' : 'End Call',
+            style: 'destructive',
+            onPress: () => {
+              handleEndInAppCall();
+              setIsOpen(false);
+            },
+          },
+        ]
+      );
+    } else {
+      setIsOpen(false);
+    }
+  };
+
+  const handleStartInAppCall = async (overrideOrderId?: string) => {
+    if (!isLoggedIn) {
+      Alert.alert(
+        isBangla ? 'লগইন প্রয়োজন' : 'Login Required',
+        isBangla
+          ? 'সাপোর্ট এজেন্টের সাথে সরাসরি অ্যাপে কথা বলতে অনুগ্রহ করে আপনার অ্যাকাউন্টে লগইন করুন।'
+          : 'Please log in to your account first to call our 24/7 customer support desk.'
+      );
+      return;
+    }
+
+    const targetOrderId = overrideOrderId || customOrderId || activeOrderId || null;
+    currentCallOrderIdRef.current = targetOrderId;
+
+    const initialStatus = isAgentOnline ? 'RINGING' : 'CALLING';
+    setIsCallActive(true);
+    setCallStatus(initialStatus);
+    setCallDuration(0);
+    setIsMuted(false);
+    setIsSpeaker(true);
+
+    // Ensure WebSocket is connected for live signaling
+    realtimeWs.connect();
+
+    let realBackendOrderId = targetOrderId;
+    let realBackendSaleNumber = targetOrderId;
+
+    // 1. Call Initiate API to backend (Section 3.1 & Support Calling API)
+    try {
+      const callRes = await initiateCallMutation({
+        orderId: targetOrderId || 'support',
+        callerRole: 'customer',
+        callPurpose: targetOrderId ? 'ORDER_SUPPORT' : 'GENERAL_INQUIRY',
+        callType: 'voip',
+        customerId: user?.id,
+        customerPhone: user?.phone,
+      }).unwrap();
+      const sessId =
+        callRes?.callSessionId ||
+        callRes?.data?.call_session_id ||
+        callRes?.data?.callSessionId ||
+        callRes?.data?.call_id;
+      if (sessId) {
+        activeCallSessionIdRef.current = sessId;
+      }
+      if (targetOrderId) {
+        if (callRes?.orderId) realBackendOrderId = callRes.orderId;
+        if (callRes?.saleNumber) realBackendSaleNumber = callRes.saleNumber;
+      }
+    } catch (e) {
+      console.log('[Call] Initiate API note:', e);
+    }
+
+    // 2. Real-time HTTP trigger to Support Chat API so Admin Dashboard receives incoming call popup
+    try {
+      await sendSupportMessageMutation({
+        message: 'Voice call\nCalling...',
+        orderId: targetOrderId ? String(realBackendSaleNumber || realBackendOrderId) : undefined,
+      }).unwrap();
+      refetch();
+    } catch (e) {
+      console.log('[SupportChat] Call notify note:', e);
+    }
+
+    // 3. Trigger Order Chat so order dispatchers also receive incoming call notice (only if order exists)
+    if (targetOrderId) {
+      try {
+        await sendRiderMessageMutation({
+          orderId: String(targetOrderId),
+          message: 'Voice call\nCalling...',
+        }).unwrap();
+      } catch (e) {
+        console.log('[OrderChat] Call notify note:', e);
+      }
+    }
+
+    // 4. Send live WebSocket call request event to Admin Dashboard
+    const callPayload = {
+      type: 'support_call_request',
+      orderId: targetOrderId ? (realBackendSaleNumber || targetOrderId) : null,
+      order_id: targetOrderId ? (realBackendOrderId || targetOrderId) : null,
+      saleNumber: targetOrderId ? realBackendSaleNumber : null,
+      call_purpose: targetOrderId ? 'ORDER_SUPPORT' : 'GENERAL_INQUIRY',
+      call_type: 'voip',
+      callSessionId: activeCallSessionIdRef.current,
+      call_session_id: activeCallSessionIdRef.current,
+      caller_role: 'customer',
+      customer: {
+        id: user?.id,
+        name: user?.name || 'Customer',
+        phone: user?.phone || '',
+        avatar: user?.avatar || '',
+      },
+      agentName,
+      timestamp: Date.now(),
+    };
+
+    realtimeWs.send(callPayload);
+    if (targetOrderId) {
+      realtimeWs.send({ ...callPayload, type: 'order_call_request' });
+    }
+
+    // 5. 45-second timeout if admin does not answer
+    if (callTimeoutRef.current) clearTimeout(callTimeoutRef.current);
+    callTimeoutRef.current = setTimeout(() => {
+      if (callStatusRef.current !== 'CONNECTED') {
+        handleEndInAppCall();
+      }
+    }, 45000);
+  };
+
+  const handleEndInAppCall = async () => {
+    if (callTimeoutRef.current) {
+      clearTimeout(callTimeoutRef.current);
+      callTimeoutRef.current = null;
+    }
+
+    const currentStatus = callStatusRef.current;
+    const finalDuration = callDurationRef.current;
+    const wasAnswered = currentStatus === 'CONNECTED' && finalDuration > 0;
+    const targetOrderId = currentCallOrderIdRef.current || customOrderId || activeOrderId || null;
+    const sessId = activeCallSessionIdRef.current;
+
+    setIsCallActive(false);
+    setIsOpen(false);
+    setCallStatus(isAgentOnline ? 'RINGING' : 'CALLING');
+    setCallDuration(0);
+
+    // 1. Call End API to backend (Section 3.2)
+    try {
+      await endCallMutation({
+        orderId: targetOrderId || 'support',
+        callSessionId: sessId || undefined,
+        durationSeconds: finalDuration,
+      }).unwrap();
+    } catch (e) {
+      console.log('[Call] End API note:', e);
+    }
+
+    // 2. Emit live WebSocket call ended event to Admin Dashboard
+    const endPayload = {
+      type: 'support_call_ended',
+      orderId: targetOrderId,
+      order_id: targetOrderId,
+      callSessionId: sessId,
+      call_session_id: sessId,
+      customer: { id: user?.id, name: user?.name },
+      duration: finalDuration,
+      answered: wasAnswered,
+      timestamp: Date.now(),
+    };
+
+    realtimeWs.send(endPayload);
+    if (targetOrderId) {
+      realtimeWs.send({ ...endPayload, type: 'order_call_ended' });
+    }
+
+    currentCallOrderIdRef.current = null;
+    activeCallSessionIdRef.current = null;
+
+    // Send single short summary message to chat API
+    // Format requested by user:
+    // Answered: "Voice call\n1:07"
+    // Unanswered: "Voice call\nNo answer"
+    const callSummaryText = wasAnswered
+      ? `Voice call\n${formatShortDuration(finalDuration)}`
+      : 'Voice call\nNo answer';
+
+    try {
+      await sendSupportMessageMutation({
+        message: callSummaryText,
+        orderId: targetOrderId ? String(targetOrderId) : undefined,
+      }).unwrap();
+      refetch();
+    } catch (e) {
+      console.log('[SupportChat] Call end note:', e);
+    }
+
+    if (targetOrderId) {
+      try {
+        await sendRiderMessageMutation({
+          orderId: String(targetOrderId),
+          message: callSummaryText,
+        }).unwrap();
+      } catch (e) {
+        console.log('[OrderChat] Call end note:', e);
+      }
+    }
+  };
+
+  // Register global triggers for external screens like OrderTrackingScreen
+  useEffect(() => {
+    globalOpenSupportChat = (orderId?: string) => {
+      if (orderId) setCustomOrderId(orderId);
+      setIsOpen(true);
+    };
+
+    globalStartSupportCall = (orderId?: string) => {
+      if (orderId) setCustomOrderId(orderId);
+      handleStartInAppCall(orderId);
+    };
+
+    return () => {
+      globalOpenSupportChat = null;
+      globalStartSupportCall = null;
+    };
+  }, [activeOrderId, customOrderId, isLoggedIn]);
 
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputText).trim();
@@ -103,7 +563,22 @@ export const SupportChatFloatingButton: React.FC = () => {
     if (!textToSend) setInputText('');
 
     try {
-      await sendSupportMessageMutation({ message: text }).unwrap();
+      await sendSupportMessageMutation({
+        message: text,
+        orderId: customOrderId || undefined,
+      }).unwrap();
+
+      if (customOrderId) {
+        try {
+          await sendRiderMessageMutation({
+            orderId: customOrderId,
+            message: text,
+          }).unwrap();
+        } catch (e) {
+          // ignore
+        }
+      }
+
       refetch();
       setTimeout(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
@@ -124,32 +599,37 @@ export const SupportChatFloatingButton: React.FC = () => {
   return (
     <>
       {/* FLOATING CHAT BUTTON */}
-      <View style={styles.floatingContainer} pointerEvents="box-none">
-        <TouchableOpacity
-          activeOpacity={0.88}
-          onPress={() => setIsOpen(true)}
-          style={[
-            styles.floatingButton,
-            {
-              backgroundColor: activeCategoryColor,
-              alignItems: 'center',
-              justifyContent: 'center',
-            },
-          ]}
-        >
-          <Ionicons name="chatbubbles" size={23} color="#FFFFFF" />
-          {/* Online green indicator dot */}
-          <View style={styles.onlineDot} />
-        </TouchableOpacity>
-      </View>
+      {!isCallActive && !shouldHideFloating && (
+        <View style={styles.floatingContainer} pointerEvents="box-none">
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => {
+              setCustomOrderId(null);
+              setIsOpen(true);
+            }}
+            style={[
+              styles.floatingButton,
+              {
+                backgroundColor: activeCategoryColor,
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+            ]}
+          >
+            <Ionicons name="chatbubbles" size={23} color="#FFFFFF" />
+            {/* Online green indicator dot */}
+            <View style={styles.onlineDot} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* LIVE SUPPORT CHAT MODAL */}
-      {isOpen && (
+      {isOpen && !isCallActive && (
         <Modal
-          visible={isOpen}
+          visible={isOpen && !isCallActive}
           animationType="slide"
           transparent={true}
-          onRequestClose={() => setIsOpen(false)}
+          onRequestClose={handleCloseModal}
         >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -157,7 +637,7 @@ export const SupportChatFloatingButton: React.FC = () => {
         >
           {/* Soft clean backdrop (reduced darkness and harsh shadows) */}
           <View className="flex-1 bg-slate-900/25 justify-end">
-            <TouchableWithoutFeedback onPress={() => setIsOpen(false)}>
+            <TouchableWithoutFeedback onPress={handleCloseModal}>
               <View className="flex-1" />
             </TouchableWithoutFeedback>
 
@@ -205,11 +685,19 @@ export const SupportChatFloatingButton: React.FC = () => {
                       >
                         {agentName}
                       </Text>
-                      <View className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                        <Text className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
-                          {isAgentOnline ? 'Live 24/7' : 'Offline'}
-                        </Text>
-                      </View>
+                      {customOrderId ? (
+                        <View className="px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20">
+                          <Text className="text-[10px] font-black text-blue-600 dark:text-blue-400">
+                            #{customOrderId}
+                          </Text>
+                        </View>
+                      ) : (
+                        <View className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+                          <Text className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                            {isAgentOnline ? 'Live 24/7' : 'Offline'}
+                          </Text>
+                        </View>
+                      )}
                     </View>
                     <Text
                       className={`text-xs font-semibold mt-0.5 ${
@@ -221,16 +709,32 @@ export const SupportChatFloatingButton: React.FC = () => {
                   </View>
                 </View>
 
-                {/* Close Button */}
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setIsOpen(false)}
-                  className={`w-8 h-8 rounded-full items-center justify-center ${
-                    isDarkMode ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-100 hover:bg-slate-200/80'
-                  }`}
-                >
-                  <Ionicons name="close" size={18} color={isDarkMode ? '#CBD5E1' : '#64748B'} />
-                </TouchableOpacity>
+                {/* Header Action Buttons (Call & Close) */}
+                <View className="flex-row items-center gap-2">
+                  {/* In-App VoIP Call Support Button */}
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => handleStartInAppCall()}
+                    className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500 shadow-sm"
+                    accessibilityLabel="Call Support"
+                  >
+                    <Ionicons name="call" size={13} color="#FFFFFF" />
+                    <Text className="text-xs font-bold text-white">
+                      {isBangla ? 'কল করুন' : 'Call'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {/* Close Button */}
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={handleCloseModal}
+                    className={`w-8 h-8 rounded-full items-center justify-center ${
+                      isDarkMode ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-100 hover:bg-slate-200/80'
+                    }`}
+                  >
+                    <Ionicons name="close" size={18} color={isDarkMode ? '#CBD5E1' : '#64748B'} />
+                  </TouchableOpacity>
+                </View>
               </View>
 
               {/* CHAT MESSAGES BODY */}
@@ -269,6 +773,111 @@ export const SupportChatFloatingButton: React.FC = () => {
                   <>
                     {apiMessages.map((msg) => {
                       const isUser = msg.sender === 'user';
+                      const isVoiceCall =
+                        msg.text.startsWith('Voice call') || msg.text.startsWith('ভয়েস কল');
+
+                      if (isVoiceCall) {
+                        const parts = msg.text.split('\n');
+                        const callTitle = parts[0] || 'Voice call';
+                        const callSubtitle = parts[1] || 'No answer';
+                        const isNoAnswer =
+                          callSubtitle.toLowerCase().includes('no answer') ||
+                          callSubtitle.includes('উত্তর মেলেনি');
+
+                        return (
+                          <View
+                            key={msg.id}
+                            className={`flex-row ${isUser ? 'justify-end' : 'justify-start'} mb-1.5`}
+                          >
+                            {!isUser && (
+                              <View className="mr-2 self-end mb-0.5">
+                                <SupportAgentAvatar
+                                  size={28}
+                                  isDarkMode={isDarkMode}
+                                  color={activeCategoryColor}
+                                  showOnlineDot={false}
+                                />
+                              </View>
+                            )}
+
+                            <View
+                              style={{
+                                backgroundColor: isUser
+                                  ? activeCategoryColor
+                                  : isDarkMode
+                                  ? '#1E293B'
+                                  : '#F8FAFC',
+                              }}
+                              className={`p-3 px-4 rounded-2xl min-w-[150px] ${
+                                isUser
+                                  ? 'rounded-br-sm'
+                                  : isDarkMode
+                                  ? 'rounded-bl-sm border border-slate-800/80'
+                                  : 'rounded-bl-sm border border-slate-100'
+                              }`}
+                            >
+                              <View className="flex-row items-center gap-2.5">
+                                <View
+                                  className={`w-7 h-7 rounded-full items-center justify-center ${
+                                    isUser
+                                      ? 'bg-white/20'
+                                      : isNoAnswer
+                                      ? 'bg-rose-500/10'
+                                      : 'bg-emerald-500/10'
+                                  }`}
+                                >
+                                  <Ionicons
+                                    name={isNoAnswer ? 'call-outline' : 'call'}
+                                    size={14}
+                                    color={
+                                      isUser
+                                        ? '#FFFFFF'
+                                        : isNoAnswer
+                                        ? '#EF4444'
+                                        : '#10B981'
+                                    }
+                                  />
+                                </View>
+                                <View>
+                                  <Text
+                                    className={`text-xs font-black ${
+                                      isUser
+                                        ? 'text-white'
+                                        : isDarkMode
+                                        ? 'text-slate-100'
+                                        : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {callTitle}
+                                  </Text>
+                                  <Text
+                                    className={`text-[11px] font-bold mt-0.5 ${
+                                      isUser
+                                        ? 'text-white/85'
+                                        : isNoAnswer
+                                        ? 'text-rose-500'
+                                        : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {callSubtitle}
+                                  </Text>
+                                </View>
+                              </View>
+
+                              <Text
+                                className={`text-[9px] font-bold mt-1.5 self-end ${
+                                  isUser
+                                    ? 'text-white/70'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                {msg.time}
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      }
+
                       return (
                         <View
                           key={msg.id}
@@ -388,6 +997,308 @@ export const SupportChatFloatingButton: React.FC = () => {
         </KeyboardAvoidingView>
       </Modal>
       )}
+
+      {/* FULL SCREEN IN-APP VOIP CALL MODAL */}
+      {isCallActive && (
+        <Modal
+          visible={isCallActive}
+          animationType="fade"
+          transparent={true}
+          onRequestClose={handleEndInAppCall}
+          statusBarTranslucent
+        >
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: '#070D1E',
+              paddingTop: Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 0) : 0) + 12,
+              paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 34 : 20) + 16,
+              paddingHorizontal: 24,
+              justifyContent: 'space-between',
+            },
+          ]}
+        >
+          {/* Top Header inside Call Screen */}
+          <View style={{ alignItems: 'center', justifyContent: 'center', paddingTop: 8 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                paddingHorizontal: 16,
+                paddingVertical: 6,
+                borderRadius: 20,
+                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                borderWidth: 1,
+                borderColor: 'rgba(255, 255, 255, 0.15)',
+              }}
+            >
+              <Ionicons name="shield-checkmark" size={14} color="#10B981" />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#34D399' }}>
+                {isBangla ? 'নিরাপদ ডিজিটাল কল' : 'Direct Support Call'}
+              </Text>
+            </View>
+          </View>
+
+          {/* Center Avatar & Animated Pulse Rings */}
+          <View style={{ alignItems: 'center', justifyContent: 'center', flex: 1, paddingVertical: 12 }}>
+            <View style={{ width: 140, height: 140, alignItems: 'center', justifyContent: 'center' }}>
+              {/* Animated Outer Pulse Ring */}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.pulseCircle,
+                  {
+                    borderColor: '#10B981',
+                    opacity: pulseAnim2.interpolate({
+                      inputRange: [1, 1.45],
+                      outputRange: [0.35, 0],
+                    }),
+                    transform: [{ scale: pulseAnim2 }],
+                  },
+                ]}
+              />
+              {/* Animated Inner Pulse Ring */}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.pulseCircle,
+                  {
+                    borderColor: activeCategoryColor || '#34D399',
+                    opacity: pulseAnim1.interpolate({
+                      inputRange: [1, 1.25],
+                      outputRange: [0.55, 0],
+                    }),
+                    transform: [{ scale: pulseAnim1 }],
+                  },
+                ]}
+              />
+
+              {/* Central Support Agent Avatar */}
+              <View
+                style={{
+                  width: 96,
+                  height: 96,
+                  borderRadius: 48,
+                  backgroundColor: '#1E293B',
+                  borderWidth: 3,
+                  borderColor: '#34D399',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 8 },
+                  shadowOpacity: 0.35,
+                  shadowRadius: 16,
+                  elevation: 10,
+                }}
+              >
+                <SupportAgentAvatar
+                  size={64}
+                  isDarkMode={true}
+                  color={activeCategoryColor}
+                  showOnlineDot={true}
+                />
+              </View>
+            </View>
+
+            {/* Support Representative Name & Title */}
+            <Text style={{ fontSize: 22, fontWeight: '900', color: '#FFFFFF', marginTop: 16, textAlign: 'center' }}>
+              {agentName}
+            </Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#94A3B8', marginTop: 4, textAlign: 'center' }}>
+              {agentRole}
+            </Text>
+
+            {Boolean(customOrderId || currentCallOrderIdRef.current) && (
+              <View
+                style={{
+                  marginTop: 10,
+                  paddingHorizontal: 14,
+                  paddingVertical: 4,
+                  borderRadius: 16,
+                  backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(96, 165, 250, 0.3)',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#93C5FD' }}>
+                  {isBangla
+                    ? `অর্ডার নম্বর: #${customOrderId || currentCallOrderIdRef.current}`
+                    : `Order ID: #${customOrderId || currentCallOrderIdRef.current}`}
+                </Text>
+              </View>
+            )}
+
+            {/* Call Status Badge */}
+            <View
+              style={{
+                marginTop: 16,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                paddingHorizontal: 18,
+                paddingVertical: 8,
+                borderRadius: 20,
+                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                borderWidth: 1,
+                borderColor: 'rgba(255, 255, 255, 0.12)',
+              }}
+            >
+              <View
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: 5,
+                  backgroundColor:
+                    callStatus === 'CONNECTED'
+                      ? '#34D399'
+                      : callStatus === 'RINGING'
+                      ? '#FBBF24'
+                      : '#60A5FA',
+                }}
+              />
+              <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.5 }}>
+                {callStatus === 'CONNECTED'
+                  ? formatShortDuration(callDuration)
+                  : callStatus === 'RINGING'
+                  ? isBangla
+                    ? 'রিং হচ্ছে...'
+                    : 'Ringing...'
+                  : isBangla
+                  ? 'কল করা হচ্ছে...'
+                  : 'Calling...'}
+              </Text>
+            </View>
+          </View>
+
+          {/* Bottom Controls */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-around',
+              paddingBottom: 8,
+              zIndex: 999,
+              elevation: 20,
+            }}
+          >
+            {/* Mute Button */}
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => setIsMuted(!isMuted)}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              style={{ alignItems: 'center' }}
+            >
+              <View
+                style={{
+                  width: 58,
+                  height: 58,
+                  borderRadius: 29,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 8,
+                  backgroundColor: isMuted ? '#F59E0B' : 'rgba(255, 255, 255, 0.15)',
+                }}
+              >
+                <Ionicons
+                  name={isMuted ? 'mic-off' : 'mic'}
+                  size={24}
+                  color="#FFFFFF"
+                />
+              </View>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#CBD5E1' }}>
+                {isMuted
+                  ? isBangla
+                    ? 'আনমিউট'
+                    : 'Unmute'
+                  : isBangla
+                  ? 'মিউট'
+                  : 'Mute'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* End Call Button - Prominent, guaranteed touchable */}
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={handleEndInAppCall}
+              hitSlop={{ top: 24, bottom: 24, left: 24, right: 24 }}
+              style={{
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 1000,
+                elevation: 25,
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="End Call"
+            >
+              <View
+                style={{
+                  width: 76,
+                  height: 76,
+                  borderRadius: 38,
+                  backgroundColor: '#E11D48',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  shadowColor: '#E11D48',
+                  shadowOffset: { width: 0, height: 8 },
+                  shadowOpacity: 0.5,
+                  shadowRadius: 14,
+                  elevation: 12,
+                }}
+              >
+                <Ionicons
+                  name="call"
+                  size={34}
+                  color="#FFFFFF"
+                  style={{ transform: [{ rotate: '135deg' }] }}
+                />
+              </View>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#FDA4AF', marginTop: 8 }}>
+                {isBangla ? 'কল শেষ করুন' : 'End Call'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Speaker Button */}
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => setIsSpeaker(!isSpeaker)}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              style={{ alignItems: 'center' }}
+            >
+              <View
+                style={{
+                  width: 58,
+                  height: 58,
+                  borderRadius: 29,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 8,
+                  backgroundColor: isSpeaker ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.15)',
+                  borderWidth: isSpeaker ? 1 : 0,
+                  borderColor: 'rgba(255, 255, 255, 0.35)',
+                }}
+              >
+                <Ionicons
+                  name={isSpeaker ? 'volume-high' : 'volume-mute'}
+                  size={24}
+                  color="#FFFFFF"
+                />
+              </View>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#CBD5E1' }}>
+                {isSpeaker
+                  ? isBangla
+                    ? 'স্পিকার'
+                    : 'Speaker'
+                  : isBangla
+                  ? 'ইয়ারপিস'
+                  : 'Earpiece'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      )}
     </>
   );
 };
@@ -420,5 +1331,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#34D399',
     borderWidth: 2,
     borderColor: '#FFFFFF',
+  },
+  pulseCircle: {
+    position: 'absolute',
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    borderWidth: 2,
   },
 });

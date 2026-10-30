@@ -179,6 +179,54 @@ export const orderApi = baseApi.injectEndpoints({
         method: 'GET',
       }),
     }),
+
+    initiateCall: builder.mutation<
+      any,
+      {
+        orderId: string | number;
+        callerRole?: string;
+        callPurpose?: string;
+        callType?: string;
+        customerId?: string;
+        customerPhone?: string;
+      }
+    >({
+      query: ({
+        orderId,
+        callerRole = 'customer',
+        callPurpose = 'GENERAL_INQUIRY',
+        callType = 'voip',
+        customerId,
+        customerPhone,
+      }) => ({
+        url: API_ENDPOINTS.ORDERS.RIDER_CALL(String(orderId)),
+        method: 'POST',
+        body: {
+          caller_role: callerRole,
+          order_id: orderId === 'support' ? null : orderId,
+          call_purpose: callPurpose,
+          call_type: callType,
+          customer_id: customerId,
+          customer_phone: customerPhone,
+        },
+      }),
+    }),
+
+    endCall: builder.mutation<
+      any,
+      { orderId: string | number; callSessionId?: string; durationSeconds: number }
+    >({
+      query: ({ orderId, callSessionId, durationSeconds }) => ({
+        url: API_ENDPOINTS.ORDERS.RIDER_CALL(String(orderId)),
+        method: 'POST',
+        body: {
+          caller_role: 'customer',
+          status: 'completed',
+          call_session_id: callSessionId,
+          duration_seconds: durationSeconds,
+        },
+      }),
+    }),
   }),
 });
 
@@ -196,4 +244,6 @@ export const {
   useGetRidersQuery,
   useGetOrderInvoiceQuery,
   useLazyGetOrderInvoiceQuery,
+  useInitiateCallMutation,
+  useEndCallMutation,
 } = orderApi;

@@ -4,6 +4,10 @@ export const navigationRef = createNavigationContainerRef<any>();
 
 export function rootNavigate(name: string, params?: any) {
   if (navigationRef.isReady()) {
-    (navigationRef as any).navigate(name, params);
+    try {
+      (navigationRef as any).navigate(name, params);
+    } catch (e) {
+      console.warn('rootNavigate error', e);
+    }
   }
 }

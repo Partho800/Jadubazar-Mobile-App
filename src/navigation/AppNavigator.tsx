@@ -1,5 +1,5 @@
 import React from 'react';
-import { StatusBar as RNStatusBar } from 'react-native';
+import { View, StyleSheet, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useTheme } from '../context/ThemeContext';
 import { MainNavigator } from './MainNavigator';
@@ -11,16 +11,21 @@ export const AppNavigator: React.FC = () => {
   const { theme } = useTheme();
 
   return (
-    <>
+    <View style={styles.container}>
       <RNStatusBar
         barStyle={theme.statusBarStyle === 'dark' ? 'dark-content' : 'light-content'}
       />
       <StatusBar style={theme.statusBarStyle} />
       <MainNavigator />
       <CategoryBottomSheetModal />
-      <MenuDrawerModal />
       <SupportChatFloatingButton />
-    </>
+      <MenuDrawerModal />
+    </View>
   );
 };
 
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+});

@@ -157,7 +157,8 @@ export const HeaderTopBar: React.FC<HeaderTopBarProps> = ({ onMenuPress }) => {
           <TouchableOpacity
             activeOpacity={0.7}
             onPress={handleMenuClick}
-            style={styles.iconButton}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            style={[styles.iconButton, { minWidth: 36, minHeight: 36, justifyContent: 'center', alignItems: 'center' }]}
             accessibilityLabel="Open Menu"
           >
             <Ionicons

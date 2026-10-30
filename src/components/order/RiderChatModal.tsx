@@ -84,16 +84,26 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
   const activeRiderImage = chatData?.rider?.avatar || riderImage;
 
   // Extract clean messages array strictly from API response
-  const apiMessages: ChatMessage[] = (chatData?.messages || []).map((m: any) => ({
-    id: m.id || String(Math.random()),
-    sender: (m.sender === 'rider' ? 'rider' : 'user') as 'rider' | 'user',
-    text: m.text || m.message || '',
-    time:
-      m.time ||
-      (m.timestamp
-        ? new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        : ''),
-  }));
+  const apiMessages: ChatMessage[] = (chatData?.messages || []).map((m: any) => {
+    const isRiderMsg =
+      m.sender === 'rider' ||
+      m.sender_role === 'rider' ||
+      m.senderRole === 'rider' ||
+      m.role === 'rider' ||
+      m.isRider === true ||
+      (m.senderId && String(m.senderId).startsWith('rider'));
+
+    return {
+      id: m.id || String(Math.random()),
+      sender: (isRiderMsg ? 'rider' : 'user') as 'rider' | 'user',
+      text: m.text || m.message || '',
+      time:
+        m.time ||
+        (m.timestamp
+          ? new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : ''),
+    };
+  });
 
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend || inputText).trim();

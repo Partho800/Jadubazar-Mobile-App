@@ -11,6 +11,7 @@ import {
   Modal,
   TouchableWithoutFeedback,
   ActivityIndicator,
+  DeviceEventEmitter,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute, useNavigation, useIsFocused } from '@react-navigation/native';
@@ -100,7 +101,18 @@ export const ProfileScreen: React.FC = () => {
   // View state: 'dashboard' | 'settings' | 'delivery' | 'addresses' | 'reviews' | 'notifications'
   const [activeTab, setActiveTab] = useState<
     'dashboard' | 'settings' | 'delivery' | 'addresses' | 'reviews' | 'notifications'
-  >('dashboard');
+  >(() => (route?.params as any)?.viewMode || 'dashboard');
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('SWITCH_PROFILE_TAB', (mode: string) => {
+      if (mode) {
+        setActiveTab(mode as any);
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
 
   // Delivery view states
   const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'active' | 'completed'>('all');
@@ -485,9 +497,17 @@ export const ProfileScreen: React.FC = () => {
     })();
   }, [user.email, user.phone, user.name]);
 
+  const lastParamTimestampRef = useRef<number>(0);
   useEffect(() => {
-    if (isFocused && route?.params?.viewMode) {
-      setActiveTab(route.params.viewMode);
+    const pMode = route?.params?.viewMode;
+    const pTime = route?.params?.timestamp;
+    if (pMode) {
+      if (pTime && pTime !== lastParamTimestampRef.current) {
+        lastParamTimestampRef.current = pTime;
+        setActiveTab(pMode);
+      } else if (!pTime && isFocused) {
+        setActiveTab(pMode);
+      }
     }
   }, [isFocused, route?.params?.viewMode, route?.params?.timestamp]);
 

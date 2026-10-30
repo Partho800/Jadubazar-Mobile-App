@@ -134,7 +134,7 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
   return (
     <View
       style={[
-        StyleSheet.absoluteFillObject,
+        StyleSheet.absoluteFill,
         {
           zIndex: 99999,
           elevation: 99999,
@@ -147,7 +147,7 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
         activeOpacity={1}
         onPress={closeMenuDrawer}
         style={[
-          StyleSheet.absoluteFillObject,
+          StyleSheet.absoluteFill,
           {
             backgroundColor: isDarkMode ? 'rgba(0, 0, 0, 0.72)' : 'rgba(0, 0, 0, 0.45)',
           },

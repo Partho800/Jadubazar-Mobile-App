@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
@@ -22,6 +22,7 @@ import { EmptyBagCard } from '../../components/common/EmptyBagCard';
 import { cartStore, CartItem } from '../../store/cartStore';
 import { requestLocationPermission } from '../../utils/permissionHelper';
 import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
 import { AppText as Text } from '../../components/common/AppText';
 import { addressService } from '../../api/services/address.service';
 import { useGetAddressesQuery } from '../../api/rtk/addressApi';
@@ -52,9 +53,16 @@ export const CheckoutScreen: React.FC = () => {
     paymentMethod: 'bkash' | 'nagad' | 'card' | 'sslcommerz';
   } | null>(null);
 
-  // Cart State
-  const [cartItems, setCartItems] = useState<CartItem[]>(cartStore.getItems());
-  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  // Cart State - Pre-select all items in cart by default
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
+    return cartStore.getItems().map((item) => ({
+      ...item,
+      image: resolveImageUrl(item.image || (item as any).imageUrl) || '',
+    }));
+  });
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>(() => {
+    return cartStore.getItems().map((i) => i.id);
+  });
   const [promoCode, setPromoCode] = useState<string>('');
   const [appliedDiscount, setAppliedDiscount] = useState<number>(0);
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
@@ -62,6 +70,7 @@ export const CheckoutScreen: React.FC = () => {
 
   // Form State
   const [fullName, setFullName] = useState<string>(user.name || '');
+  const [phoneNumber, setPhoneNumber] = useState<string>(user.phone || '');
   const [emailAddress, setEmailAddress] = useState<string>(user.email || '');
   const [addressOption, setAddressOption] = useState<'saved' | 'location' | 'custom'>('location');
   const [savedAddress, setSavedAddress] = useState<string>(user.address || '');
@@ -72,6 +81,10 @@ export const CheckoutScreen: React.FC = () => {
   const [orderNotes, setOrderNotes] = useState<string>('');
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Pharmacy Prescription State
+  const [prescriptionUri, setPrescriptionUri] = useState<string | null>(null);
+  const [isUploadingPrescription, setIsUploadingPrescription] = useState<boolean>(false);
 
   useEffect(() => {
     if (user.address && user.address.trim()) {
@@ -192,6 +205,18 @@ export const CheckoutScreen: React.FC = () => {
     }
   };
 
+  // Whenever user navigates to or opens Checkout page, ensure all products in cart are selected by default
+  useFocusEffect(
+    useCallback(() => {
+      const currentItems = cartStore.getItems().map((item) => ({
+        ...item,
+        image: resolveImageUrl(item.image || (item as any).imageUrl) || '',
+      }));
+      setCartItems(currentItems);
+      setSelectedItemIds(currentItems.map((i) => i.id));
+    }, [])
+  );
+
   useEffect(() => {
     let items = cartStore.getItems();
     const validItems = items.map((item) => ({
@@ -208,7 +233,14 @@ export const CheckoutScreen: React.FC = () => {
         image: resolveImageUrl(item.image || (item as any).imageUrl) || '',
       }));
       setCartItems(currentItems);
-      setSelectedItemIds((prev) => prev.filter((id) => currentItems.some((i) => i.id === id)));
+      // Ensure all current items in cart stay selected by default when cart changes
+      setSelectedItemIds((prev) => {
+        const currentIds = currentItems.map((i) => i.id);
+        // If there are new items added, include them
+        const newIds = currentIds.filter((id) => !prev.includes(id));
+        const keptExisting = prev.filter((id) => currentIds.includes(id));
+        return [...keptExisting, ...newIds];
+      });
     });
   }, []);
 
@@ -232,6 +264,89 @@ export const CheckoutScreen: React.FC = () => {
         return isBangla ? 'ই-কমার্স' : 'E-Commerce';
     }
   }, [activeCategory, isBangla]);
+
+  // Mandatory Doctor Prescription strictly for Pharmacy orders
+  const isPharmacyOrder = useMemo(() => {
+    return (
+      activeCategory === 'pharmacy' ||
+      cartItems.some(
+        (i: any) =>
+          i.category === 'pharmacy' ||
+          i.category?.toLowerCase() === 'pharmacy' ||
+          String(i.id).toLowerCase().includes('pharmacy') ||
+          String(i.id).toLowerCase().includes('med-')
+      )
+    );
+  }, [activeCategory, cartItems]);
+
+  const handlePickPrescriptionImage = async () => {
+    try {
+      setIsUploadingPrescription(true);
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(
+          isBangla ? 'অনুমতি প্রয়োজন' : 'Permission Required',
+          isBangla
+            ? 'প্রেসক্রিপশন আপলোড করতে ফটো গ্যালারির অনুমতি দিন।'
+            : 'Please grant permission to access your photo gallery.'
+        );
+        setIsUploadingPrescription(false);
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.8,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+        setPrescriptionUri(uri);
+        setValidationError(null);
+      }
+    } catch (err) {
+      console.warn('[Checkout] Pick image error:', err);
+    } finally {
+      setIsUploadingPrescription(false);
+    }
+  };
+
+  const handleTakePrescriptionPhoto = async () => {
+    try {
+      setIsUploadingPrescription(true);
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(
+          isBangla ? 'ক্যামেরা অনুমতি প্রয়োজন' : 'Camera Permission Required',
+          isBangla
+            ? 'প্রেসক্রিপশনের ছবি তুলতে ক্যামেরার অনুমতি দিন।'
+            : 'Please grant camera permission to capture your prescription.'
+        );
+        setIsUploadingPrescription(false);
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        quality: 0.8,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+        setPrescriptionUri(uri);
+        setValidationError(null);
+      }
+    } catch (err) {
+      console.warn('[Checkout] Camera capture error:', err);
+    } finally {
+      setIsUploadingPrescription(false);
+    }
+  };
 
   const handleApplyPromo = async (codeToApply?: string) => {
     const code = (codeToApply || promoCode).trim().toUpperCase();
@@ -319,6 +434,17 @@ export const CheckoutScreen: React.FC = () => {
       return;
     }
 
+    // Phone Number Validation
+    const activePhone = phoneNumber.trim() || user?.phone || '';
+    if (!activePhone) {
+      const msg = isBangla
+        ? 'ডেলিভারির জন্য আপনার মোবাইল নম্বর (Phone Number) দেওয়া বাধ্যতামূলক।'
+        : 'Phone number is required for delivery! Please enter your mobile number.';
+      setValidationError(msg);
+      Alert.alert(isBangla ? 'মোবাইল নম্বর আবশ্যিক' : 'Phone Number Required', msg);
+      return;
+    }
+
     // 2. Delivery Address Validation
     let isAddressValid = false;
     let addressMsg = '';
@@ -365,6 +491,16 @@ export const CheckoutScreen: React.FC = () => {
       return;
     }
 
+    // 4. Pharmacy Prescription Validation (MANDATORY ONLY FOR PHARMACY CATEGORY)
+    if (isPharmacyOrder && !prescriptionUri) {
+      const msg = isBangla
+        ? 'ফার্মেসির পণ্য ক্রয়ের জন্য প্রেসক্রিপশন আপলোড করা বাধ্যতামূলক।'
+        : 'Prescription upload is required for pharmacy orders! Please attach a prescription to proceed.';
+      setValidationError(msg);
+      Alert.alert(isBangla ? 'প্রেসক্রিপশন আবশ্যক' : 'Prescription Required', msg);
+      return;
+    }
+
     const newOrderId = `JB-${Math.floor(100000 + Math.random() * 900000)}`;
     const finalAmount = grandTotal;
 
@@ -375,51 +511,66 @@ export const CheckoutScreen: React.FC = () => {
         ? detectedAddress
         : customAddress;
 
+    const finalCustomerPhone = phoneNumber.trim() || user?.phone || '01700000000';
+    const finalCustomerName = fullName.trim() || user?.name || 'Customer';
+
+    const structuredAddress = {
+      recipientName: finalCustomerName,
+      phone: finalCustomerPhone,
+      addressLine: deliveryAddr || 'Dhaka, Bangladesh',
+      city: 'Dhaka',
+      district: null,
+    };
+
+    const mappedItems = selectedItems.map((item) => ({
+      itemId: item.id,
+      id: item.id,
+      productId: item.id,
+      name: item.name,
+      price: item.price,
+      unitPrice: item.price,
+      quantity: item.quantity,
+      variantId: (item as any).variantId || null,
+    }));
+
     const orderPayload = {
       orderId: newOrderId,
-      items: selectedItems.map((item) => ({
-        id: item.id,
-        name: item.name,
-        price: item.price,
-        quantity: item.quantity,
-      })),
+      items: mappedItems,
       customer: {
-        name: fullName.trim(),
-        email: emailAddress.trim() || user?.email,
-        phone: user?.phone,
+        name: finalCustomerName,
+        email: emailAddress.trim() || user?.email || undefined,
+        phone: finalCustomerPhone,
       },
-      deliveryAddress: deliveryAddr,
-      paymentMethod,
+      deliveryAddress: structuredAddress,
+      paymentMethod: paymentMethod.toUpperCase(),
       subtotal,
       deliveryCharge,
       discount: appliedDiscount,
       total: finalAmount,
-      notes: orderNotes.trim() || undefined,
+      notes: orderNotes.trim()
+        ? `${orderNotes.trim()}${isPharmacyOrder && prescriptionUri ? ' [Prescription Attached]' : ''}`
+        : isPharmacyOrder && prescriptionUri
+        ? '[Prescription Attached]'
+        : undefined,
+      prescriptionImage: isPharmacyOrder && prescriptionUri ? prescriptionUri : undefined,
     };
 
     // 1. If Cash on Delivery (COD), place order directly
     if (paymentMethod === 'cod') {
-      let finalOrderId = newOrderId;
       try {
         const serverRes = await createOrderMutation({
           ...orderPayload,
-          paymentStatus: 'pending',
+          paymentStatus: 'UNPAID',
         }).unwrap();
 
-        if (serverRes?.order?.saleNumber) {
-          finalOrderId = serverRes.order.saleNumber;
-        } else if (serverRes?.orders?.[0]?.saleNumber) {
-          finalOrderId = serverRes.orders[0].saleNumber;
-        } else if (serverRes?.order?.id) {
-          finalOrderId = serverRes.order.id;
-        }
-      } catch (e) {
-        console.log('[Checkout] createOrder background dispatch note:', e);
-      }
+        const finalOrderId =
+          serverRes?.order?.saleNumber ||
+          serverRes?.orders?.[0]?.saleNumber ||
+          serverRes?.order?.id ||
+          newOrderId;
 
-      cartStore.clearCart();
+        cartStore.clearCart();
 
-      try {
         navigation.navigate('OrderSuccessTab', {
           orderId: finalOrderId,
           totalAmount: finalAmount,
@@ -427,9 +578,15 @@ export const CheckoutScreen: React.FC = () => {
           paymentStatus: 'pending',
           estimatedDelivery: isBangla ? '৪৫ মিনিট' : '45 Minutes',
         });
-      } catch (e) {
-        console.log('Navigation error:', e);
-        setIsSuccessModalOpen(true);
+      } catch (e: any) {
+        console.error('[Checkout] createOrder server rejection:', e);
+        const errMsg =
+          e?.data?.message ||
+          e?.message ||
+          (isBangla
+            ? 'সার্ভারে অর্ডার পাঠাতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+            : 'Could not place order on server. Please try again.');
+        Alert.alert(isBangla ? 'অর্ডার ব্যর্থ হয়েছে' : 'Order Placement Failed', errMsg);
       }
       return;
     }
@@ -439,11 +596,11 @@ export const CheckoutScreen: React.FC = () => {
       const initRes = await initiatePaymentMutation({
         orderId: newOrderId,
         amount: finalAmount,
-        paymentMethod,
+        paymentMethod: paymentMethod.toUpperCase(),
         customer: {
-          name: fullName.trim(),
+          name: finalCustomerName,
           email: emailAddress.trim() || user?.email,
-          phone: user?.phone,
+          phone: finalCustomerPhone,
         },
       }).unwrap();
 
@@ -476,58 +633,93 @@ export const CheckoutScreen: React.FC = () => {
         ? detectedAddress
         : customAddress;
 
+    const finalCustomerPhone = phoneNumber.trim() || user?.phone || '01700000000';
+    const finalCustomerName = fullName.trim() || user?.name || 'Customer';
+
+    const structuredAddress = {
+      recipientName: finalCustomerName,
+      phone: finalCustomerPhone,
+      addressLine: deliveryAddr || 'Dhaka, Bangladesh',
+      city: 'Dhaka',
+      district: null,
+    };
+
+    const mappedItems = selectedItems.map((item) => ({
+      itemId: item.id,
+      id: item.id,
+      productId: item.id,
+      name: item.name,
+      price: item.price,
+      unitPrice: item.price,
+      quantity: item.quantity,
+      variantId: (item as any).variantId || null,
+    }));
+
     const fallbackOrderId = paymentSession?.orderId || `JB-${Math.floor(100000 + Math.random() * 900000)}`;
-    let finalOrderId = fallbackOrderId;
 
     // Dispatch live order creation to ERP backend with verified 'paid' status and transaction ID
     try {
       const serverRes = await createOrderMutation({
         orderId: fallbackOrderId,
-        items: selectedItems.map((item) => ({
-          id: item.id,
-          name: item.name,
-          price: item.price,
-          quantity: item.quantity,
-        })),
+        items: mappedItems,
         customer: {
-          name: fullName.trim(),
+          name: finalCustomerName,
           email: emailAddress.trim() || user?.email,
-          phone: user?.phone,
+          phone: finalCustomerPhone,
         },
-        deliveryAddress: deliveryAddr,
-        paymentMethod: result.paymentMethod,
-        paymentStatus: 'paid',
+        deliveryAddress: structuredAddress,
+        paymentMethod: result.paymentMethod.toUpperCase(),
+        paymentStatus: 'PAID',
         transactionId: result.transactionId,
         subtotal,
         deliveryCharge,
         discount: appliedDiscount,
         total: grandTotal,
-        notes: orderNotes.trim() || undefined,
+        notes: orderNotes.trim()
+          ? `${orderNotes.trim()}${isPharmacyOrder && prescriptionUri ? ' [Prescription Attached]' : ''}`
+          : isPharmacyOrder && prescriptionUri
+          ? '[Prescription Attached]'
+          : undefined,
+        prescriptionImage: isPharmacyOrder && prescriptionUri ? prescriptionUri : undefined,
       }).unwrap();
 
-      if (serverRes?.order?.saleNumber) {
-        finalOrderId = serverRes.order.saleNumber;
-      } else if (serverRes?.orders?.[0]?.saleNumber) {
-        finalOrderId = serverRes.orders[0].saleNumber;
-      } else if (serverRes?.order?.id) {
-        finalOrderId = serverRes.order.id;
+      const finalOrderId =
+        serverRes?.order?.saleNumber ||
+        serverRes?.orders?.[0]?.saleNumber ||
+        serverRes?.order?.id ||
+        fallbackOrderId;
+
+      cartStore.clearCart();
+
+      // Automatically notify payment callback on server so /payment/status/:orderId is 100% in sync
+      try {
+        await paymentCallbackMutation({
+          orderId: finalOrderId,
+          transactionId: result.transactionId,
+          paymentMethod: result.paymentMethod.toUpperCase(),
+          status: 'success',
+          amount: grandTotal,
+          currency: 'BDT',
+        }).unwrap();
+      } catch (err) {
+        console.log('[Checkout] paymentCallback sync note:', err);
       }
-    } catch (e) {
-      console.log('[Checkout] createOrder background dispatch note:', e);
-    }
 
-    // Automatically notify payment callback on server so /payment/status/:orderId is 100% in sync
-    try {
-      await paymentCallbackMutation({
+      navigation.navigate('OrderSuccessTab', {
         orderId: finalOrderId,
-        transactionId: result.transactionId,
+        totalAmount: grandTotal,
         paymentMethod: result.paymentMethod,
-        status: 'success',
-        amount: grandTotal,
-        currency: 'BDT',
-      }).unwrap();
-    } catch (e) {
-      console.log('[Checkout] paymentCallback sync note:', e);
+        paymentStatus: 'paid',
+        transactionId: result.transactionId,
+        estimatedDelivery: isBangla ? '৪৫ মিনিট' : '45 Minutes',
+      });
+    } catch (e: any) {
+      console.error('[Checkout] createOrder payment dispatch error:', e);
+      const errMsg =
+        e?.data?.message ||
+        e?.message ||
+        (isBangla ? 'পেমেন্ট সম্পন্ন হলেও অর্ডার সার্ভারে রেকর্ড করা যায়নি।' : 'Payment completed but could not record order on server.');
+      Alert.alert(isBangla ? 'অর্ডার ত্রুটি' : 'Order Error', errMsg);
     }
 
     cartStore.clearCart();
@@ -698,6 +890,41 @@ export const CheckoutScreen: React.FC = () => {
                   if (val.trim()) setValidationError(null);
                 }}
                 placeholder="Enter your full name"
+                placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                className={`flex-1 text-xs sm:text-sm font-semibold ${
+                  isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                }`}
+              />
+            </View>
+          </View>
+
+          <View className="gap-1 mb-3">
+            <Text className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+              {isBangla ? 'ফোন নম্বর' : 'PHONE NUMBER'} <Text className="text-red-500">*</Text>
+            </Text>
+            <View
+              className={`flex-row items-center px-3 h-11 rounded-xl border ${
+                validationError && !phoneNumber.trim()
+                  ? 'border-red-500 bg-red-50/20'
+                  : isDarkMode
+                  ? 'bg-slate-950 border-slate-800'
+                  : 'bg-white border-slate-200'
+              }`}
+            >
+              <Ionicons
+                name="call-outline"
+                size={16}
+                color={validationError && !phoneNumber.trim() ? '#EF4444' : '#94A3B8'}
+                className="mr-2"
+              />
+              <TextInput
+                value={phoneNumber}
+                onChangeText={(val) => {
+                  setPhoneNumber(val);
+                  if (val.trim()) setValidationError(null);
+                }}
+                placeholder={isBangla ? '০১৭xxxxxxxx (১১ ডিজিট)' : '017XXXXXXXX (11 digits)'}
+                keyboardType="phone-pad"
                 placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
                 className={`flex-1 text-xs sm:text-sm font-semibold ${
                   isDarkMode ? 'text-slate-100' : 'text-slate-900'
@@ -1001,6 +1228,206 @@ export const CheckoutScreen: React.FC = () => {
             </View>
           </View>
         </View>
+
+        {/* PHARMACY CATEGORY ONLY: Doctor's Prescription Upload (Mandatory) */}
+        {isPharmacyOrder && (
+          <View
+            className={`p-4 rounded-3xl border mb-4 shadow-sm ${
+              !prescriptionUri && validationError
+                ? isDarkMode
+                  ? 'bg-rose-950/20 border-rose-500/80 shadow-rose-950/40'
+                  : 'bg-rose-50/60 border-rose-400 shadow-rose-200/50'
+                : isDarkMode
+                ? 'bg-slate-900 border-slate-800'
+                : 'bg-white border-slate-100 shadow-slate-200/50'
+            }`}
+          >
+            <View className="flex-row items-center justify-between mb-3.5">
+              <View className="flex-row items-center gap-2">
+                <View
+                  style={{ backgroundColor: activeCategoryColor }}
+                  className="w-6 h-6 rounded-full items-center justify-center"
+                >
+                  <Ionicons name="medkit" size={13} color="#FFFFFF" />
+                </View>
+                <Text
+                  className={`text-base font-extrabold ${
+                    isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                  }`}
+                >
+                  {isBangla ? 'ডাক্তারের প্রেসক্রিপশন' : "Doctor's Prescription"}
+                </Text>
+              </View>
+              <View className="px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-500/30">
+                <Text className="text-[10px] font-black text-rose-500 uppercase tracking-wider">
+                  {isBangla ? 'বাধ্যতামূলক' : 'Required'}
+                </Text>
+              </View>
+            </View>
+
+            <Text
+              className={`text-xs font-medium mb-3.5 leading-relaxed ${
+                isDarkMode ? 'text-slate-400' : 'text-slate-600'
+              }`}
+            >
+              {isBangla
+                ? 'ফার্মেসি আইনের নিয়মানুযায়ী যেকোনো ওষুধ ক্রয়ের ক্ষেত্রে ডাক্তারের প্রেসক্রিপশন আপলোড করা বাধ্যতামূলক।'
+                : 'Per pharmacy regulations, uploading a doctor prescription is mandatory to purchase medicines.'}
+            </Text>
+
+            {prescriptionUri ? (
+              <View
+                className={`p-3.5 rounded-2xl border ${
+                  isDarkMode
+                    ? 'bg-emerald-950/20 border-emerald-500/40'
+                    : 'bg-emerald-50/80 border-emerald-300'
+                }`}
+              >
+                <View className="flex-row items-center justify-between mb-3">
+                  <View className="flex-row items-center gap-2">
+                    <Ionicons name="checkmark-circle" size={18} color="#10B981" />
+                    <Text className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                      {isBangla ? 'প্রেসক্রিপশন যুক্ত করা হয়েছে' : 'Prescription Attached'}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setPrescriptionUri(null)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    className="p-1.5 rounded-full bg-rose-100 dark:bg-rose-900/50"
+                  >
+                    <Ionicons name="trash-outline" size={15} color="#EF4444" />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Image Preview */}
+                <View className="w-full h-44 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 mb-3 border border-slate-200 dark:border-slate-700">
+                  <Image
+                    source={{ uri: prescriptionUri }}
+                    resizeMode="cover"
+                    className="w-full h-full"
+                  />
+                </View>
+
+                {/* Retake / Change Buttons */}
+                <View className="flex-row gap-2">
+                  <TouchableOpacity
+                    onPress={handleTakePrescriptionPhoto}
+                    activeOpacity={0.8}
+                    className="flex-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex-row items-center justify-center gap-1.5"
+                  >
+                    <Ionicons name="camera-outline" size={15} color={isDarkMode ? '#CBD5E1' : '#475569'} />
+                    <Text className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      {isBangla ? 'নতুন ছবি তুলুন' : 'Retake'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handlePickPrescriptionImage}
+                    activeOpacity={0.8}
+                    className="flex-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex-row items-center justify-center gap-1.5"
+                  >
+                    <Ionicons name="images-outline" size={15} color={isDarkMode ? '#CBD5E1' : '#475569'} />
+                    <Text className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      {isBangla ? 'গ্যালারি' : 'Gallery'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <View className="gap-2.5">
+                <View
+                  className={`p-4 rounded-2xl border border-dashed items-center justify-center ${
+                    validationError && !prescriptionUri
+                      ? 'border-rose-400 bg-rose-50/30 dark:bg-rose-950/20'
+                      : isDarkMode
+                      ? 'border-slate-700 bg-slate-950/50'
+                      : 'border-slate-300 bg-slate-50'
+                  }`}
+                >
+                  {isUploadingPrescription ? (
+                    <ActivityIndicator size="small" color={activeCategoryColor} className="py-4" />
+                  ) : (
+                    <>
+                      <View
+                        style={{ backgroundColor: activeCategoryColor + '15' }}
+                        className="w-12 h-12 rounded-full items-center justify-center mb-2.5"
+                      >
+                        <Ionicons name="cloud-upload-outline" size={24} color={activeCategoryColor} />
+                      </View>
+                      <Text
+                        className={`text-xs font-bold text-center mb-1 ${
+                          isDarkMode ? 'text-slate-200' : 'text-slate-800'
+                        }`}
+                      >
+                        {isBangla
+                          ? 'প্রেসক্রিপশনের ছবি আপলোড করুন'
+                          : 'Upload Doctor Prescription'}
+                      </Text>
+                      <Text
+                        className={`text-[11px] font-medium text-center ${
+                          isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                      >
+                        {isBangla
+                          ? 'ক্যামেরা দিয়ে ছবি তুলুন বা গ্যালারি থেকে নির্বাচন করুন'
+                          : 'Take a camera photo or choose from photo library'}
+                      </Text>
+                    </>
+                  )}
+                </View>
+
+                {/* Upload Action Buttons */}
+                <View className="flex-row gap-2.5">
+                  <TouchableOpacity
+                    onPress={handleTakePrescriptionPhoto}
+                    activeOpacity={0.8}
+                    disabled={isUploadingPrescription}
+                    style={{ borderColor: activeCategoryColor + '50' }}
+                    className={`flex-1 py-3 px-3 rounded-2xl border flex-row items-center justify-center gap-2 ${
+                      isDarkMode ? 'bg-slate-950' : 'bg-white'
+                    }`}
+                  >
+                    <Ionicons name="camera" size={17} color={activeCategoryColor} />
+                    <Text
+                      style={{ color: activeCategoryColor }}
+                      className="text-xs font-black"
+                    >
+                      {isBangla ? 'ক্যামেরা' : 'Camera'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={handlePickPrescriptionImage}
+                    activeOpacity={0.8}
+                    disabled={isUploadingPrescription}
+                    style={{ borderColor: activeCategoryColor + '50' }}
+                    className={`flex-1 py-3 px-3 rounded-2xl border flex-row items-center justify-center gap-2 ${
+                      isDarkMode ? 'bg-slate-950' : 'bg-white'
+                    }`}
+                  >
+                    <Ionicons name="images" size={17} color={activeCategoryColor} />
+                    <Text
+                      style={{ color: activeCategoryColor }}
+                      className="text-xs font-black"
+                    >
+                      {isBangla ? 'গ্যালারি' : 'Gallery'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {validationError && !prescriptionUri && (
+                  <View className="flex-row items-center gap-1.5 mt-1 px-1">
+                    <Ionicons name="alert-circle" size={14} color="#EF4444" />
+                    <Text className="text-[11px] font-bold text-rose-500">
+                      {isBangla
+                        ? 'প্রেসক্রিপশন আপলোড করা ছাড়া ফার্মেসির পণ্য চেকআউট করা যাবে না।'
+                        : 'Prescription upload is required to checkout pharmacy items.'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+        )}
 
         {/* SECTION 3: 3. Payment Method */}
         <View

@@ -41,48 +41,19 @@ export const orderApi = baseApi.injectEndpoints({
           ? rawData.data
           : [];
 
-        // Enrich orders with item details if items array is missing in list response
-        const enrichedOrders = await Promise.all(
-          rawList.map(async (order: any) => {
-            if (Array.isArray(order.items) && order.items.length > 0) {
-              return order;
-            }
-            const orderKey = order.id || order.saleNumber;
-            if (!orderKey) return order;
-
-            try {
-              const detailResult = await fetchWithBQ({
-                url: API_ENDPOINTS.ORDERS.BY_ID(orderKey),
-                method: 'GET',
-              });
-              const detailData = detailResult.data as any;
-              const detailOrder = detailData?.order || detailData;
-              if (detailOrder && Array.isArray(detailOrder.items)) {
-                let formattedAddress = order.deliveryAddress;
-                if (detailOrder.deliveryAddress) {
-                  if (typeof detailOrder.deliveryAddress === 'string') {
-                    formattedAddress = detailOrder.deliveryAddress;
-                  } else if (typeof detailOrder.deliveryAddress === 'object') {
-                    const addr = detailOrder.deliveryAddress;
-                    const parts = [addr.addressLine || addr.address, addr.city, addr.district].filter(Boolean);
-                    formattedAddress = parts.length > 0 ? parts.join(', ') : (addr.recipientName || 'Dhaka, Bangladesh');
-                  }
-                }
-
-                return {
-                  ...order,
-                  items: detailOrder.items,
-                  deliveryAddress: formattedAddress,
-                  rawDeliveryAddress: detailOrder.deliveryAddress,
-                  notes: detailOrder.notes || order.notes,
-                };
-              }
-            } catch (e) {
-              // Ignore single detail failure and keep base order
-            }
-            return order;
-          })
-        );
+        // Format delivery addresses cleanly and safely without heavy sub-request storms
+        const enrichedOrders = rawList.map((order: any) => {
+          let formattedAddress = order.deliveryAddress;
+          if (order.deliveryAddress && typeof order.deliveryAddress === 'object') {
+            const addr = order.deliveryAddress;
+            const parts = [addr.addressLine || addr.address || addr.street, addr.city, addr.district].filter(Boolean);
+            formattedAddress = parts.length > 0 ? parts.join(', ') : (addr.recipientName || 'Dhaka, Bangladesh');
+          }
+          return {
+            ...order,
+            deliveryAddress: formattedAddress,
+          };
+        });
 
         return { data: enrichedOrders };
       },

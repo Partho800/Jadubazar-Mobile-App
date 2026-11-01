@@ -83,8 +83,10 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
   const activeRiderPhone = chatData?.rider?.phone || riderPhone;
   const activeRiderImage = chatData?.rider?.avatar || riderImage;
 
-  // Extract clean messages array strictly from API response
-  const apiMessages: ChatMessage[] = (chatData?.messages || []).map((m: any) => {
+  // Extract clean messages array strictly from API response (filtering out internal telemetry)
+  const apiMessages: ChatMessage[] = (chatData?.messages || [])
+    .filter((m: any) => !(m.text || m.message || '').startsWith('OTP_SYNC:'))
+    .map((m: any) => {
     const isRiderMsg =
       m.sender === 'rider' ||
       m.sender_role === 'rider' ||

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -18,6 +18,7 @@ import { AppText as Text } from '../../components/common/AppText';
 import { useGetOrdersQuery, useCancelOrderMutation, useLazyGetOrderInvoiceQuery } from '../../api/rtk/orderApi';
 import { cartStore } from '../../store/cartStore';
 import { API_BASE_URL, resolveImageUrl } from '../../api/config';
+import { realtimeWs } from '../../api/websocketClient';
 
 export interface OrderProduct {
   id: string;
@@ -153,31 +154,19 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
   }, [rtkOrders, isBangla]);
 
   const pendingCount = useMemo(() => {
-    return orders.filter((o) => {
-      const s = String(o.status || '').toUpperCase();
-      return s !== 'DELIVERED' && s !== 'COMPLETED' && s !== 'CANCELLED';
-    }).length;
+    return orders.filter((o) => !o.isFinished).length;
   }, [orders]);
 
   const completedCount = useMemo(() => {
-    return orders.filter((o) => {
-      const s = String(o.status || '').toUpperCase();
-      return s === 'DELIVERED' || s === 'COMPLETED';
-    }).length;
+    return orders.filter((o) => o.status === 'DELIVERED').length;
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
     if (activeTab === 'PENDING') {
-      return orders.filter((o) => {
-        const s = String(o.status || '').toUpperCase();
-        return s !== 'DELIVERED' && s !== 'COMPLETED' && s !== 'CANCELLED';
-      });
+      return orders.filter((o) => !o.isFinished);
     }
     if (activeTab === 'COMPLETED') {
-      return orders.filter((o) => {
-        const s = String(o.status || '').toUpperCase();
-        return s === 'DELIVERED' || s === 'COMPLETED';
-      });
+      return orders.filter((o) => o.status === 'DELIVERED');
     }
     return orders;
   }, [orders, activeTab]);
@@ -451,7 +440,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
             </View>
           ) : (
             filteredOrders.map((order) => {
-              const isProcessing = order.status === 'PROCESSING';
+              const isProcessing = !order.isFinished;
 
               return (
                 <View
@@ -629,8 +618,10 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                             activeOpacity={0.8}
                             onPress={() => {
                               try {
-                                nav.navigate('OrderTrackingTab', {
-                                  orderId: order.orderNumber,
+                                rootNavigate('OrderTrackingTab', {
+                                  orderId: order.id,
+                                  orderNumber: order.orderNumber,
+                                  status: order.rawStatus || order.status,
                                   estimatedDelivery: order.expectedDelivery || (isBangla ? '৪৫ মিনিট' : '45 Minutes'),
                                 });
                               } catch (e) {

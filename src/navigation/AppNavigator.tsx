@@ -5,6 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { MainNavigator } from './MainNavigator';
 import { CategoryBottomSheetModal } from '../components/Category/CategoryBottomSheetModal';
 import { MenuDrawerModal } from '../components/common/Header/MenuDrawerModal';
+import { AccountSideDrawer } from '../components/common/Header/AccountSideDrawer';
 import { SupportChatFloatingButton } from '../components/common/SupportChatFloatingButton';
 
 export const AppNavigator: React.FC = () => {
@@ -20,6 +21,7 @@ export const AppNavigator: React.FC = () => {
       <CategoryBottomSheetModal />
       <SupportChatFloatingButton />
       <MenuDrawerModal />
+      <AccountSideDrawer />
     </View>
   );
 };

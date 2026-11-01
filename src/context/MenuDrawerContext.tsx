@@ -5,12 +5,20 @@ interface MenuDrawerContextType {
   openMenuDrawer: () => void;
   closeMenuDrawer: () => void;
   toggleMenuDrawer: () => void;
+  isAccountSideDrawerOpen: boolean;
+  openAccountSideDrawer: (activeTab?: string) => void;
+  closeAccountSideDrawer: () => void;
+  toggleAccountSideDrawer: () => void;
+  sideDrawerActiveTab: string;
+  setSideDrawerActiveTab: (tab: string) => void;
 }
 
 const MenuDrawerContext = createContext<MenuDrawerContextType | undefined>(undefined);
 
 let globalOpenMenuDrawer: (() => void) | null = null;
 let globalCloseMenuDrawer: (() => void) | null = null;
+let globalOpenAccountSideDrawer: ((activeTab?: string) => void) | null = null;
+let globalCloseAccountSideDrawer: (() => void) | null = null;
 
 export const openGlobalMenuDrawer = () => {
   if (globalOpenMenuDrawer) {
@@ -24,21 +32,48 @@ export const closeGlobalMenuDrawer = () => {
   }
 };
 
+export const openGlobalAccountSideDrawer = (activeTab?: string) => {
+  if (globalOpenAccountSideDrawer) {
+    globalOpenAccountSideDrawer(activeTab);
+  }
+};
+
+export const closeGlobalAccountSideDrawer = () => {
+  if (globalCloseAccountSideDrawer) {
+    globalCloseAccountSideDrawer();
+  }
+};
+
 export const MenuDrawerProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState<boolean>(false);
+  const [isAccountSideDrawerOpen, setIsAccountSideDrawerOpen] = useState<boolean>(false);
+  const [sideDrawerActiveTab, setSideDrawerActiveTab] = useState<string>('dashboard');
 
   const openMenuDrawer = React.useCallback(() => setIsMenuDrawerOpen(true), []);
   const closeMenuDrawer = React.useCallback(() => setIsMenuDrawerOpen(false), []);
   const toggleMenuDrawer = React.useCallback(() => setIsMenuDrawerOpen((prev) => !prev), []);
 
+  const openAccountSideDrawer = React.useCallback((activeTab?: string) => {
+    if (activeTab) {
+      setSideDrawerActiveTab(activeTab);
+    }
+    setIsAccountSideDrawerOpen(true);
+  }, []);
+  const closeAccountSideDrawer = React.useCallback(() => setIsAccountSideDrawerOpen(false), []);
+  const toggleAccountSideDrawer = React.useCallback(() => setIsAccountSideDrawerOpen((prev) => !prev), []);
+
   useEffect(() => {
     globalOpenMenuDrawer = openMenuDrawer;
     globalCloseMenuDrawer = closeMenuDrawer;
+    globalOpenAccountSideDrawer = openAccountSideDrawer;
+    globalCloseAccountSideDrawer = closeAccountSideDrawer;
     return () => {
       globalOpenMenuDrawer = null;
       globalCloseMenuDrawer = null;
+      globalOpenAccountSideDrawer = null;
+      globalCloseAccountSideDrawer = null;
     };
-  }, [openMenuDrawer, closeMenuDrawer]);
+  }, [openMenuDrawer, closeMenuDrawer, openAccountSideDrawer, closeAccountSideDrawer]);
 
   return (
     <MenuDrawerContext.Provider
@@ -47,6 +82,12 @@ export const MenuDrawerProvider: React.FC<{ children: ReactNode }> = ({ children
         openMenuDrawer,
         closeMenuDrawer,
         toggleMenuDrawer,
+        isAccountSideDrawerOpen,
+        openAccountSideDrawer,
+        closeAccountSideDrawer,
+        toggleAccountSideDrawer,
+        sideDrawerActiveTab,
+        setSideDrawerActiveTab,
       }}
     >
       {children}
@@ -66,6 +107,16 @@ export const useMenuDrawer = (): MenuDrawerContextType => {
         if (globalCloseMenuDrawer) globalCloseMenuDrawer();
       },
       toggleMenuDrawer: () => {},
+      isAccountSideDrawerOpen: false,
+      openAccountSideDrawer: (activeTab?: string) => {
+        if (globalOpenAccountSideDrawer) globalOpenAccountSideDrawer(activeTab);
+      },
+      closeAccountSideDrawer: () => {
+        if (globalCloseAccountSideDrawer) globalCloseAccountSideDrawer();
+      },
+      toggleAccountSideDrawer: () => {},
+      sideDrawerActiveTab: 'dashboard',
+      setSideDrawerActiveTab: () => {},
     };
   }
   return context;

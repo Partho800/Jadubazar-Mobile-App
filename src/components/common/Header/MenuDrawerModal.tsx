@@ -5,20 +5,17 @@ import {
   ScrollView,
   Image,
   StyleSheet,
-  ActivityIndicator,
   Platform,
   DeviceEventEmitter,
+  TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { rootNavigate } from '../../../navigation/navigationRef';
 import { useMenuDrawer } from '../../../context/MenuDrawerContext';
 import { useTheme } from '../../../context/ThemeContext';
-import { useCategory } from '../../../context/CategoryContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useUser } from '../../../context/UserContext';
-import { fonts } from '../../../theme/theme';
-import { DefaultUserAvatar } from '../DefaultUserAvatar';
 import { AppText as Text } from '../AppText';
 import { useLogoutMutation } from '../../../api/rtk/authApi';
 
@@ -28,22 +25,13 @@ interface MenuDrawerModalProps {
 
 export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTab }) => {
   const insets = useSafeAreaInsets();
-  const topPadding = insets.top > 0 ? insets.top + 6 : (Platform.OS === 'ios' ? 44 : 20);
+  const topPadding = insets.top > 0 ? insets.top + 8 : (Platform.OS === 'ios' ? 44 : 20);
   const { isMenuDrawerOpen, closeMenuDrawer } = useMenuDrawer();
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { user, isLoggedIn, logoutUser } = useUser();
-  const { activeCategoryColor } = useCategory();
   const [logoutMutation] = useLogoutMutation();
-
-  // Profile Menu active item state
-  const [activeMenuItem, setActiveMenuItem] = useState<string>('dashboard');
-
-  React.useEffect(() => {
-    if (isMenuDrawerOpen) {
-      setActiveMenuItem('dashboard');
-    }
-  }, [isMenuDrawerOpen]);
+  const [searchQuery, setSearchQuery] = useState('');
 
   if (!isMenuDrawerOpen) return null;
 
@@ -60,11 +48,19 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
       onNavigateToTab(tabName);
     } else {
       try {
+        rootNavigate('MainTabs', { screen: tabName, params });
         rootNavigate(tabName, params);
       } catch (e) {
         console.log('Navigation error', e);
       }
     }
+  };
+
+  const handleSearchSubmit = () => {
+    closeMenuDrawer();
+    const query = searchQuery.trim();
+    rootNavigate('MainTabs', { screen: 'SearchTab', params: { query } });
+    rootNavigate('SearchTab', { query });
   };
 
   const navigateToAuthScreen = (target: 'Login' | 'Register') => {
@@ -80,60 +76,36 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
     }
   };
 
-  const menuItems = [
+  const userName = user?.name || user?.firstName || 'Raju';
+  const initialLetter = userName.charAt(0).toUpperCase() || 'R';
+
+  // 4 Core Clean Menu Items: Dashboard first, Cart removed
+  const cleanMenuItems = [
     {
       id: 'dashboard',
-      label: isBangla ? 'ড্যাশবোর্ড' : 'Dashboard',
+      label: 'Dashboard',
       icon: 'grid-outline',
-      onPress: () => handleNavPress('ProfileTab', { viewMode: 'dashboard', timestamp: Date.now() }),
-    },
-    {
-      id: 'settings',
-      label: isBangla ? 'প্রোফাইল সেটিংস' : 'Profile Settings',
-      icon: 'person-outline',
-      onPress: () => handleNavPress('ProfileTab', { viewMode: 'settings', timestamp: Date.now() }),
-    },
-    {
-      id: 'delivery',
-      label: isBangla ? 'ডেলিভারি ম্যান' : 'Delivery Man',
-      icon: 'bicycle-outline',
-      onPress: () => handleNavPress('ProfileTab', { viewMode: 'delivery', timestamp: Date.now() }),
+      onPress: () =>
+        handleNavPress('ProfileTab', { viewMode: 'dashboard', timestamp: Date.now() }),
     },
     {
       id: 'orders',
-      label: isBangla ? 'আমার অর্ডারসমূহ' : 'My Orders',
+      label: 'Orders',
       icon: 'clipboard-outline',
       onPress: () => handleNavPress('OrdersTab'),
     },
     {
-      id: 'bookings',
-      label: isBangla ? 'সার্ভিস বুকিং' : 'Service Bookings',
-      icon: 'book-outline',
-      onPress: () => handleNavPress('OrdersTab'),
-    },
-    {
       id: 'wishlist',
-      label: isBangla ? 'উইশলিস্ট ম্যানেজার' : 'Wishlist Manager',
+      label: 'Wishlist',
       icon: 'heart-outline',
       onPress: () => handleNavPress('WishlistTab'),
     },
     {
-      id: 'addresses',
-      label: isBangla ? 'সংরক্ষিত ঠিকানা' : 'Saved Addresses',
-      icon: 'location-outline',
-      onPress: () => handleNavPress('ProfileTab', { viewMode: 'addresses', timestamp: Date.now() }),
-    },
-    {
-      id: 'notifications',
-      label: isBangla ? 'নোটিফিকেশন' : 'Notifications',
-      icon: 'notifications-outline',
-      onPress: () => handleNavPress('ProfileTab', { viewMode: 'notifications', timestamp: Date.now() }),
-    },
-    {
-      id: 'reviews',
-      label: isBangla ? 'আমার রিভিউসমূহ' : 'My Reviews',
-      icon: 'star-outline',
-      onPress: () => handleNavPress('ProfileTab', { viewMode: 'reviews', timestamp: Date.now() }),
+      id: 'settings',
+      label: 'Settings',
+      icon: 'settings-outline',
+      onPress: () =>
+        handleNavPress('ProfileTab', { viewMode: 'settings', timestamp: Date.now() }),
     },
   ];
 
@@ -148,7 +120,7 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
         },
       ]}
     >
-      {/* 1. Backdrop Tap Area - covers full screen behind card */}
+      {/* 1. Backdrop Tap Area */}
       <TouchableOpacity
         activeOpacity={1}
         onPress={closeMenuDrawer}
@@ -160,70 +132,49 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
         ]}
       />
 
-      {/* 2. Top Drawer Card */}
+      {/* 2. Top Drawer Card matching Image 1 */}
       <View
         style={{
           width: '100%',
-          maxHeight: '92%',
-          borderBottomLeftRadius: 28,
-          borderBottomRightRadius: 28,
+          borderBottomLeftRadius: 24,
+          borderBottomRightRadius: 24,
           paddingTop: topPadding,
-          paddingBottom: 22,
+          paddingBottom: 18,
           backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
           borderBottomWidth: 1,
           borderBottomColor: isDarkMode ? '#1E293B' : '#E2E8F0',
           shadowColor: '#000000',
-          shadowOffset: { width: 0, height: 12 },
-          shadowOpacity: 0.35,
+          shadowOffset: { width: 0, height: 10 },
+          shadowOpacity: 0.3,
           shadowRadius: 18,
-          elevation: 30,
+          elevation: 28,
         }}
       >
-        {/* Top Drag Handle & Close Button */}
+        {/* Top Close Drag Bar */}
         <View
           style={{
-            flexDirection: 'row',
             alignItems: 'center',
-            justifyContent: 'space-between',
-            paddingHorizontal: 20,
-            paddingBottom: 10,
+            paddingBottom: 8,
           }}
         >
           <View
             style={{
-              width: 40,
-              height: 5,
-              borderRadius: 3,
+              width: 38,
+              height: 4,
+              borderRadius: 2,
               backgroundColor: isDarkMode ? '#334155' : '#CBD5E1',
             }}
           />
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={closeMenuDrawer}
-            hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
-            }}
-            accessibilityLabel="Close Menu"
-          >
-            <Ionicons name="close" size={20} color={isDarkMode ? '#94A3B8' : '#475569'} />
-          </TouchableOpacity>
         </View>
 
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 }}
+          contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 4, paddingBottom: 6 }}
           keyboardShouldPersistTaps="handled"
         >
           {!isLoggedIn ? (
-            /* --- LOGGED OUT AUTH BUTTONS VIEW --- */
+            /* --- LOGGED OUT AUTH VIEW --- */
             <View className="py-2 px-1">
-              {/* Clickable Brand Logo & Title Header */}
               <TouchableOpacity
                 onPress={() => navigateToAuthScreen('Login')}
                 activeOpacity={0.85}
@@ -248,9 +199,7 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
                 </Text>
               </TouchableOpacity>
 
-              {/* Action Buttons in 1 Row */}
               <View className="flex-row gap-3 mb-2 mt-2">
-                {/* Sign In Button */}
                 <TouchableOpacity
                   className="flex-1 h-12 bg-[#FFBE00] rounded-2xl justify-center items-center shadow-md flex-row"
                   onPress={() => navigateToAuthScreen('Login')}
@@ -262,7 +211,6 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
                   </Text>
                 </TouchableOpacity>
 
-                {/* Register Button */}
                 <TouchableOpacity
                   className={`flex-1 h-12 border rounded-2xl justify-center items-center flex-row ${
                     isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
@@ -287,87 +235,139 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
               </View>
             </View>
           ) : (
-            /* --- USER PROFILE DASHBOARD MENU (LOGGED IN) --- */
-            <>
-              {/* 1. USER PROFILE HEADER */}
-              <View className="flex-row items-center px-2 pt-1 pb-4">
-                <View className="mr-3.5">
-                  <DefaultUserAvatar
-                    uri={user?.avatar}
-                    size={50}
-                    isDarkMode={isDarkMode}
-                    borderColor="#F59E0B"
+            /* --- LOGGED IN MENU VIEW MATCHING IMAGE 1 --- */
+            <View>
+              {/* 1. Search Box matching Image 1 */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: isDarkMode ? '#1E293B' : '#F8FAFC',
+                  borderWidth: 1,
+                  borderColor: isDarkMode ? '#334155' : '#E2E8F0',
+                  borderRadius: 14,
+                  paddingHorizontal: 14,
+                  paddingVertical: Platform.OS === 'ios' ? 10 : 8,
+                  marginBottom: 16,
+                }}
+              >
+                <TextInput
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  onSubmitEditing={handleSearchSubmit}
+                  returnKeyType="search"
+                  placeholder="Search groceries, food, medicine, services..."
+                  placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                  style={{
+                    flex: 1,
+                    fontSize: 14,
+                    color: isDarkMode ? '#F8FAFC' : '#0F172A',
+                    padding: 0,
+                  }}
+                />
+                <TouchableOpacity activeOpacity={0.7} onPress={handleSearchSubmit}>
+                  <Ionicons
+                    name="search-outline"
+                    size={20}
+                    color={isDarkMode ? '#94A3B8' : '#64748B'}
                   />
-                </View>
-                <View className="flex-1">
-                  <Text
-                    className={`text-base font-black tracking-tight ${
-                      isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                    }`}
-                  >
-                    {user?.name || 'User'}
-                  </Text>
-                  <Text
-                    className={`text-xs font-semibold mt-0.5 ${
-                      isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                    }`}
-                  >
-                    {user?.email || ''}
-                  </Text>
-                </View>
+                </TouchableOpacity>
               </View>
 
-              {/* HORIZONTAL DIVIDER LINE */}
+              {/* 2. Four Clean Menu Items matching Image 1 */}
+              <View style={{ gap: 4, marginBottom: 8 }}>
+                {cleanMenuItems.map((item) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    activeOpacity={0.7}
+                    onPress={item.onPress}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      paddingVertical: 12,
+                      paddingHorizontal: 8,
+                      borderRadius: 12,
+                    }}
+                  >
+                    <Ionicons
+                      name={item.icon as any}
+                      size={22}
+                      color={isDarkMode ? '#94A3B8' : '#64748B'}
+                      style={{ marginRight: 16, width: 24 }}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 15,
+                        fontWeight: '700',
+                        color: isDarkMode ? '#F1F5F9' : '#334155',
+                      }}
+                    >
+                      {item.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* 3. Divider */}
               <View
-                className={`h-[1px] w-full my-2 ${
-                  isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
-                }`}
+                style={{
+                  height: 1,
+                  backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+                  marginVertical: 8,
+                }}
               />
 
-              {/* 2. ACCOUNT MENU ITEMS LIST WITH ACTIVE HIGHLIGHT */}
-              <View className="gap-1 px-1 py-2">
-                {menuItems.map((item) => {
-                  const isActive = activeMenuItem === item.id;
-                  return (
-                    <TouchableOpacity
-                      key={item.id}
-                      activeOpacity={0.85}
-                      onPress={() => {
-                        setActiveMenuItem(item.id);
-                        item.onPress();
-                      }}
-                      style={{
-                        backgroundColor: isActive ? activeCategoryColor : 'transparent',
-                      }}
-                      className={`flex-row items-center gap-3.5 px-3.5 py-3 rounded-xl ${
-                        isActive
-                          ? 'shadow-sm active:scale-[0.99]'
-                          : 'active:bg-slate-100 dark:active:bg-slate-800'
-                      }`}
-                    >
-                      <Ionicons
-                        name={item.icon as any}
-                        size={20}
-                        color={isActive ? '#FFFFFF' : isDarkMode ? '#94A3B8' : '#475569'}
-                      />
-                      <Text
-                        className={`text-sm ${
-                          isActive
-                            ? 'font-black text-white'
-                            : isDarkMode
-                            ? 'font-bold text-slate-200'
-                            : 'font-bold text-slate-700'
-                        }`}
-                      >
-                        {item.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-
-                {/* LOG OUT BUTTON */}
+              {/* 4. Bottom User Profile Row matching Image 1 */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: 6,
+                  paddingTop: 8,
+                  paddingBottom: 4,
+                }}
+              >
+                {/* Left: Square Avatar + User Name */}
                 <TouchableOpacity
                   activeOpacity={0.8}
+                  onPress={() =>
+                    handleNavPress('ProfileTab', { viewMode: 'dashboard', timestamp: Date.now() })
+                  }
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}
+                >
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 10,
+                      backgroundColor: isDarkMode ? '#1E293B' : '#EFF6FF',
+                      borderWidth: 1,
+                      borderColor: '#93C5FD',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={{ fontSize: 18, fontWeight: '900', color: '#2563EB' }}>
+                      {initialLetter}
+                    </Text>
+                  </View>
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 16,
+                      fontWeight: '800',
+                      color: isDarkMode ? '#F8FAFC' : '#1E293B',
+                      flex: 1,
+                    }}
+                  >
+                    {userName}
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Right: Red Exit / Logout Icon */}
+                <TouchableOpacity
+                  activeOpacity={0.7}
                   onPress={async () => {
                     closeMenuDrawer();
                     try {
@@ -376,17 +376,18 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
                     await logoutUser();
                     rootNavigate('MainTabs', { screen: 'HomeTab' });
                   }}
-                  className={`flex-row items-center gap-3.5 px-3.5 py-3 rounded-xl mt-2 ${
-                    isDarkMode ? 'bg-slate-800/60' : 'bg-slate-100'
-                  }`}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  style={{
+                    padding: 6,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  accessibilityLabel="Log Out"
                 >
-                  <Ionicons name="log-out-outline" size={20} color="#E11D48" />
-                  <Text className="text-sm font-bold text-rose-600">
-                    {isBangla ? 'লগ আউট' : 'Log Out'}
-                  </Text>
+                  <Ionicons name="exit-outline" size={24} color="#EF4444" />
                 </TouchableOpacity>
               </View>
-            </>
+            </View>
           )}
         </ScrollView>
       </View>

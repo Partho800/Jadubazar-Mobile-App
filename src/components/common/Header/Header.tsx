@@ -8,6 +8,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { HeaderLogo } from './HeaderLogo';
+import { rootNavigate } from '../../../navigation/navigationRef';
 import { useTheme } from '../../../context/ThemeContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useCategory } from '../../../context/CategoryContext';
@@ -261,6 +262,8 @@ export const Header: React.FC<HeaderProps> = ({ onMenuPress, onCategoryChange })
     setActiveCategory(id);
     if (onCategoryChange) {
       onCategoryChange(id);
+    } else {
+      rootNavigate('MainTabs', { screen: 'HomeTab' });
     }
   };
 

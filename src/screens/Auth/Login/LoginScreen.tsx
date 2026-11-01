@@ -68,7 +68,7 @@ export const LoginScreen: React.FC = () => {
       });
       navigation.navigate('MainTabs', {
         screen: 'ProfileTab',
-        params: { viewMode: 'dashboard', timestamp: Date.now() },
+        params: { viewMode: 'settings', timestamp: Date.now() },
       });
     },
     onError: (err) => {
@@ -149,7 +149,7 @@ export const LoginScreen: React.FC = () => {
 
       navigation.navigate('MainTabs', {
         screen: 'ProfileTab',
-        params: { viewMode: 'dashboard', timestamp: Date.now() },
+        params: { viewMode: 'settings', timestamp: Date.now() },
       });
     } catch (err: any) {
       console.error('Login Error:', err);
@@ -317,7 +317,7 @@ export const LoginScreen: React.FC = () => {
             onPress: () => {
               navigation.navigate('MainTabs', {
                 screen: 'ProfileTab',
-                params: { viewMode: 'dashboard', timestamp: Date.now() },
+                params: { viewMode: 'settings', timestamp: Date.now() },
               });
             },
           },

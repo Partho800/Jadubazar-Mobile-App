@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { rootNavigate, navigationRef } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useMenuDrawer } from '../../context/MenuDrawerContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
 import { useGetOrdersQuery, useCancelOrderMutation, useLazyGetOrderInvoiceQuery } from '../../api/rtk/orderApi';
@@ -63,6 +64,7 @@ const parseDeliveryAddress = (addr: any): string => {
 export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
   const { isDarkMode } = useTheme();
   const { isBangla, t } = useLanguage();
+  const { openAccountSideDrawer } = useMenuDrawer();
 
   const nav = propNav || {
     canGoBack: () => (navigationRef.isReady() && navigationRef.canGoBack ? navigationRef.canGoBack() : false),
@@ -83,16 +85,17 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
   const [triggerGetInvoice, { isLoading: isInvoiceLoading }] = useLazyGetOrderInvoiceQuery();
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
-  const [activeTab, setActiveTab] = useState<'ALL' | 'PROCESSING' | 'DELIVERED' | 'CANCELLED'>('ALL');
+  const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
   const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<OrderRecord | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
 
   useEffect(() => {
-    refetchOrders();
     if (propNav?.addListener) {
       const unsubscribe = propNav.addListener('focus', () => {
-        refetchOrders();
+        try {
+          refetchOrders?.();
+        } catch (e) {}
       });
       return unsubscribe;
     }
@@ -149,10 +152,35 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
     }
   }, [rtkOrders, isBangla]);
 
-  const filteredOrders = orders.filter((order) => {
-    if (activeTab === 'ALL') return true;
-    return order.status === activeTab;
-  });
+  const pendingCount = useMemo(() => {
+    return orders.filter((o) => {
+      const s = String(o.status || '').toUpperCase();
+      return s !== 'DELIVERED' && s !== 'COMPLETED' && s !== 'CANCELLED';
+    }).length;
+  }, [orders]);
+
+  const completedCount = useMemo(() => {
+    return orders.filter((o) => {
+      const s = String(o.status || '').toUpperCase();
+      return s === 'DELIVERED' || s === 'COMPLETED';
+    }).length;
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    if (activeTab === 'PENDING') {
+      return orders.filter((o) => {
+        const s = String(o.status || '').toUpperCase();
+        return s !== 'DELIVERED' && s !== 'COMPLETED' && s !== 'CANCELLED';
+      });
+    }
+    if (activeTab === 'COMPLETED') {
+      return orders.filter((o) => {
+        const s = String(o.status || '').toUpperCase();
+        return s === 'DELIVERED' || s === 'COMPLETED';
+      });
+    }
+    return orders;
+  }, [orders, activeTab]);
 
   const handleReorder = (order: OrderRecord) => {
     let anyAdded = false;
@@ -209,6 +237,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 110 }}
+        keyboardShouldPersistTaps="handled"
       >
         {/* TOP SUB-HEADER BAR WITH BACK BUTTON */}
         <View
@@ -261,78 +290,118 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
               </Text>
             </View>
           </View>
-        </View>
 
-        {/* STATUS FILTER PILLS */}
-        <View className="px-4 pt-4 pb-2">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8 }}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => openAccountSideDrawer('orders')}
+            className="flex-row items-center px-3 py-2 rounded-lg bg-[#2563EB] shadow-sm"
           >
-            {[
-              { key: 'ALL', labelEn: 'All Orders', labelBn: 'সব অর্ডার', count: orders.length },
+            <Ionicons name="menu" size={16} color="#FFFFFF" />
+            <Text className="text-white text-xs font-black tracking-wide ml-1.5 uppercase">
+              ACCOUNT MENU
+            </Text>
+          </TouchableOpacity>
+        </View>
+        {/* 3 TABS: ALL | PENDING | COMPLETED */}
+        <View className="px-4 pt-3 pb-1">
+          <View
+            style={{
+              flexDirection: 'row',
+              padding: 4,
+              borderRadius: 16,
+              borderWidth: 1,
+              backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+              borderColor: isDarkMode ? '#334155' : '#E2E8F0',
+            }}
+          >
+            {([
               {
-                key: 'PROCESSING',
-                labelEn: 'In Progress',
-                labelBn: 'চলমান',
-                count: orders.filter((o) => o.status === 'PROCESSING').length,
+                key: 'ALL' as const,
+                labelEn: 'All',
+                labelBn: 'সব',
+                count: orders.length,
               },
               {
-                key: 'DELIVERED',
-                labelEn: 'Delivered',
+                key: 'PENDING' as const,
+                labelEn: 'Pending',
+                labelBn: 'পেন্ডিং',
+                count: pendingCount,
+              },
+              {
+                key: 'COMPLETED' as const,
+                labelEn: 'Completed',
                 labelBn: 'সম্পন্ন',
-                count: orders.filter((o) => o.status === 'DELIVERED').length,
+                count: completedCount,
               },
-              {
-                key: 'CANCELLED',
-                labelEn: 'Cancelled',
-                labelBn: 'বাতিল',
-                count: orders.filter((o) => o.status === 'CANCELLED').length,
-              },
-            ].map((tab) => {
+            ] as const).map((tab) => {
               const isActive = activeTab === tab.key;
               return (
                 <TouchableOpacity
                   key={tab.key}
-                  activeOpacity={0.8}
-                  onPress={() => setActiveTab(tab.key as any)}
-                  className={`flex-row items-center px-4 py-2.5 rounded-full border gap-2 ${
-                    isActive
-                      ? 'bg-amber-500 border-amber-500 shadow-md shadow-amber-500/20'
-                      : isDarkMode
-                      ? 'bg-slate-800 border-slate-700'
-                      : 'bg-white border-slate-200'
-                  }`}
+                  activeOpacity={0.7}
+                  onPress={() => setActiveTab(tab.key)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexDirection: 'row',
+                    gap: 6,
+                    backgroundColor: isActive
+                      ? isDarkMode
+                        ? '#334155'
+                        : '#FFFFFF'
+                      : 'transparent',
+                    shadowColor: '#000000',
+                    shadowOffset: { width: 0, height: 1 },
+                    shadowOpacity: isActive ? 0.12 : 0,
+                    shadowRadius: 3,
+                    elevation: isActive ? 3 : 0,
+                  }}
                 >
                   <Text
-                    className={`text-xs font-bold ${
-                      isActive
-                        ? 'text-slate-900 font-black'
+                    style={{
+                      fontSize: 12,
+                      fontWeight: '800',
+                      letterSpacing: 0.3,
+                      color: isActive
+                        ? isDarkMode
+                          ? '#FFFFFF'
+                          : '#2563EB'
                         : isDarkMode
-                        ? 'text-slate-300'
-                        : 'text-slate-700'
-                    }`}
+                        ? '#94A3B8'
+                        : '#64748B',
+                    }}
                   >
                     {isBangla ? tab.labelBn : tab.labelEn}
                   </Text>
                   <View
-                    className={`px-1.5 py-0.5 rounded-full ${
-                      isActive
-                        ? 'bg-slate-900/15'
+                    style={{
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                      borderRadius: 9999,
+                      backgroundColor: isActive
+                        ? isDarkMode
+                          ? '#475569'
+                          : '#EFF6FF'
                         : isDarkMode
-                        ? 'bg-slate-700'
-                        : 'bg-slate-100'
-                    }`}
+                        ? '#0F172A'
+                        : '#E2E8F0',
+                    }}
                   >
                     <Text
-                      className={`text-[10px] font-black ${
-                        isActive
-                          ? 'text-slate-900'
+                      style={{
+                        fontSize: 10,
+                        fontWeight: '900',
+                        color: isActive
+                          ? isDarkMode
+                            ? '#F1F5F9'
+                            : '#2563EB'
                           : isDarkMode
-                          ? 'text-slate-400'
-                          : 'text-slate-600'
-                      }`}
+                          ? '#94A3B8'
+                          : '#64748B',
+                      }}
                     >
                       {tab.count}
                     </Text>
@@ -340,7 +409,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
+          </View>
         </View>
 
         {/* ORDERS LIST */}
@@ -359,7 +428,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                   isDarkMode ? 'text-slate-200' : 'text-slate-800'
                 }`}
               >
-                {isBangla ? 'কোনো অর্ডার পাওয়া যায়নি' : 'No orders found'}
+                {activeTab === 'PENDING' ? (isBangla ? 'কোনো পেন্ডিং অর্ডার নেই' : 'No pending orders') : activeTab === 'COMPLETED' ? (isBangla ? 'কোনো সম্পন্ন অর্ডার নেই' : 'No completed orders') : (isBangla ? 'কোনো অর্ডার পাওয়া যায়নি' : 'No orders found')}
               </Text>
               <Text
                 className={`text-xs font-medium text-center mt-1 leading-relaxed max-w-[260px] ${

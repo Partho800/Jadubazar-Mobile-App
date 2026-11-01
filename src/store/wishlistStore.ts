@@ -73,6 +73,16 @@ class WishlistStore {
     this.notify();
   }
 
+  removeItem(id: string) {
+    const item = this.items.find((i) => i.id === id);
+    if (item) {
+      this.toggleWishlist(item);
+    } else {
+      this.items = this.items.filter((i) => i.id !== id);
+      this.notify();
+    }
+  }
+
   clear() {
     this.items = [];
     // Dispatch live API DELETE /api/ecommerce/client/wishlist

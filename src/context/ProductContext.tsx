@@ -59,8 +59,6 @@ export const ProductProvider: React.FC<{ children: ReactNode }> = ({ children })
     const fullProduct: ProductData = {
       id: String(product.id || ''),
       title: product.title || (product as any)?.name || '',
-      brand: safeBrand,
-      category: safeCategory,
       image: product.image,
       imageUrl: product.imageUrl || (typeof product.image === 'string' ? product.image : ''),
       price: product.price || '',

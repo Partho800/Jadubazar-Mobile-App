@@ -37,7 +37,13 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
   const [logoutMutation] = useLogoutMutation();
 
   // Profile Menu active item state
-  const [activeMenuItem, setActiveMenuItem] = useState<string>('settings');
+  const [activeMenuItem, setActiveMenuItem] = useState<string>('dashboard');
+
+  React.useEffect(() => {
+    if (isMenuDrawerOpen) {
+      setActiveMenuItem('dashboard');
+    }
+  }, [isMenuDrawerOpen]);
 
   if (!isMenuDrawerOpen) return null;
 

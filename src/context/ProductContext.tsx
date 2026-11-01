@@ -46,11 +46,21 @@ export const ProductProvider: React.FC<{ children: ReactNode }> = ({ children })
   const openProductDetails = (product?: Partial<ProductData>) => {
     if (!product) return;
 
+    const safeBrand =
+      typeof product.brand === 'object' && product.brand !== null
+        ? (product.brand as any).name || (product.brand as any).title || ''
+        : String(product.brand || '');
+
+    const safeCategory =
+      typeof product.category === 'object' && product.category !== null
+        ? (product.category as any).name || (product.category as any).title || ''
+        : String(product.category || '');
+
     const fullProduct: ProductData = {
       id: String(product.id || ''),
       title: product.title || (product as any)?.name || '',
-      brand: product.brand || '',
-      category: product.category || '',
+      brand: safeBrand,
+      category: safeCategory,
       image: product.image,
       imageUrl: product.imageUrl || (typeof product.image === 'string' ? product.image : ''),
       price: product.price || '',
@@ -63,6 +73,8 @@ export const ProductProvider: React.FC<{ children: ReactNode }> = ({ children })
       status: product.status || ((product as any)?.outOfStock ? 'Out of Stock' : 'In Stock'),
       sizes: Array.isArray(product.sizes) ? product.sizes : [],
       ...(product as any),
+      brand: safeBrand,
+      category: safeCategory,
     };
     setSelectedProduct(fullProduct);
 
@@ -73,11 +85,21 @@ export const ProductProvider: React.FC<{ children: ReactNode }> = ({ children })
           const p = res.product;
           setSelectedProduct((prev) => {
             if (!prev || prev.id !== fullProduct.id) return prev;
+            const updatedBrand =
+              typeof p.brand === 'object' && p.brand !== null
+                ? (p.brand as any).name || (p.brand as any).title || ''
+                : p.brand || prev.brand;
+            const updatedCategory =
+              typeof p.category === 'object' && p.category !== null
+                ? (p.category as any).name || (p.category as any).title || ''
+                : p.category || prev.category;
+
             return {
               ...prev,
               ...p,
               title: p.title || p.name || prev.title,
-              brand: p.brand?.name || p.brand || prev.brand,
+              brand: updatedBrand,
+              category: updatedCategory,
               description: p.description || prev.description,
               rating: typeof p.rating === 'number' ? p.rating : prev.rating,
               reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : prev.reviewsCount,

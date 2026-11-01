@@ -24,8 +24,29 @@ const ICON_FONTS = [
   'MaterialCommunityIcons',
 ];
 
+const sanitizeChild = (child: React.ReactNode): React.ReactNode => {
+  if (child === null || child === undefined || typeof child === 'boolean') {
+    return child;
+  }
+  if (typeof child === 'string' || typeof child === 'number') {
+    return child;
+  }
+  if (React.isValidElement(child)) {
+    return child;
+  }
+  if (Array.isArray(child)) {
+    return child.map(sanitizeChild);
+  }
+  if (typeof child === 'object') {
+    const obj = child as any;
+    return obj.name || obj.title || obj.titleBn || obj.nameBn || obj.label || obj.slug || '';
+  }
+  return child;
+};
+
 export const AppText: React.FC<AppTextProps> = ({ style, weight, children, ...props }) => {
   const { isBangla } = useLanguage();
+  const safeChildren = sanitizeChild(children);
 
   const flattenedStyle = StyleSheet.flatten(style) || {};
 
@@ -34,7 +55,7 @@ export const AppText: React.FC<AppTextProps> = ({ style, weight, children, ...pr
   if (currentFont && ICON_FONTS.some((iconFont) => currentFont.includes(iconFont))) {
     return (
       <RNText style={style} {...props}>
-        {children}
+        {safeChildren}
       </RNText>
     );
   }
@@ -85,7 +106,7 @@ export const AppText: React.FC<AppTextProps> = ({ style, weight, children, ...pr
 
   return (
     <RNText style={[cleanStyle, { fontFamily: targetFont }]} {...props}>
-      {children}
+      {safeChildren}
     </RNText>
   );
 };

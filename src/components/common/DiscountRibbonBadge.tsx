@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleProp, ViewStyle } from 'react-native';
+import { View, StyleProp, ViewStyle } from 'react-native';
+import { AppText as Text } from './AppText';
 import Svg, { Path } from 'react-native-svg';
 
 interface DiscountRibbonBadgeProps {

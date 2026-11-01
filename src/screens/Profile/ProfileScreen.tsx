@@ -141,7 +141,7 @@ export const ProfileScreen: React.FC = () => {
     if (isFocused) {
       refetchOrders();
     }
-  }, [isFocused, refetchOrders]);
+  }, [isFocused]);
 
   useEffect(() => {
     setWishlistCount(wishlistStore.getItems().length);
@@ -180,11 +180,14 @@ export const ProfileScreen: React.FC = () => {
         ? order.status === 'active'
         : order.status === 'completed';
     const query = searchOrderQuery.toLowerCase().trim();
+    const orderIdStr = String(order.id || '').toLowerCase();
+    const riderNameStr = String(order.rider?.name || '').toLowerCase();
+    const summaryStr = String(order.itemsSummary || '').toLowerCase();
     const matchesSearch =
       !query ||
-      order.id.toLowerCase().includes(query) ||
-      (order.rider?.name && order.rider.name.toLowerCase().includes(query)) ||
-      order.itemsSummary.toLowerCase().includes(query);
+      orderIdStr.includes(query) ||
+      riderNameStr.includes(query) ||
+      summaryStr.includes(query);
     return matchesFilter && matchesSearch;
   });
 
@@ -242,7 +245,9 @@ export const ProfileScreen: React.FC = () => {
         isDefault: Boolean(a.isDefault),
       }));
       setSavedAddresses(mapped);
-      updateUser({ savedAddressesCount: mapped.length });
+      if (user.savedAddressesCount !== mapped.length) {
+        updateUser({ savedAddressesCount: mapped.length });
+      }
     }
   }, [rtkAddresses, updateUser]);
 
@@ -504,7 +509,7 @@ export const ProfileScreen: React.FC = () => {
     if (pMode) {
       if (pTime && pTime !== lastParamTimestampRef.current) {
         lastParamTimestampRef.current = pTime;
-        setActiveTab(pMode);
+        setActiveTab((prev: any) => (prev !== pMode ? pMode : prev));
       } else if (!pTime && isFocused) {
         setActiveTab(pMode);
       }
@@ -2021,7 +2026,7 @@ export const ProfileScreen: React.FC = () => {
                       </Text>
                     </View>
                     <Text className="text-[10px] font-black tracking-wider text-slate-400 uppercase mt-0.5 mb-2">
-                      {review.category}
+                      {typeof review.category === 'object' && review.category ? ((review.category as any).name || (review.category as any).title || 'Review') : String(review.category || 'Review')}
                     </Text>
 
                     {/* Stars */}

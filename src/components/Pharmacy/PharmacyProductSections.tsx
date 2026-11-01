@@ -395,7 +395,9 @@ export const PharmacyProductSections: React.FC<PharmacyProductSectionsProps> = (
 }) => {
   const mapLiveProduct = (p: PharmacyProduct): PharmacyProductItem => ({
     id: String(p.id),
-    brand: p.brand || 'PHARMA',
+    brand: typeof p.brand === 'object' && p.brand
+      ? String((p.brand as any).name || (p.brand as any).title || 'PHARMA')
+      : String(p.brand || 'PHARMA'),
     defaultTitle: p.defaultTitle || p.name || 'Medicine',
     nameBn: p.nameBn || p.titleBn,
     price: p.price || 0,
@@ -405,7 +407,9 @@ export const PharmacyProductSections: React.FC<PharmacyProductSectionsProps> = (
     imageUrl: p.imageUrl || undefined,
     specBadge: p.specBadge || 'PACK',
     discountBadge: p.discountBadge,
-    categoryName: p.categoryName || 'Pharmacy',
+    categoryName: typeof p.categoryName === 'object' && p.categoryName
+      ? String((p.categoryName as any).name || 'Pharmacy')
+      : String(p.categoryName || 'Pharmacy'),
   });
 
   const rawSections: PharmacySectionData[] = [];

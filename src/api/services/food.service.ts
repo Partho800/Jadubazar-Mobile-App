@@ -159,10 +159,18 @@ function mapDish(item: any, idx: number): FoodDish {
     rating: typeof item.rating === 'number' ? item.rating : 4.8,
     reviewsCount: item.reviewsCount || item.reviews || 0,
     imageUrl: resolveImageUrl(rawImg),
-    category: item.category || item.categoryName || 'Food delivery',
-    categorySlug: item.categorySlug || item.category,
-    restaurant: item.restaurant || item.restaurantName || '',
-    restaurantSlug: item.restaurantSlug,
+    category: typeof item.category === 'object' && item.category
+      ? String(item.category.name || item.category.title || 'Food delivery')
+      : String(item.category || item.categoryName || 'Food delivery'),
+    categorySlug: typeof item.category === 'object' && item.category
+      ? String(item.category.slug || item.categorySlug || '')
+      : String(item.categorySlug || item.category || ''),
+    restaurant: typeof item.restaurant === 'object' && item.restaurant
+      ? String(item.restaurant.name || item.restaurant.title || '')
+      : String(item.restaurant || item.restaurantName || ''),
+    restaurantSlug: typeof item.restaurant === 'object' && item.restaurant
+      ? String(item.restaurant.slug || item.restaurantSlug || '')
+      : item.restaurantSlug,
     discountBadge,
     isHot: Boolean(item.isHot || item.hot),
     isPreOrder: Boolean(item.isPreOrder || item.preOrder || item.isPreOrderOnly),

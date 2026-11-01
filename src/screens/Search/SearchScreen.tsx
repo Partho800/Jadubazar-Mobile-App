@@ -475,7 +475,7 @@ export const SearchScreen: React.FC = () => {
                           { color: isDarkMode ? '#94A3B8' : '#64748B' },
                         ]}
                       >
-                        {item.description || item.brand || item.categoryLabel}
+                        {item.description || (typeof item.brand === 'object' && item.brand ? ((item.brand as any).name || (item.brand as any).title) : item.brand) || item.categoryLabel}
                       </Text>
 
                       <View style={styles.cardPriceRow}>

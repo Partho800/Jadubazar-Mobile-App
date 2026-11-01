@@ -236,7 +236,9 @@ function mapProduct(item: any, idx: number): PharmacyProduct {
     nameBn: item.nameBn || item.titleBn,
     defaultTitle: title,
     titleKey: item.titleKey,
-    brand: item.brand || item.manufacturer || item.company || 'SQUARE PHARMA',
+    brand: typeof item.brand === 'object' && item.brand
+      ? String(item.brand.name || item.brand.title || item.brand.slug || 'SQUARE PHARMA')
+      : String(item.brand || item.manufacturer || item.company || 'SQUARE PHARMA'),
     genericName: item.genericName || item.generic,
     genericNameBn: item.genericNameBn,
     therapeuticGroup: item.therapeuticGroup || item.group,
@@ -249,8 +251,12 @@ function mapProduct(item: any, idx: number): PharmacyProduct {
     imageUrl: resolveImageUrl(rawImg),
     specBadge: item.specBadge || specBadge,
     discountBadge,
-    categoryName: item.categoryName || item.category || 'Medicine',
-    categorySlug: item.categorySlug,
+    categoryName: typeof item.category === 'object' && item.category
+      ? String(item.category.name || item.category.title || 'Medicine')
+      : String(item.categoryName || item.category || 'Medicine'),
+    categorySlug: typeof item.category === 'object' && item.category
+      ? String(item.category.slug || item.categorySlug || '')
+      : (item.categorySlug || (typeof item.category === 'string' ? item.category : '')),
     inStock: item.inStock !== false,
     prescriptionRequired: Boolean(item.prescriptionRequired || item.isRx),
     description: item.description,

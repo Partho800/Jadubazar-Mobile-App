@@ -125,13 +125,23 @@ export const CategoryScreen: React.FC = () => {
           if (pct > 0) discountBadge = `${pct}% OFF`;
         }
 
+        const brandStr = typeof p.brand === 'object' && p.brand
+          ? (p.brand.name || p.brand.title || 'JADUBAZAR')
+          : (p.brand || (typeof p.category === 'object' ? p.category?.name : p.category) || 'JADUBAZAR');
+        const catSlugStr = typeof p.category === 'object' && p.category
+          ? (p.category.slug || p.categorySlug || '')
+          : (p.categorySlug || (typeof p.category === 'string' ? p.category : ''));
+        const catNameStr = typeof p.category === 'object' && p.category
+          ? (p.category.name || p.category.title || p.categoryName || '')
+          : (p.categoryName || (typeof p.category === 'string' ? p.category : ''));
+
         return {
           id: String(p.id),
-          brand: String(p.brand || p.category || 'JaduBazar').toUpperCase(),
+          brand: String(brandStr).toUpperCase(),
           title: isBangla && p.titleBn ? p.titleBn : p.name || p.title || '',
           categoryKey: 'ecommerce',
-          subCategoryId: p.categorySlug || p.category,
-          subCategoryName: p.categoryName || p.categorySlug || p.category,
+          subCategoryId: catSlugStr || catNameStr,
+          subCategoryName: catNameStr || catSlugStr,
           discountBadge: discountBadge || undefined,
           originalPrice: oldPriceNum || priceNum,
           price: priceNum,
@@ -165,11 +175,11 @@ export const CategoryScreen: React.FC = () => {
     if (isFoodCategory && foodDishesData && foodDishesData.length > 0) {
       const mappedProds: CatalogProductItem[] = foodDishesData.map((p: any) => ({
         id: String(p.id),
-        brand: String(p.restaurant || 'JaduBazar Food').toUpperCase(),
+        brand: String(typeof p.restaurant === 'object' && p.restaurant ? (p.restaurant.name || 'JaduBazar Food') : (p.restaurant || 'JaduBazar Food')).toUpperCase(),
         title: isBangla && p.nameBn ? p.nameBn : p.name || p.title || '',
         categoryKey: 'food',
-        subCategoryId: p.categorySlug || p.category,
-        subCategoryName: p.category || p.categorySlug,
+        subCategoryId: typeof p.category === 'object' && p.category ? (p.category.slug || '') : String(p.categorySlug || p.category || ''),
+        subCategoryName: typeof p.category === 'object' && p.category ? (p.category.name || '') : String(p.category || p.categorySlug || ''),
         discountBadge: p.discountBadge || undefined,
         originalPrice: p.originalPrice || p.price,
         price: p.price,
@@ -279,11 +289,11 @@ export const CategoryScreen: React.FC = () => {
           if (prodsRes.status === 'fulfilled' && Array.isArray(prodsRes.value) && prodsRes.value.length > 0) {
             const mappedProds: CatalogProductItem[] = prodsRes.value.map((p: any) => ({
               id: String(p.id),
-              brand: String(p.restaurant || 'JaduBazar Food').toUpperCase(),
+              brand: String(typeof p.restaurant === 'object' && p.restaurant ? (p.restaurant.name || 'JaduBazar Food') : (p.restaurant || 'JaduBazar Food')).toUpperCase(),
               title: isBangla && p.nameBn ? p.nameBn : p.name || p.title || '',
               categoryKey: 'food',
-              subCategoryId: p.categorySlug || p.category,
-              subCategoryName: p.category || p.categorySlug,
+              subCategoryId: typeof p.category === 'object' && p.category ? (p.category.slug || '') : String(p.categorySlug || p.category || ''),
+              subCategoryName: typeof p.category === 'object' && p.category ? (p.category.name || '') : String(p.category || p.categorySlug || ''),
               discountBadge: p.discountBadge || undefined,
               originalPrice: p.originalPrice || p.price,
               price: p.price,
@@ -397,13 +407,23 @@ export const CategoryScreen: React.FC = () => {
                 if (pct > 0) discountBadge = `${pct}% OFF`;
               }
 
+              const brandStr = typeof p.brand === 'object' && p.brand
+                ? (p.brand.name || p.brand.title || 'JADUBAZAR')
+                : (p.brand || (typeof p.category === 'object' ? p.category?.name : p.category) || 'JADUBAZAR');
+              const catSlugStr = typeof p.category === 'object' && p.category
+                ? (p.category.slug || p.categorySlug || '')
+                : (p.categorySlug || (typeof p.category === 'string' ? p.category : ''));
+              const catNameStr = typeof p.category === 'object' && p.category
+                ? (p.category.name || p.category.title || p.categoryName || '')
+                : (p.categoryName || (typeof p.category === 'string' ? p.category : ''));
+
               return {
                 id: String(p.id),
-                brand: String(p.brand || p.category || 'JaduBazar').toUpperCase(),
+                brand: String(brandStr).toUpperCase(),
                 title: isBangla && p.nameBn ? p.nameBn : p.name || p.title || '',
                 categoryKey: 'ecommerce',
-                subCategoryId: p.categorySlug || p.category,
-                subCategoryName: p.categoryName || p.categorySlug || p.category,
+                subCategoryId: catSlugStr || catNameStr,
+                subCategoryName: catNameStr || catSlugStr,
                 discountBadge: discountBadge || undefined,
                 originalPrice: oldPriceNum || priceNum,
                 price: priceNum,

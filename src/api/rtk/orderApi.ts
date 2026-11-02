@@ -144,7 +144,30 @@ export const orderApi = baseApi.injectEndpoints({
       providesTags: ['Orders'],
     }),
 
-    getOrderInvoice: builder.query<any, { orderId: string; format?: 'json' | 'html' }>({
+    getRiderLocation: builder.query<
+      {
+        success: boolean;
+        message?: string;
+        data?: {
+          orderId: string;
+          riderId?: string;
+          latitude: number;
+          longitude: number;
+          heading?: number;
+          speed?: number;
+          updatedAt?: string;
+        };
+      },
+      string
+    >({
+      query: (orderId) => ({
+        url: API_ENDPOINTS.RIDERS.LOCATION(orderId),
+        method: 'GET',
+      }),
+      providesTags: (_result, _error, orderId) => [{ type: 'Orders', id: `RIDER_LOC_${orderId}` }],
+    }),
+
+    getOrderInvoice: builder.query<any, { orderId: string; format?: 'json' | 'html' | 'pdf' }>({
       query: ({ orderId, format = 'json' }) => ({
         url: API_ENDPOINTS.ORDERS.INVOICE(orderId, format),
         method: 'GET',
@@ -213,6 +236,7 @@ export const {
   useGetRiderChatQuery,
   useGetOrderTrackingQuery,
   useGetRidersQuery,
+  useGetRiderLocationQuery,
   useGetOrderInvoiceQuery,
   useLazyGetOrderInvoiceQuery,
   useInitiateCallMutation,

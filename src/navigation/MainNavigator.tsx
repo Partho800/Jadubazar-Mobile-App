@@ -4,6 +4,7 @@ import { BottomTabNavigator } from './BottomTabNavigator';
 import { CheckoutScreen } from '../screens/Checkout/CheckoutScreen';
 import { OrderSuccessScreen } from '../screens/Checkout/OrderSuccessScreen';
 import { OrderTrackingScreen } from '../screens/Orders/OrderTrackingScreen';
+import { LiveTrackingMapScreen } from '../screens/Orders/LiveTrackingMapScreen';
 import { OrdersScreen } from '../screens/Orders/OrdersScreen';
 import { WishlistScreen } from '../screens/Wishlist/WishlistScreen';
 import { ProfileScreen } from '../screens/Profile/ProfileScreen';
@@ -37,6 +38,8 @@ export const MainNavigator: React.FC = () => {
       
       <Stack.Screen name="OrderTrackingTab" component={OrderTrackingScreen} />
       <Stack.Screen name="OrderTracking" component={OrderTrackingScreen} />
+      <Stack.Screen name="LiveTrackingMap" component={LiveTrackingMapScreen} />
+      <Stack.Screen name="LiveTrackingMapScreen" component={LiveTrackingMapScreen} />
       
       <Stack.Screen name="OrdersTab" component={OrdersScreen} />
       <Stack.Screen name="Orders" component={OrdersScreen} />

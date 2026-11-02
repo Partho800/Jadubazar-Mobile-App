@@ -19,6 +19,7 @@ import { useGetOrdersQuery, useCancelOrderMutation, useLazyGetOrderInvoiceQuery 
 import { cartStore } from '../../store/cartStore';
 import { API_BASE_URL, resolveImageUrl } from '../../api/config';
 import { realtimeWs } from '../../api/websocketClient';
+import { downloadOrderInvoicePdf } from '../../utils/invoiceDownload';
 
 export interface OrderProduct {
   id: string;
@@ -34,6 +35,7 @@ export interface OrderRecord {
   orderNumber: string;
   date: string;
   status: 'PROCESSING' | 'DELIVERED' | 'CANCELLED';
+  rawStatus?: string;
   statusTextEn: string;
   statusTextBn: string;
   items: OrderProduct[];
@@ -45,6 +47,7 @@ export interface OrderRecord {
   paymentMethodBn: string;
   deliveryAddress: string;
   expectedDelivery?: string;
+  isFinished?: boolean;
 }
 
 const parseDeliveryAddress = (addr: any): string => {
@@ -724,7 +727,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                           <TouchableOpacity
                             activeOpacity={0.8}
                             onPress={() => handleViewInvoice(order)}
-                            className={`px-4 py-3 rounded-2xl border flex-row items-center gap-1.5 ${
+                            className={`px-3.5 py-3 rounded-2xl border flex-row items-center gap-1.5 ${
                               isDarkMode
                                 ? 'bg-slate-800 border-slate-700'
                                 : 'bg-slate-100 border-slate-200'
@@ -740,8 +743,54 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                                 isDarkMode ? 'text-slate-200' : 'text-slate-700'
                               }`}
                             >
-                              {isBangla ? 'ইনভয়েস' : 'Invoice'}
+                              {isBangla ? 'মেমো' : 'Memo'}
                             </Text>
+                          </TouchableOpacity>
+
+                          {/* Direct PDF Invoice Download Button */}
+                          <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              downloadOrderInvoicePdf(order.orderNumber || order.id, isBangla, {
+                                orderNumber: order.orderNumber || order.id,
+                                date: order.date,
+                                deliveryAddress: order.deliveryAddress,
+                                items: (order.items || []).map((it: any) => ({
+                                  name: isBangla ? it.nameBn || it.name : it.name,
+                                  quantity: it.quantity,
+                                  price: it.price,
+                                  total: it.price * it.quantity,
+                                })),
+                                pricing: {
+                                  subTotal: order.subtotal,
+                                  deliveryCharge: order.deliveryFee,
+                                  discount: order.discount,
+                                  grandTotal: order.totalAmount,
+                                },
+                                payment: {
+                                  method: order.paymentMethodBn || order.paymentMethod,
+                                  status: order.status === 'DELIVERED' ? 'PAID' : 'PENDING',
+                                },
+                              });
+                            }}
+                            className={`px-3 py-3 rounded-2xl border flex-row items-center justify-center ${
+                              isDarkMode
+                                ? 'bg-amber-500/10 border-amber-500/30'
+                                : 'bg-amber-50 border-amber-300'
+                            }`}
+                            accessibilityLabel={isBangla ? 'PDF ইনভয়েস ডাউনলোড' : 'Download PDF Invoice'}
+                          >
+                            <Ionicons
+                              name="document-text"
+                              size={15}
+                              color="#F59E0B"
+                            />
+                            <Ionicons
+                              name="arrow-down-circle"
+                              size={13}
+                              color="#F59E0B"
+                              style={{ marginLeft: 2 }}
+                            />
                           </TouchableOpacity>
                         </>
                       )}
@@ -1031,12 +1080,31 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
               </View>
             </ScrollView>
 
+            {/* Download Invoice Button */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                const targetId = selectedInvoice?.orderNumber || selectedInvoice?.id || selectedInvoice?._id;
+                if (targetId) {
+                  downloadOrderInvoicePdf(targetId, isBangla, selectedInvoice);
+                }
+              }}
+              className="w-full py-3.5 rounded-2xl bg-amber-500 active:bg-amber-600 flex-row items-center justify-center gap-2 mt-3 shadow-md"
+            >
+              <Ionicons name="cloud-download-outline" size={18} color="#0F172A" />
+              <Text className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                Download Invoice
+              </Text>
+            </TouchableOpacity>
+
             {/* Bottom Close Button */}
             <TouchableOpacity
               onPress={() => setIsInvoiceModalOpen(false)}
-              className="w-full py-3.5 rounded-2xl bg-emerald-600 active:bg-emerald-700 items-center justify-center mt-2"
+              className={`w-full py-3 rounded-2xl items-center justify-center mt-2 ${
+                isDarkMode ? 'bg-slate-800 active:bg-slate-700' : 'bg-slate-200 active:bg-slate-300'
+              }`}
             >
-              <Text className="text-xs font-black text-white uppercase tracking-wider">
+              <Text className={`text-xs font-bold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'} uppercase tracking-wider`}>
                 {isBangla ? 'বন্ধ করুন' : 'CLOSE'}
               </Text>
             </TouchableOpacity>

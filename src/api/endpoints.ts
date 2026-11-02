@@ -66,6 +66,8 @@ export const API_ENDPOINTS = {
   // Assigned Delivery Riders & Fleet
   RIDERS: {
     BASE: '/riders',
+    LOCATION: (orderId?: string) =>
+      orderId ? `/riders/location?orderId=${encodeURIComponent(orderId)}` : '/riders/location',
   },
 
   // Cart & Promotions
@@ -86,7 +88,7 @@ export const API_ENDPOINTS = {
     BASE: '/orders',
     BY_ID: (id: string) => `/orders/${id}`,
     CANCEL: (id: string) => `/orders/${id}/cancel`,
-    INVOICE: (id: string, format: 'json' | 'html' = 'json') => `/orders/${id}/invoice?format=${format}`,
+    INVOICE: (id: string, format: 'json' | 'html' | 'pdf' = 'json') => `/orders/${id}/invoice?format=${format}`,
     RIDER: (id: string) => `/orders/${id}/rider`,
     RIDER_CHAT: (id: string) => `/orders/${id}/rider/chat`,
     RIDER_CALL: (id: string) => `/orders/${id}/rider/call`,

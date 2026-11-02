@@ -19,6 +19,7 @@ import { rootNavigate } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useMenuDrawer } from '../../context/MenuDrawerContext';
+import { WebView } from 'react-native-webview';
 import { HeaderLogo } from '../../components/common/Header/HeaderLogo';
 import { AppText as Text } from '../../components/common/AppText';
 import { RiderChatModal } from '../../components/order/RiderChatModal';
@@ -31,12 +32,14 @@ import {
   useGetOrderByIdQuery,
   useGetOrderTrackingQuery,
   useGetRiderByOrderQuery,
+  useGetRiderLocationQuery,
   useGetRiderChatQuery,
   useSendRiderMessageMutation,
 } from '../../api/rtk/orderApi';
 import { resolveImageUrl, API_BASE_URL, API_SECRET_KEY } from '../../api/config';
 import { realtimeWs } from '../../api/websocketClient';
 import { storage } from '../../storage/storage';
+import { downloadOrderInvoicePdf } from '../../utils/invoiceDownload';
 
 // 5-Stage Delivery Timeline Steps definition
 export type TimelineStep = 1 | 2 | 3 | 4 | 5;
@@ -221,6 +224,46 @@ export const OrderTrackingScreen: React.FC = () => {
     pollingInterval: 10000,
   });
 
+  // 6. Real-time Live Rider GPS Tracking from API (GET /api/ecommerce/riders/location?orderId=...)
+  const {
+    data: riderLocationApiData,
+    refetch: refetchRiderLocation,
+  } = useGetRiderLocationQuery(String(targetId), {
+    skip: !targetId,
+    pollingInterval: 4000, // Frequent live coordinate sync
+  });
+
+  // State to hold live GPS location (from API polling & instant WebSocket streams)
+  const [liveGpsCoords, setLiveGpsCoords] = useState<{
+    latitude: number;
+    longitude: number;
+    heading?: number;
+    speed?: number;
+    updatedAt?: string;
+  } | null>(null);
+
+  const miniMapRef = useRef<any>(null);
+
+  // Sync incoming API telemetry into live GPS state
+  useEffect(() => {
+    const loc = riderLocationApiData?.data;
+    if (loc && typeof loc.latitude === 'number' && typeof loc.longitude === 'number') {
+      setLiveGpsCoords({
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        heading: typeof loc.heading === 'number' ? loc.heading : 0,
+        speed: typeof loc.speed === 'number' ? loc.speed : 0,
+        updatedAt: loc.updatedAt || new Date().toISOString(),
+      });
+      miniMapRef.current?.injectJavaScript(`
+        if (window.updateRiderPosition) {
+          window.updateRiderPosition(${loc.latitude}, ${loc.longitude}, ${loc.heading || 0});
+        }
+        true;
+      `);
+    }
+  }, [riderLocationApiData]);
+
   const [sendRiderMessageMutation] = useSendRiderMessageMutation();
 
   // Extract latest synced OTP from the backend server database
@@ -243,53 +286,224 @@ export const OrderTrackingScreen: React.FC = () => {
     return raw || null;
   }, [singleOrderData, activeOrder]);
 
-  // Stable ref for WebSocket listener to avoid recreating listeners on every render
-  const refetchFnsRef = useRef({ refetchOrders, refetchTracking, refetchOrderById, refetchRider });
-  useEffect(() => {
-    refetchFnsRef.current = { refetchOrders, refetchTracking, refetchOrderById, refetchRider };
-  });
+  // Real Street Mini Map HTML (Matches the Full-Page Real Map preview perfectly)
+  const miniMapHtml = useMemo(() => {
+    const rLat = liveGpsCoords?.latitude || 23.7780;
+    const rLng = liveGpsCoords?.longitude || 90.3662;
+    const rHeading = liveGpsCoords?.heading || 0;
+    const rSpeed = liveGpsCoords?.speed || 32;
 
-  // Real-time WebSocket listener for order & tracking updates
-  useEffect(() => {
-    if (!targetId) return;
-    const unsub1 = realtimeWs.subscribe(`order_${targetId}`, () => {
-      refetchFnsRef.current.refetchOrders?.();
-      refetchFnsRef.current.refetchTracking?.();
-      refetchFnsRef.current.refetchOrderById?.();
-      refetchFnsRef.current.refetchRider?.();
-    });
-    const unsub2 = realtimeWs.subscribe(`order_tracking_${targetId}`, () => {
-      refetchFnsRef.current.refetchTracking?.();
-      refetchFnsRef.current.refetchOrderById?.();
-      refetchFnsRef.current.refetchRider?.();
-    });
-    return () => {
-      unsub1();
-      unsub2();
-    };
-  }, [targetId]);
-
-  // Pull-to-refresh handler
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const handleRefresh = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      await Promise.all([
-        refetchOrders(),
-        targetId ? refetchTracking() : Promise.resolve(),
-        targetId ? refetchOrderById() : Promise.resolve(),
-        targetId ? refetchRider() : Promise.resolve(),
-      ]);
-    } catch (e) {
-      // ignore
-    } finally {
-      setIsRefreshing(false);
+    let cLat = 0;
+    let cLng = 0;
+    const rawAddr = mergedOrder?.deliveryAddress || mergedOrder?.shippingAddress || mergedOrder?.address;
+    if (typeof rawAddr === 'object' && rawAddr !== null) {
+      if (typeof rawAddr.latitude === 'number') cLat = rawAddr.latitude;
+      if (typeof rawAddr.longitude === 'number') cLng = rawAddr.longitude;
     }
-  }, [refetchOrders, targetId, refetchTracking, refetchOrderById, refetchRider]);
+    if (!cLat || !cLng) {
+      cLat = rLat - 0.0125;
+      cLng = rLng + 0.0145;
+    }
 
-  // ────────────────────────────────────────────────────────────
-  // API DATA EXTRACTION
-  // ────────────────────────────────────────────────────────────
+    const hLat = rLat + 0.0165;
+    const hLng = rLng - 0.0135;
+
+    const mid1Lat = (hLat + rLat) / 2 + 0.002;
+    const mid1Lng = (hLng + rLng) / 2 - 0.001;
+
+    const mid2Lat = (rLat + cLat) / 2 - 0.0015;
+    const mid2Lng = (rLng + cLng) / 2 + 0.002;
+
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <style>
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          html, body, #map { width: 100%; height: 100%; background: #0b0f19; overflow: hidden; }
+          .leaflet-tile-pane { filter: brightness(0.94) contrast(1.08); }
+          
+          /* Hub Marker */
+          .hub-node {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            box-shadow: 0 4px 14px rgba(37,99,235,0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-size: 16px;
+          }
+
+          /* Customer Home Marker */
+          .customer-node {
+            position: relative;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: #10b981;
+            border: 3px solid #ffffff;
+            box-shadow: 0 4px 16px rgba(16,185,129,0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-size: 17px;
+            animation: pulse-cust 2s infinite;
+          }
+          @keyframes pulse-cust {
+            0% { box-shadow: 0 0 0 0 rgba(16,185,129,0.7); }
+            70% { box-shadow: 0 0 0 14px rgba(16,185,129,0); }
+            100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); }
+          }
+
+          /* Rider Live Marker */
+          .rider-wrapper {
+            position: relative;
+            width: 44px;
+            height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .rider-pulse {
+            position: absolute;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: rgba(245, 158, 11, 0.35);
+            border: 2px solid #f59e0b;
+            animation: pulse-rider 1.4s infinite;
+          }
+          @keyframes pulse-rider {
+            0% { transform: scale(0.75); opacity: 1; }
+            100% { transform: scale(1.35); opacity: 0; }
+          }
+          .rider-body {
+            position: relative;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #f59e0b;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 4px 14px rgba(245,158,11,0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #0f172a;
+            font-size: 16px;
+            transition: transform 0.3s ease;
+          }
+          .speed-badge {
+            position: absolute;
+            bottom: -11px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #0f172a;
+            border: 1px solid #f59e0b;
+            color: #f59e0b;
+            font-size: 8.5px;
+            font-weight: 900;
+            padding: 1px 4px;
+            border-radius: 5px;
+            white-space: nowrap;
+          }
+        </style>
+      </head>
+      <body>
+        <div id="map"></div>
+        <script>
+          var map = L.map('map', {
+            zoomControl: false,
+            attributionControl: false,
+            dragging: false,
+            touchZoom: false,
+            scrollWheelZoom: false,
+            doubleClickZoom: false
+          }).setView([${rLat}, ${rLng}], 14);
+
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+          var hubIcon = L.divIcon({ className: 'custom-icon', html: '<div class="hub-node">🏢</div>', iconSize: [36, 36], iconAnchor: [18, 18] });
+          var hubMarker = L.marker([${hLat}, ${hLng}], { icon: hubIcon }).addTo(map);
+
+          var custIcon = L.divIcon({ className: 'custom-icon', html: '<div class="customer-node">🏠</div>', iconSize: [38, 38], iconAnchor: [19, 19] });
+          var custMarker = L.marker([${cLat}, ${cLng}], { icon: custIcon }).addTo(map);
+
+          var riderIcon = L.divIcon({
+            className: 'custom-icon',
+            html: '<div class="rider-wrapper">' +
+                    '<div class="rider-pulse"></div>' +
+                    '<div id="rider-body" class="rider-body" style="transform: rotate(${rHeading}deg);">🛵</div>' +
+                    '<div id="speed-badge" class="speed-badge">${Math.round(rSpeed)} km/h</div>' +
+                  '</div>',
+            iconSize: [44, 44],
+            iconAnchor: [22, 22]
+          });
+          var riderMarker = L.marker([${rLat}, ${rLng}], { icon: riderIcon }).addTo(map);
+
+          // Completed road path from Hub to Rider
+          var completedPath = [
+            [${hLat}, ${hLng}],
+            [${mid1Lat}, ${mid1Lng}],
+            [${rLat}, ${rLng}]
+          ];
+          var completedLine = L.polyline(completedPath, {
+            color: '#64748B',
+            weight: 3.5,
+            opacity: 0.7,
+            dashArray: '6, 6'
+          }).addTo(map);
+
+          // Active Glowing Road Route from Rider to Customer
+          var activePath = [
+            [${rLat}, ${rLng}],
+            [${mid2Lat}, ${mid2Lng}],
+            [${cLat}, ${cLng}]
+          ];
+          var activeLineGlow = L.polyline(activePath, {
+            color: '#F59E0B',
+            weight: 7,
+            opacity: 0.28
+          }).addTo(map);
+
+          var activeLine = L.polyline(activePath, {
+            color: '#F59E0B',
+            weight: 4,
+            opacity: 0.95
+          }).addTo(map);
+
+          var group = new L.featureGroup([hubMarker, riderMarker, custMarker]);
+          map.fitBounds(group.getBounds().pad(0.18));
+
+          window.updateRiderPosition = function(newLat, newLng, newHeading, newSpeed) {
+            riderMarker.setLatLng([newLat, newLng]);
+            
+            var bodyEl = document.getElementById('rider-body');
+            if (bodyEl) bodyEl.style.transform = 'rotate(' + (newHeading || 0) + 'deg)';
+            
+            var spdEl = document.getElementById('speed-badge');
+            if (spdEl) spdEl.innerText = Math.round(newSpeed || 0) + ' km/h';
+
+            completedPath[2] = [newLat, newLng];
+            completedLine.setLatLngs(completedPath);
+
+            activePath[0] = [newLat, newLng];
+            activeLine.setLatLngs(activePath);
+            activeLineGlow.setLatLngs(activePath);
+          };
+        </script>
+      </body>
+      </html>
+    `;
+  }, [liveGpsCoords, mergedOrder]);
 
   // Display Order Number directly from API
   const displayOrderNumber = useMemo(() => {
@@ -301,6 +515,103 @@ export const OrderTrackingScreen: React.FC = () => {
       String(mergedOrder.id || mergedOrder._id || '').slice(-6).toUpperCase()
     );
   }, [mergedOrder, routeOrderNumber, routeOrderId]);
+
+  // Stable ref for WebSocket listener to avoid recreating listeners on every render
+  const refetchFnsRef = useRef({ refetchOrders, refetchTracking, refetchOrderById, refetchRider, refetchRiderLocation });
+  useEffect(() => {
+    refetchFnsRef.current = { refetchOrders, refetchTracking, refetchOrderById, refetchRider, refetchRiderLocation };
+  });
+
+  // Real-time WebSocket listener for order & tracking updates
+  useEffect(() => {
+    if (!targetId) return;
+    const unsub1 = realtimeWs.subscribe(`order_${targetId}`, () => {
+      refetchFnsRef.current.refetchOrders?.();
+      refetchFnsRef.current.refetchTracking?.();
+      refetchFnsRef.current.refetchOrderById?.();
+      refetchFnsRef.current.refetchRider?.();
+      refetchFnsRef.current.refetchRiderLocation?.();
+    });
+    const unsub2 = realtimeWs.subscribe(`order_tracking_${targetId}`, () => {
+      refetchFnsRef.current.refetchTracking?.();
+      refetchFnsRef.current.refetchOrderById?.();
+      refetchFnsRef.current.refetchRider?.();
+      refetchFnsRef.current.refetchRiderLocation?.();
+    });
+    // Live Rider GPS WebSocket stream
+    const unsubGps1 = realtimeWs.subscribe(`rider_location_${targetId}`, (payload: any) => {
+      const data = payload?.data || payload;
+      if (data && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+        setLiveGpsCoords({
+          latitude: data.latitude,
+          longitude: data.longitude,
+          heading: typeof data.heading === 'number' ? data.heading : 0,
+          speed: typeof data.speed === 'number' ? data.speed : 0,
+          updatedAt: data.updatedAt || new Date().toISOString(),
+        });
+        miniMapRef.current?.injectJavaScript(`
+          if (window.updateRiderPosition) {
+            window.updateRiderPosition(${data.latitude}, ${data.longitude}, ${data.heading || 0});
+          }
+          true;
+        `);
+      }
+      refetchFnsRef.current.refetchRiderLocation?.();
+    });
+    const unsubGps2 = realtimeWs.subscribe('rider_location', (payload: any) => {
+      const data = payload?.data || payload;
+      if (
+        data &&
+        (String(data.orderId) === String(targetId) || String(data.orderId) === String(displayOrderNumber)) &&
+        typeof data.latitude === 'number' &&
+        typeof data.longitude === 'number'
+      ) {
+        setLiveGpsCoords({
+          latitude: data.latitude,
+          longitude: data.longitude,
+          heading: typeof data.heading === 'number' ? data.heading : 0,
+          speed: typeof data.speed === 'number' ? data.speed : 0,
+          updatedAt: data.updatedAt || new Date().toISOString(),
+        });
+        miniMapRef.current?.injectJavaScript(`
+          if (window.updateRiderPosition) {
+            window.updateRiderPosition(${data.latitude}, ${data.longitude}, ${data.heading || 0});
+          }
+          true;
+        `);
+      }
+    });
+
+    return () => {
+      unsub1();
+      unsub2();
+      unsubGps1();
+      unsubGps2();
+    };
+  }, [targetId, displayOrderNumber]);
+
+  // Pull-to-refresh handler
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const handleRefresh = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      await Promise.all([
+        refetchOrders(),
+        targetId ? refetchTracking() : Promise.resolve(),
+        targetId ? refetchOrderById() : Promise.resolve(),
+        targetId ? refetchRider() : Promise.resolve(),
+        targetId ? refetchRiderLocation() : Promise.resolve(),
+      ]);
+    } catch (e) {
+      // ignore
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [refetchOrders, targetId, refetchTracking, refetchOrderById, refetchRider, refetchRiderLocation]);
+
+  // ────────────────────────────────────────────────────────────
+  // API DATA EXTRACTION
+  // ────────────────────────────────────────────────────────────
 
   // API Raw Status (consolidated across all possible status keys from backend API)
   const rawApiStatus = useMemo(() => {
@@ -376,12 +687,14 @@ export const OrderTrackingScreen: React.FC = () => {
 
   // Check if rider is assigned from API
   const isRiderAssigned = useMemo<boolean>(() => {
+    if (liveGpsCoords?.latitude) return true;
+    if (riderLocationApiData?.data?.latitude) return true;
     if (liveTrackingData?.rider) return true;
     if (riderApiData?.rider || riderApiData?.name) return true;
     if (mergedOrder?.rider || mergedOrder?.assignedRider || mergedOrder?.deliveryPartner) return true;
     // Step 4 and 5 imply a rider is assigned in fulfillment flow
     return currentStep >= 4;
-  }, [liveTrackingData, riderApiData, mergedOrder, currentStep]);
+  }, [liveGpsCoords, riderLocationApiData, liveTrackingData, riderApiData, mergedOrder, currentStep]);
 
   // Delivery OTP from API
   const deliveryOtp = useMemo(() => {
@@ -478,6 +791,34 @@ export const OrderTrackingScreen: React.FC = () => {
   const [customOtp, setCustomOtp] = useState<string | null>(null);
   const [isGeneratingOtp, setIsGeneratingOtp] = useState(false);
   const [isRiderChatOpen, setIsRiderChatOpen] = useState(false);
+
+  const handleDownloadInvoice = useCallback(() => {
+    downloadOrderInvoicePdf(displayOrderNumber || targetId, isBangla, {
+      orderNumber: String(displayOrderNumber || targetId),
+      createdAt: mergedOrder?.createdAt || mergedOrder?.date,
+      customer: {
+        name: mergedOrder?.customerName || mergedOrder?.user?.name || 'Customer',
+        phone: mergedOrder?.customerPhone || mergedOrder?.user?.phone,
+      },
+      deliveryAddress,
+      items: orderItems.map((it: any) => ({
+        name: isBangla ? it.nameBn || it.name : it.name,
+        quantity: it.quantity,
+        price: it.price,
+        total: it.price * it.quantity,
+      })),
+      pricing: {
+        subTotal: subTotalAmount,
+        deliveryCharge: deliveryFee,
+        discount: discountAmount,
+        grandTotal: grandTotalAmount || (subTotalAmount + deliveryFee - discountAmount),
+      },
+      payment: {
+        method: paymentMethodText,
+        status: currentStep === 5 ? 'DELIVERED & PAID' : 'PENDING',
+      },
+    });
+  }, [displayOrderNumber, targetId, isBangla, mergedOrder, deliveryAddress, orderItems, subTotalAmount, deliveryFee, discountAmount, grandTotalAmount, paymentMethodText, currentStep]);
 
   // Load persistent cross-platform storage on targetId change
   useEffect(() => {
@@ -1114,104 +1455,35 @@ export const OrderTrackingScreen: React.FC = () => {
               <View style={styles.sectionWrapper}>
                 <View style={{ gap: 14 }}>
                   {/* ──────────────────────────────────────────────────────
-                      লাইভ ডার্ক গ্রিড জিপিএস রুট ম্যাপ (Live Dark Grid GPS Route Map)
+                      লাইভ জিপিএস রুট ম্যাপ (Live GPS Route Map & Telemetry)
+                      ট্যাপ করলে ফুল-স্ক্রিন রিয়েল রোড ম্যাপ পেইজ ওপেন হবে
                      ────────────────────────────────────────────────────── */}
-                  <View style={styles.darkGridMapCard}>
-                    {/* Map Header Overlay */}
-                    <View style={styles.mapHeaderRow}>
-                      <View style={styles.mapLiveIndicator}>
-                        <View style={styles.greenPulse} />
-                        <Text style={styles.mapTitleText}>
-                          {isBangla ? 'লাইভ ডার্ক গ্রিড জিপিএস ট্র্যাকিং' : 'LIVE DARK GRID GPS MAP'}
-                        </Text>
-                      </View>
-                      <View style={styles.gpsSignalPill}>
-                        <Text style={styles.gpsSignalText}>GPS 4G ACTIVE</Text>
-                      </View>
+                  {/* ──────────────────────────────────────────────────────
+                      লাইভ জিপিএস রুট ম্যাপ (Pure Live Real Map - Zero Text)
+                      ক্লিক করলেই সরাসরি ফুল পেজ ওপেন হবে
+                     ────────────────────────────────────────────────────── */}
+                  <TouchableOpacity
+                    activeOpacity={0.92}
+                    onPress={() => {
+                      (navigation as any).navigate('LiveTrackingMap', {
+                        orderId: targetId,
+                        orderNumber: displayOrderNumber,
+                      });
+                    }}
+                    style={styles.pureRealMapCard}
+                  >
+                    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                      <WebView
+                        ref={miniMapRef}
+                        originWhitelist={['*']}
+                        source={{ html: miniMapHtml }}
+                        style={styles.miniMapWebView}
+                        scrollEnabled={false}
+                        javaScriptEnabled={true}
+                        domStorageEnabled={true}
+                      />
                     </View>
-
-                    {/* Dark Grid Canvas with Route Simulation */}
-                    <View style={styles.mapCanvas}>
-                      {/* Grid Lines Pattern */}
-                      <View style={styles.gridOverlay} pointerEvents="none">
-                        <View style={styles.gridCols}>
-                          {[...Array(7)].map((_, i) => (
-                            <View key={i} style={styles.gridColLine} />
-                          ))}
-                        </View>
-                        <View style={styles.gridRows}>
-                          {[...Array(5)].map((_, i) => (
-                            <View key={i} style={styles.gridRowLine} />
-                          ))}
-                        </View>
-                      </View>
-
-                      {/* Route lines */}
-                      <View style={styles.routeLineBg} />
-                      <View style={styles.routeLineActive} />
-
-                      {/* Store / Hub Node (Top Left) */}
-                      <View style={styles.storeNodeBox}>
-                        <View style={styles.storeIconWrapper}>
-                          <Ionicons name="storefront" size={13} color="#60A5FA" />
-                        </View>
-                        <View>
-                          <Text style={styles.nodeTitle}>
-                            {isBangla ? 'যাদুবাজার হাব' : 'JaduBazar Hub'}
-                          </Text>
-                          <Text style={styles.nodeSub}>
-                            {isBangla ? 'প্যাকেজ ডিসপ্যাচড' : 'Dispatched'}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* Moving Rider Marker (Middle) */}
-                      <View style={styles.riderMarkerBox}>
-                        <View style={styles.riderPulseWave}>
-                          <View style={styles.riderCircleCenter}>
-                            <Ionicons name="bicycle" size={15} color="#0F172A" />
-                          </View>
-                        </View>
-                        <View style={styles.riderStatusLabel}>
-                          <Text style={styles.riderStatusLabelText}>
-                            {isBangla ? 'রাইডার রাস্তায়' : 'Rider En Route'}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* Customer Location Node (Bottom Right) */}
-                      <View style={styles.customerNodeBox}>
-                        <View style={styles.customerIconWrapper}>
-                          <Ionicons name="home" size={13} color="#34D399" />
-                        </View>
-                        <View>
-                          <Text style={styles.customerNodeTitle}>
-                            {isBangla ? 'আপনার ঠিকানা' : 'Your Address'}
-                          </Text>
-                          <Text style={styles.nodeSub}>
-                            {isBangla ? 'গন্তব্য স্থল' : 'Destination'}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-
-                    {/* Telemetry Footer from API */}
-                    <View style={styles.telemetryFooter}>
-                      <View style={styles.telemetryLeft}>
-                        <Ionicons name="navigate-outline" size={15} color="#F59E0B" />
-                        <Text style={styles.telemetryText}>
-                          {liveTrackingData?.distance
-                            ? `${liveTrackingData.distance} ${isBangla ? 'বাকি' : 'remaining'}`
-                            : isBangla
-                            ? 'দূরত্ব: ১.২ কিমি বাকি'
-                            : 'Distance: 1.2 km remaining'}
-                        </Text>
-                      </View>
-                      <Text style={styles.telemetryEta}>
-                        {liveTrackingData?.eta || (isBangla ? 'আনুমানিক ৮ মিনিট' : '~8 Mins ETA')}
-                      </Text>
-                    </View>
-                  </View>
+                  </TouchableOpacity>
 
                   {/* ──────────────────────────────────────────────────────
                       রাইডার কার্ড: ছবি, নাম ও [কল] / [চ্যাট] বাটন (API Data)
@@ -1457,6 +1729,25 @@ export const OrderTrackingScreen: React.FC = () => {
                     </Text>
                   </View>
                 </View>
+
+                {/* Download Invoice Button */}
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleDownloadInvoice}
+                  style={[
+                    styles.pdfDownloadButton,
+                    {
+                      backgroundColor: isDarkMode ? '#451A03' : '#FFFBEB',
+                      borderColor: isDarkMode ? '#F59E0B' : '#FDE68A',
+                    },
+                  ]}
+                >
+                  <Ionicons name="document-text" size={18} color="#F59E0B" />
+                  <Text style={[styles.pdfDownloadTitle, { color: isDarkMode ? '#FDE68A' : '#92400E', fontSize: 13, fontWeight: '800' }]}>
+                    Download Invoice
+                  </Text>
+                  <Ionicons name="cloud-download-outline" size={18} color="#F59E0B" style={{ marginLeft: 'auto' }} />
+                </TouchableOpacity>
               </View>
             </View>
           </>
@@ -2093,11 +2384,39 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#34D399',
   },
-  mapCanvas: {
-    height: 180,
-    position: 'relative',
-    backgroundColor: '#020617',
+  pureRealMapCard: {
+    height: 195,
+    borderRadius: 24,
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    backgroundColor: '#0B0F19',
+    position: 'relative',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  mapCanvas: {
+    height: 195,
+    position: 'relative',
+    backgroundColor: '#0B0F19',
+    overflow: 'hidden',
+  },
+  miniMapWebView: {
+    flex: 1,
+    backgroundColor: '#0B0F19',
+  },
+  mapTouchOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingBottom: 8,
   },
   gridOverlay: {
     position: 'absolute',
@@ -2266,6 +2585,116 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     color: '#FBBF24',
+  },
+  gpsSignalPillLive: {
+    backgroundColor: '#10B98135',
+    borderColor: '#10B98180',
+  },
+  gpsSignalTextLive: {
+    color: '#34D399',
+    fontWeight: '900',
+  },
+  gpsTelemetrySubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: '#090D1A',
+    borderTopWidth: 1,
+    borderTopColor: '#1E293B',
+  },
+  gpsCoordsLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  gpsCoordsText: {
+    fontSize: 10,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontWeight: '700',
+    color: '#94A3B8',
+  },
+  openMapsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 8,
+    backgroundColor: '#0284C725',
+    borderWidth: 1,
+    borderColor: '#38BDF850',
+  },
+  openMapsButtonText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#38BDF8',
+  },
+  expandMapPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+    backgroundColor: '#2563EB',
+  },
+  expandMapPillText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
+  },
+  tapToOpenRealMapBanner: {
+    position: 'absolute',
+    bottom: 8,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+    borderRadius: 12,
+    backgroundColor: '#0F172AE8',
+    borderWidth: 1,
+    borderColor: '#F59E0B60',
+  },
+  tapToOpenRealMapText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#FBBF24',
+  },
+  openFullLiveMapBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: '#2563EB',
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  openFullLiveMapBtnText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  gpsConnectingBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#1E293B',
+  },
+  gpsConnectingText: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.3,
   },
   // Rider Card
   riderCardTop: {
@@ -2487,6 +2916,33 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '900',
     color: '#F59E0B',
+    marginTop: 1,
+  },
+  // PDF Download Button in Summary Card
+  pdfDownloadButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginTop: 12,
+  },
+  pdfDownloadIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pdfDownloadTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  pdfDownloadSubtitle: {
+    fontSize: 10.5,
     marginTop: 1,
   },
 });

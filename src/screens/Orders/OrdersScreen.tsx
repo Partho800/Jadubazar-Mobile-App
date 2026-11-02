@@ -119,14 +119,14 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
         status: (o.status?.toUpperCase() === 'DELIVERED' ? 'DELIVERED' : o.status?.toUpperCase() === 'CANCELLED' ? 'CANCELLED' : 'PROCESSING') as any,
         statusTextEn: o.status === 'CONFIRMED' ? 'Confirmed' : o.status === 'PENDING' ? 'Pending' : o.status || 'Processing',
         statusTextBn: o.status === 'DELIVERED' ? 'ডেলিভারি সম্পন্ন' : o.status === 'CANCELLED' ? 'বাতিল করা হয়েছে' : o.status === 'CONFIRMED' ? 'নিশ্চিত করা হয়েছে' : 'প্রক্রিয়াধীন রয়েছে',
-        items: Array.isArray(o.items) && o.items.length > 0
-          ? o.items.map((i: any) => ({
-              id: i.id || i.productId || String(Math.random()),
-              name: i.name || i.title || 'Product',
-              nameBn: i.nameBn || i.name || 'পণ্য',
-              quantity: i.quantity || 1,
-              price: i.unitPrice !== undefined ? i.unitPrice : (i.price || 0),
-              image: resolveImageUrl(i.image || i.imageUrl) || '',
+        items: Array.isArray(o.items || o.products || o.orderItems) && (o.items || o.products || o.orderItems).length > 0
+          ? (o.items || o.products || o.orderItems).map((i: any) => ({
+              id: i.id || i.productId || i._id || String(Math.random()),
+              name: i.name || i.title || i.productName || (isBangla ? 'পণ্য' : 'Product'),
+              nameBn: i.nameBn || i.name || i.title || (isBangla ? 'পণ্য' : 'Product'),
+              quantity: Number(i.quantity || i.qty || 1),
+              price: i.unitPrice !== undefined ? Number(i.unitPrice) : Number(i.price || 0),
+              image: resolveImageUrl(i.image || i.imageUrl || i.thumbnail || i.product?.image || i.product?.imageUrl) || '',
             }))
           : [
               {
@@ -135,7 +135,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                 nameBn: `অর্ডার প্যাকেজ (${o.itemCount || 1}টি পণ্য)`,
                 quantity: o.itemCount || 1,
                 price: o.subTotal || o.grandTotal || 0,
-                image: '',
+                image: resolveImageUrl(o.image || o.imageUrl || o.thumbnail) || '',
               },
             ],
         subtotal: o.subTotal || o.subtotal || o.total || 0,
@@ -287,7 +287,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
           >
             <Ionicons name="menu" size={16} color="#FFFFFF" />
             <Text className="text-white text-xs font-black tracking-wide ml-1.5 uppercase">
-              ACCOUNT MENU
+              {isBangla ? 'মেনু' : 'MENU'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -509,49 +509,72 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                     </View>
                   </View>
 
-                  {/* PRODUCTS LIST INSIDE ORDER */}
-                  <View className="p-4 gap-3">
+                  {/* PRODUCTS LIST INSIDE ORDER (CLEAN MODERN REDESIGN WITH IMAGES) */}
+                  <View className="p-4 gap-2.5">
                     {order.items.map((prod) => (
-                      <View key={prod.id} className="flex-row items-center gap-3">
-                        {prod.image ? (
-                          <Image
-                            source={{ uri: prod.image }}
-                            className="w-12 h-12 rounded-xl bg-slate-200"
-                            resizeMode="cover"
-                          />
-                        ) : (
-                          <View
-                            className={`w-12 h-12 rounded-xl items-center justify-center border ${
-                              isDarkMode ? 'bg-slate-700/80 border-slate-600' : 'bg-slate-100 border-slate-200'
-                            }`}
-                          >
-                            <Ionicons name="bag-handle" size={20} color={isDarkMode ? '#94A3B8' : '#64748B'} />
+                      <View
+                        key={prod.id}
+                        className={`flex-row items-center p-2.5 rounded-2xl border ${
+                          isDarkMode
+                            ? 'bg-slate-900/60 border-slate-700/70'
+                            : 'bg-slate-50/90 border-slate-100 shadow-sm'
+                        }`}
+                      >
+                        {/* High-definition Item Image thumbnail with fallback badge */}
+                        <View className="relative">
+                          {Boolean(prod.image) ? (
+                            <Image
+                              source={{ uri: prod.image }}
+                              style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: '#FFFFFF' }}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <View
+                              className={`w-16 h-16 rounded-xl items-center justify-center border ${
+                                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
+                              }`}
+                            >
+                              <Ionicons name="cart-outline" size={26} color={isDarkMode ? '#94A3B8' : '#64748B'} />
+                            </View>
+                          )}
+                          <View className="absolute -bottom-1 -right-1 bg-amber-500 rounded-md px-1.5 py-0.2 items-center justify-center shadow-xs">
+                            <Text className="text-[10px] font-black text-slate-950">
+                              x{prod.quantity}
+                            </Text>
                           </View>
-                        )}
-                        <View className="flex-1">
+                        </View>
+
+                        {/* Title, Unit Price & Meta */}
+                        <View className="flex-1 ml-3.5 mr-2">
                           <Text
-                            numberOfLines={1}
-                            className={`text-sm font-bold ${
+                            numberOfLines={2}
+                            className={`text-sm font-bold leading-tight ${
                               isDarkMode ? 'text-slate-100' : 'text-slate-800'
                             }`}
                           >
                             {isBangla ? prod.nameBn : prod.name}
                           </Text>
+                          <View className="flex-row items-center gap-1.5 mt-1">
+                            <Text
+                              className={`text-xs font-semibold ${
+                                isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                              }`}
+                            >
+                              ৳{prod.price} / {isBangla ? 'পিস' : 'item'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Line total */}
+                        <View className="items-end pl-1">
                           <Text
-                            className={`text-xs font-medium mt-0.5 ${
-                              isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                            className={`text-sm font-black ${
+                              isDarkMode ? 'text-amber-400' : 'text-amber-600'
                             }`}
                           >
-                            ৳{prod.price} x {prod.quantity}
+                            ৳{prod.price * prod.quantity}
                           </Text>
                         </View>
-                        <Text
-                          className={`text-sm font-black ${
-                            isDarkMode ? 'text-slate-200' : 'text-slate-900'
-                          }`}
-                        >
-                          ৳{prod.price * prod.quantity}
-                        </Text>
                       </View>
                     ))}
 

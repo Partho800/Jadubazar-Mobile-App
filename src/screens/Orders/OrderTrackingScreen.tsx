@@ -561,7 +561,7 @@ export const OrderTrackingScreen: React.FC = () => {
   // Helpline Call Action
   const handleSupportCall = () => {
     try {
-      startGlobalSupportCall(String(targetId));
+      startGlobalSupportCall(String(displayOrderNumber || targetId));
     } catch (e) {
       Linking.openURL('tel:16222').catch(() => {
         Alert.alert(
@@ -575,7 +575,7 @@ export const OrderTrackingScreen: React.FC = () => {
   // Admin Support Chat Action
   const handleSupportChat = () => {
     try {
-      openGlobalSupportChat(String(targetId));
+      openGlobalSupportChat(String(displayOrderNumber || targetId));
     } catch (e) {
       Alert.alert(
         isBangla ? 'সাপোর্ট চ্যাট' : 'Support Chat',
@@ -584,14 +584,19 @@ export const OrderTrackingScreen: React.FC = () => {
     }
   };
 
-  // Rider Call Action
+  // App-to-App In-App Calling to Delivery Rider (No SIM phone dialing required)
   const handleCallRider = () => {
-    Linking.openURL(`tel:${riderInfo.phone}`).catch(() => {
-      Alert.alert(
-        isBangla ? 'রাইডারকে কল করা যায়নি' : 'Call Failed',
-        `${isBangla ? 'ফোন নম্বর:' : 'Phone:'} ${riderInfo.phone}`
+    try {
+      startGlobalSupportCall(
+        String(displayOrderNumber || targetId),
+        riderInfo.name || (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider'),
+        isBangla ? 'অ্যাসাইনড রাইডার' : 'Assigned Rider'
       );
-    });
+    } catch (e) {
+      if (riderInfo.phone) {
+        Linking.openURL(`tel:${riderInfo.phone}`).catch(() => null);
+      }
+    }
   };
 
   // Check if Out for Delivery is active
@@ -672,29 +677,6 @@ export const OrderTrackingScreen: React.FC = () => {
             ))}
           </View>
         </View>
-
-        {/* Single Generate New OTP Button (Sends request to server & generates new code universally) */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleGenerateNewOtp}
-          disabled={isGeneratingOtp}
-          style={styles.whiteOtpGenerateBtn}
-        >
-          {isGeneratingOtp ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Ionicons name="sparkles" size={16} color="#FFFFFF" />
-          )}
-          <Text style={styles.whiteOtpGenerateBtnText}>
-            {isGeneratingOtp
-              ? isBangla
-                ? 'সার্ভারে নতুন কোড তৈরি হচ্ছে...'
-                : 'Generating new code on server...'
-              : isBangla
-              ? 'নতুন ওটিপি কোড তৈরি করুন (Generate OTP)'
-              : 'Generate New OTP Code'}
-          </Text>
-        </TouchableOpacity>
       </View>
     );
   };
@@ -912,73 +894,6 @@ export const OrderTrackingScreen: React.FC = () => {
         {mergedOrder && (
           <>
             {/* ──────────────────────────────────────────────────────────
-                3. সম্ভাব্য ডেলিভারি কার্ড (Estimated Delivery from API)
-                   সময়: ৪৫ মিনিট       [সঠিক সময়ে ব্যাজ]
-               ────────────────────────────────────────────────────────── */}
-            <View style={styles.sectionWrapper}>
-              <View
-                style={[
-                  styles.cardBox,
-                  {
-                    backgroundColor: bgCard,
-                    borderColor: borderCard,
-                  },
-                ]}
-              >
-                <View style={styles.cardHeaderRow}>
-                  {/* Left: Time & Icon */}
-                  <View style={styles.deliveryTimeLeft}>
-                    <View style={styles.clockIconBox}>
-                      <Ionicons name="time" size={24} color="#F59E0B" />
-                    </View>
-                    <View>
-                      <Text style={[styles.deliverySubLabel, { color: textSecondary }]}>
-                        {isBangla ? 'সম্ভাব্য ডেলিভারি সময়' : 'Estimated Delivery Time'}
-                      </Text>
-                      <Text style={[styles.deliveryTimeBold, { color: textPrimary }]}>
-                        {isBangla ? `সময়: ${estimatedDeliveryText}` : `Time: ${estimatedDeliveryText}`}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Right: [সঠিক সময়ে ব্যাজ] */}
-                  <View style={styles.onTimeBadge}>
-                    <View style={styles.greenPulse} />
-                    <Text style={styles.onTimeText}>
-                      {currentStep === 5
-                        ? isBangla
-                          ? 'সম্পন্ন'
-                          : 'Completed'
-                        : isBangla
-                        ? 'সঠিক সময়ে'
-                        : 'On Time'}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Delivery Progress Bar */}
-                <View style={styles.progressBarWrapper}>
-                  <View style={[styles.progressBarTrack, { backgroundColor: isDarkMode ? '#1E293B' : '#E2E8F0' }]}>
-                    <View
-                      style={[
-                        styles.progressBarFill,
-                        { width: `${(currentStep / 5) * 100}%` },
-                      ]}
-                    />
-                  </View>
-                  <View style={styles.progressInfoRow}>
-                    <Text style={[styles.progressInfoText, { color: textSecondary }]}>
-                      {isBangla ? `ধাপ ${currentStep}/৫ সম্পন্ন` : `Step ${currentStep}/5 in progress`}
-                    </Text>
-                    <Text style={styles.expressText}>
-                      {isBangla ? 'এক্সপ্রেস হোম ডেলিভারি' : 'Express Home Delivery'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-
-            {/* ──────────────────────────────────────────────────────────
                 4. ৫-ধাপের ডেলিভারি টাইমলাইন (Delivery Timeline from API Status)
                    (1) ORDER PLACED       - অর্ডার প্লেস করা হয়েছে
                    (2) CONFIRMED          - অর্ডার নিশ্চিতকরণ
@@ -1111,11 +1026,13 @@ export const OrderTrackingScreen: React.FC = () => {
 
             {/* ──────────────────────────────────────────────────────────
                 5. ডেলিভারি ওটিপি কোড (OTP) কার্ড
-                   (Redesigned Responsive White Mode with Change/Sync Button)
+                   (কেবলমাত্র স্ট্যাটাস SHIPPED হলে প্রদর্শিত হবে, তার আগে আসবে না)
                ────────────────────────────────────────────────────────── */}
-            <View style={styles.sectionWrapper}>
-              {renderDeliveryOtpCard()}
-            </View>
+            {currentStep >= 4 && (
+              <View style={styles.sectionWrapper}>
+                {renderDeliveryOtpCard()}
+              </View>
+            )}
 
             {/* ──────────────────────────────────────────────────────────
                 রাইডার ও সাপোর্ট সেকশন (রাইডার স্ট্যাটাসের ওপর নির্ভর করে)
@@ -1144,36 +1061,19 @@ export const OrderTrackingScreen: React.FC = () => {
                     <View style={{ flex: 1 }}>
                       <View style={styles.adminStatusRow}>
                         <Text style={[styles.adminTitleText, { color: textPrimary }]}>
-                          {isBangla ? 'অ্যাডমিন সাপোর্ট সক্রিয়' : 'Admin Support Active'}
+                          {isBangla ? 'কাস্টমার সাপোর্ট' : 'Customer Support'}
                         </Text>
                         <View style={styles.greenDotSmall} />
                       </View>
                       <Text style={styles.adminSubtitleText}>
-                        {isBangla ? '২৪/৭ সার্বক্ষণিক কাস্টমার হেল্পডেস্ক' : '24/7 Dedicated Helpdesk'}
+                        {isBangla ? '২৪/৭ সার্বক্ষণিক হেল্পডেস্ক' : '24/7 Dedicated Helpdesk'}
                       </Text>
                     </View>
                   </View>
 
-                  {/* Notice Card */}
-                  <View
-                    style={[
-                      styles.adminNoticeBox,
-                      {
-                        backgroundColor: isDarkMode ? '#0F172A' : '#FEF3C7',
-                        borderColor: '#F59E0B30',
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.adminNoticeText, { color: isDarkMode ? '#E2E8F0' : '#78350F' }]}>
-                      {isBangla
-                        ? '📢 আপনার অর্ডারটি বর্তমানে প্রস্তুত করা হচ্ছে। দ্রুততম সময়ে ডেলিভারির জন্য নিকটস্থ রাইডার খোঁজা হচ্ছে। যে কোনো প্রয়োজনে আমাদের সাপোর্ট টিম সার্বক্ষণিক প্রস্তুত রয়েছে।'
-                        : '📢 Your order is currently being prepared. A nearby rider will be assigned shortly. Feel free to contact our support team for any assistance.'}
-                    </Text>
-                  </View>
-
                   {/* Buttons: বাটন ১ & বাটন ২ */}
                   <View style={styles.actionButtonsRow}>
-                    {/* বাটন ১: [💬 অ্যাডমিন সাপোর্টে চ্যাট করুন] */}
+                    {/* বাটন ১: [💬 সাপোর্টে চ্যাট করুন] */}
                     <TouchableOpacity
                       activeOpacity={0.8}
                       onPress={handleSupportChat}
@@ -1181,7 +1081,7 @@ export const OrderTrackingScreen: React.FC = () => {
                     >
                       <Ionicons name="chatbubbles" size={16} color="#0F172A" />
                       <Text style={styles.adminChatBtnText}>
-                        {isBangla ? 'অ্যাডমিন চ্যাট' : 'Admin Chat'}
+                        {isBangla ? 'সাপোর্ট চ্যাট' : 'Support Chat'}
                       </Text>
                     </TouchableOpacity>
 
@@ -1409,7 +1309,7 @@ export const OrderTrackingScreen: React.FC = () => {
                 6. অর্ডার সারাংশ কার্ড (Order Summary from API)
                    অর্ডার নং, পূর্ণ ডেলিভারি ঠিকানা এবং বর্তমান স্ট্যাটাস
                ────────────────────────────────────────────────────────── */}
-            <View style={styles.sectionWrapper}>
+            <View style={[styles.sectionWrapper, { marginBottom: 28 }]}>
               <View
                 style={[
                   styles.cardBox,
@@ -1570,6 +1470,7 @@ export const OrderTrackingScreen: React.FC = () => {
         visible={isRiderChatOpen}
         onClose={() => setIsRiderChatOpen(false)}
         orderId={String(targetId)}
+        orderNumber={String(displayOrderNumber || '')}
         riderName={riderInfo.name}
         riderPhone={riderInfo.phone}
         riderImage={riderInfo.avatar || undefined}

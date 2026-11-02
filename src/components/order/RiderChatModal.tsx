@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -21,6 +21,7 @@ import { AppText as Text } from '../common/AppText';
 import { DefaultUserAvatar } from '../common/DefaultUserAvatar';
 import { useSendRiderMessageMutation, useGetRiderChatQuery } from '../../api/rtk/orderApi';
 import { realtimeWs } from '../../api/websocketClient';
+import { startGlobalSupportCall } from '../common/SupportChatFloatingButton';
 
 export interface ChatMessage {
   id: string;
@@ -33,6 +34,7 @@ interface RiderChatModalProps {
   visible: boolean;
   onClose: () => void;
   orderId?: string;
+  orderNumber?: string;
   riderName?: string;
   riderPhone?: string;
   riderImage?: string;
@@ -42,6 +44,7 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
   visible,
   onClose,
   orderId = '',
+  orderNumber = '',
   riderName = '',
   riderPhone = '',
   riderImage,
@@ -63,6 +66,16 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
   const [sendRiderMessageMutation, { isLoading: isSending }] = useSendRiderMessageMutation();
   const [inputText, setInputText] = useState('');
   const scrollViewRef = useRef<any>(null);
+
+  // Short Order ID format (e.g. JB-123456)
+  const displayShortId = useMemo(() => {
+    const raw = orderNumber || orderId || '';
+    if (!raw) return '';
+    const clean = String(raw).trim();
+    if (clean.toUpperCase().startsWith('JB-')) return clean;
+    if (/^[0-9]+$/.test(clean)) return `JB-${clean.slice(-6)}`;
+    return `JB-${clean.slice(-6).toUpperCase()}`;
+  }, [orderNumber, orderId]);
 
   // Subscribe to real-time WebSocket channel for this order's chat
   useEffect(() => {
@@ -125,10 +138,17 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
   };
 
   const handleCallRider = async () => {
-    if (!activeRiderPhone) return;
-    const hasPermission = await requestCallPermission(isBangla);
-    if (hasPermission) {
-      Linking.openURL(`tel:${activeRiderPhone}`).catch((err: any) => console.log('Call error', err));
+    try {
+      onClose();
+      startGlobalSupportCall(
+        String(orderId),
+        activeRiderName || (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider'),
+        isBangla ? 'অ্যাসাইনড রাইডার' : 'Assigned Rider'
+      );
+    } catch (e) {
+      if (activeRiderPhone) {
+        Linking.openURL(`tel:${activeRiderPhone}`).catch((err: any) => console.log('Call error', err));
+      }
     }
   };
 
@@ -175,33 +195,21 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
 
               {/* Rider Info */}
               <View className="flex-1">
-                <View className="flex-row items-center gap-2">
-                  <Text
-                    className={`text-base font-black ${
-                      isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                    }`}
-                  >
-                    {activeRiderName}
-                  </Text>
-                  {/* Rating Badge */}
-                  <View className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex-row items-center gap-0.5">
-                    <Text className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
-                      ★ 4.9
-                    </Text>
-                  </View>
-                </View>
+                <Text
+                  className={`text-base font-black ${
+                    isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                  }`}
+                >
+                  {activeRiderName}
+                </Text>
 
                 <Text
                   numberOfLines={1}
-                  className={`text-xs font-semibold mt-0.5 ${
-                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                  className={`text-xs font-bold mt-0.5 ${
+                    isDarkMode ? 'text-amber-400' : 'text-amber-600'
                   }`}
                 >
-                  {activeRiderName.includes('Support') || activeRiderName.includes('সাপোর্ট')
-                    ? isBangla
-                      ? `অর্ডার হেল্প ডেস্ক • #${orderId}`
-                      : `Order Help Desk • #${orderId}`
-                    : `Honda Shine • ${isBangla ? 'অন দ্য ওয়ে' : 'On the way'}`}
+                  {isBangla ? `অর্ডার নম্বর: #${displayShortId}` : `Order ID: #${displayShortId}`}
                 </Text>
               </View>
             </View>
@@ -225,28 +233,6 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
               >
                 <Ionicons name="close" size={18} color={isDarkMode ? '#CBD5E1' : '#64748B'} />
               </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* SUB-HEADER: Order ID & Live Connected Status */}
-          <View
-            className={`px-4 py-2 border-b flex-row items-center justify-between ${
-              isDarkMode ? 'bg-slate-900/40 border-slate-800/60' : 'bg-slate-50/60 border-slate-100'
-            }`}
-          >
-            <Text
-              className={`text-xs font-bold ${
-                isDarkMode ? 'text-slate-300' : 'text-slate-700'
-              }`}
-            >
-              Order ID: <Text className="font-black">{orderId}</Text>
-            </Text>
-
-            <View className="flex-row items-center gap-1.5">
-              <View className="w-2 h-2 rounded-full bg-emerald-500" />
-              <Text className="text-xs font-black text-emerald-600 dark:text-emerald-400">
-                Live Connected (API & Socket)
-              </Text>
             </View>
           </View>
 

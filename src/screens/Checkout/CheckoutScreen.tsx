@@ -530,6 +530,8 @@ export const CheckoutScreen: React.FC = () => {
       price: item.price,
       unitPrice: item.price,
       quantity: item.quantity,
+      image: item.image || (item as any).imageUrl || '',
+      imageUrl: item.image || (item as any).imageUrl || '',
       variantId: (item as any).variantId || null,
     }));
 
@@ -652,6 +654,8 @@ export const CheckoutScreen: React.FC = () => {
       price: item.price,
       unitPrice: item.price,
       quantity: item.quantity,
+      image: item.image || (item as any).imageUrl || '',
+      imageUrl: item.image || (item as any).imageUrl || '',
       variantId: (item as any).variantId || null,
     }));
 

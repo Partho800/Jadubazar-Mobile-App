@@ -953,7 +953,7 @@ export const ProfileScreen: React.FC = () => {
             </Text>
           </View>
 
-          {/* Right Button: ACCOUNT MENU */}
+          {/* Right Button: MENU */}
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => openAccountSideDrawer(activeTab)}
@@ -962,7 +962,7 @@ export const ProfileScreen: React.FC = () => {
           >
             <Ionicons name="menu" size={16} color="#FFFFFF" />
             <Text className="text-xs font-black text-white tracking-wide uppercase">
-              ACCOUNT MENU
+              {isBangla ? 'মেনু' : 'MENU'}
             </Text>
           </TouchableOpacity>
         </View>

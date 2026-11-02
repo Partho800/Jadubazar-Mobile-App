@@ -45,7 +45,7 @@ export interface SupportChatMessage {
 
 // Global hooks for Order Tracking screen or other views to control support call & chat
 let globalOpenSupportChat: ((orderId?: string) => void) | null = null;
-let globalStartSupportCall: ((orderId?: string) => void) | null = null;
+let globalStartSupportCall: ((orderId?: string, recipientName?: string, recipientRole?: string) => void) | null = null;
 let globalHideFloatingButton = false;
 const hideListeners: Array<(hide: boolean) => void> = [];
 
@@ -60,9 +60,9 @@ export const openGlobalSupportChat = (orderId?: string) => {
   }
 };
 
-export const startGlobalSupportCall = (orderId?: string) => {
+export const startGlobalSupportCall = (orderId?: string, recipientName?: string, recipientRole?: string) => {
   if (globalStartSupportCall) {
-    globalStartSupportCall(orderId);
+    globalStartSupportCall(orderId, recipientName, recipientRole);
   }
 };
 
@@ -126,6 +126,7 @@ export const SupportChatFloatingButton: React.FC = () => {
   const [callDuration, setCallDuration] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaker, setIsSpeaker] = useState(true);
+  const [activeCallRecipient, setActiveCallRecipient] = useState<{ name: string; role: string } | null>(null);
 
   const callStatusRef = useRef<'CALLING' | 'RINGING' | 'CONNECTED'>('CALLING');
   const callDurationRef = useRef<number>(0);
@@ -250,6 +251,17 @@ export const SupportChatFloatingButton: React.FC = () => {
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
+  // Helper to format long MongoDB ObjectIds or large strings into a readable short format like JB-123456
+  const formatShortOrderId = (id?: string | null) => {
+    if (!id) return '';
+    const cleanId = String(id).trim();
+    if (cleanId.toUpperCase().startsWith('JB-')) return cleanId;
+    if (/^[0-9]+$/.test(cleanId)) return `JB-${cleanId.slice(-6)}`;
+    // For hex/mongo ObjectIds or random UUIDs, take last 6 chars uppercase
+    const lastPart = cleanId.slice(-6).toUpperCase();
+    return `JB-${lastPart}`;
+  };
+
   useEffect(() => {
     let interval: any = null;
     if (isCallActive && callStatus === 'CONNECTED') {
@@ -338,19 +350,32 @@ export const SupportChatFloatingButton: React.FC = () => {
     }
   };
 
-  const handleStartInAppCall = async (overrideOrderId?: string) => {
+  const handleStartInAppCall = async (
+    overrideOrderId?: string,
+    recipientName?: string,
+    recipientRole?: string
+  ) => {
     if (!isLoggedIn) {
       Alert.alert(
         isBangla ? 'লগইন প্রয়োজন' : 'Login Required',
         isBangla
-          ? 'সাপোর্ট এজেন্টের সাথে সরাসরি অ্যাপে কথা বলতে অনুগ্রহ করে আপনার অ্যাকাউন্টে লগইন করুন।'
-          : 'Please log in to your account first to call our 24/7 customer support desk.'
+          ? 'সরাসরি অ্যাপে কথা বলতে অনুগ্রহ করে আপনার অ্যাকাউন্টে লগইন করুন।'
+          : 'Please log in to your account first to initiate an in-app call.'
       );
       return;
     }
 
     const targetOrderId = overrideOrderId || customOrderId || activeOrderId || null;
     currentCallOrderIdRef.current = targetOrderId;
+
+    if (recipientName) {
+      setActiveCallRecipient({
+        name: recipientName,
+        role: recipientRole || (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider'),
+      });
+    } else {
+      setActiveCallRecipient(null);
+    }
 
     const initialStatus = isAgentOnline ? 'RINGING' : 'CALLING';
     setIsCallActive(true);
@@ -535,9 +560,9 @@ export const SupportChatFloatingButton: React.FC = () => {
       setIsOpen(true);
     };
 
-    globalStartSupportCall = (orderId?: string) => {
+    globalStartSupportCall = (orderId?: string, recipientName?: string, recipientRole?: string) => {
       if (orderId) setCustomOrderId(orderId);
-      handleStartInAppCall(orderId);
+      handleStartInAppCall(orderId, recipientName, recipientRole);
     };
 
     return () => {
@@ -688,7 +713,7 @@ export const SupportChatFloatingButton: React.FC = () => {
                       {customOrderId ? (
                         <View className="px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20">
                           <Text className="text-[10px] font-black text-blue-600 dark:text-blue-400">
-                            #{customOrderId}
+                            #{formatShortOrderId(customOrderId)}
                           </Text>
                         </View>
                       ) : (
@@ -998,7 +1023,7 @@ export const SupportChatFloatingButton: React.FC = () => {
       </Modal>
       )}
 
-      {/* FULL SCREEN IN-APP VOIP CALL MODAL */}
+      {/* FULL SCREEN IN-APP VOIP CALL MODAL (CLEAN WHITE MODE REDESIGNED) */}
       {isCallActive && (
         <Modal
           visible={isCallActive}
@@ -1011,7 +1036,7 @@ export const SupportChatFloatingButton: React.FC = () => {
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: '#070D1E',
+              backgroundColor: '#FFFFFF',
               paddingTop: Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 0) : 0) + 12,
               paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 34 : 20) + 16,
               paddingHorizontal: 24,
@@ -1019,37 +1044,44 @@ export const SupportChatFloatingButton: React.FC = () => {
             },
           ]}
         >
-          {/* Top Header inside Call Screen */}
+          {/* Top Header inside Call Screen - Order ID displayed prominent at top */}
           <View style={{ alignItems: 'center', justifyContent: 'center', paddingTop: 8 }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 8,
-                paddingHorizontal: 16,
-                paddingVertical: 6,
-                borderRadius: 20,
-                backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                borderWidth: 1,
-                borderColor: 'rgba(255, 255, 255, 0.15)',
-              }}
-            >
-              <Ionicons name="shield-checkmark" size={14} color="#10B981" />
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#34D399' }}>
-                {isBangla ? 'নিরাপদ ডিজিটাল কল' : 'Direct Support Call'}
-              </Text>
-            </View>
+            {Boolean(customOrderId || currentCallOrderIdRef.current) && (
+              <View
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 7,
+                  borderRadius: 20,
+                  backgroundColor: '#EFF6FF',
+                  borderWidth: 1,
+                  borderColor: '#BFDBFE',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Ionicons name="receipt-outline" size={15} color="#2563EB" />
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#1D4ED8', letterSpacing: 0.5 }}>
+                  {isBangla
+                    ? `অর্ডার নম্বর: #${formatShortOrderId(customOrderId || currentCallOrderIdRef.current)}`
+                    : `Order ID: #${formatShortOrderId(customOrderId || currentCallOrderIdRef.current)}`}
+                </Text>
+              </View>
+            )}
           </View>
 
           {/* Center Avatar & Animated Pulse Rings */}
           <View style={{ alignItems: 'center', justifyContent: 'center', flex: 1, paddingVertical: 12 }}>
-            <View style={{ width: 140, height: 140, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 150, height: 150, alignItems: 'center', justifyContent: 'center' }}>
               {/* Animated Outer Pulse Ring */}
               <Animated.View
                 pointerEvents="none"
                 style={[
                   styles.pulseCircle,
                   {
+                    width: 150,
+                    height: 150,
+                    borderRadius: 75,
                     borderColor: '#10B981',
                     opacity: pulseAnim2.interpolate({
                       inputRange: [1, 1.45],
@@ -1065,10 +1097,13 @@ export const SupportChatFloatingButton: React.FC = () => {
                 style={[
                   styles.pulseCircle,
                   {
-                    borderColor: activeCategoryColor || '#34D399',
+                    width: 150,
+                    height: 150,
+                    borderRadius: 75,
+                    borderColor: '#059669',
                     opacity: pulseAnim1.interpolate({
                       inputRange: [1, 1.25],
-                      outputRange: [0.55, 0],
+                      outputRange: [0.45, 0],
                     }),
                     transform: [{ scale: pulseAnim1 }],
                   },
@@ -1078,71 +1113,61 @@ export const SupportChatFloatingButton: React.FC = () => {
               {/* Central Support Agent Avatar */}
               <View
                 style={{
-                  width: 96,
-                  height: 96,
-                  borderRadius: 48,
-                  backgroundColor: '#1E293B',
+                  width: 104,
+                  height: 104,
+                  borderRadius: 52,
+                  backgroundColor: '#F8FAFC',
                   borderWidth: 3,
-                  borderColor: '#34D399',
+                  borderColor: '#10B981',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  shadowColor: '#000',
-                  shadowOffset: { width: 0, height: 8 },
-                  shadowOpacity: 0.35,
-                  shadowRadius: 16,
-                  elevation: 10,
+                  shadowColor: '#0F172A',
+                  shadowOffset: { width: 0, height: 6 },
+                  shadowOpacity: 0.12,
+                  shadowRadius: 12,
+                  elevation: 6,
                 }}
               >
                 <SupportAgentAvatar
-                  size={64}
-                  isDarkMode={true}
+                  size={72}
+                  isDarkMode={false}
                   color={activeCategoryColor}
                   showOnlineDot={true}
                 />
               </View>
             </View>
 
-            {/* Support Representative Name & Title */}
-            <Text style={{ fontSize: 22, fontWeight: '900', color: '#FFFFFF', marginTop: 16, textAlign: 'center' }}>
-              {agentName}
+            {/* Support Representative or Rider Name & Title */}
+            <Text style={{ fontSize: 24, fontWeight: '900', color: '#0F172A', marginTop: 18, textAlign: 'center' }}>
+              {activeCallRecipient?.name || agentName}
             </Text>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: '#94A3B8', marginTop: 4, textAlign: 'center' }}>
-              {agentRole}
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#64748B', marginTop: 4, textAlign: 'center' }}>
+              {activeCallRecipient?.role || agentRole}
             </Text>
-
-            {Boolean(customOrderId || currentCallOrderIdRef.current) && (
-              <View
-                style={{
-                  marginTop: 10,
-                  paddingHorizontal: 14,
-                  paddingVertical: 4,
-                  borderRadius: 16,
-                  backgroundColor: 'rgba(59, 130, 246, 0.2)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(96, 165, 250, 0.3)',
-                }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '800', color: '#93C5FD' }}>
-                  {isBangla
-                    ? `অর্ডার নম্বর: #${customOrderId || currentCallOrderIdRef.current}`
-                    : `Order ID: #${customOrderId || currentCallOrderIdRef.current}`}
-                </Text>
-              </View>
-            )}
 
             {/* Call Status Badge */}
             <View
               style={{
-                marginTop: 16,
+                marginTop: 20,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 8,
                 paddingHorizontal: 18,
                 paddingVertical: 8,
                 borderRadius: 20,
-                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                backgroundColor:
+                  callStatus === 'CONNECTED'
+                    ? '#ECFDF5'
+                    : callStatus === 'RINGING'
+                    ? '#FFFBEB'
+                    : '#EFF6FF',
                 borderWidth: 1,
-                borderColor: 'rgba(255, 255, 255, 0.12)',
+                borderColor:
+                  callStatus === 'CONNECTED'
+                    ? '#A7F3D0'
+                    : callStatus === 'RINGING'
+                    ? '#FDE68A'
+                    : '#BFDBFE',
               }}
             >
               <View
@@ -1152,13 +1177,25 @@ export const SupportChatFloatingButton: React.FC = () => {
                   borderRadius: 5,
                   backgroundColor:
                     callStatus === 'CONNECTED'
-                      ? '#34D399'
+                      ? '#059669'
                       : callStatus === 'RINGING'
-                      ? '#FBBF24'
-                      : '#60A5FA',
+                      ? '#D97706'
+                      : '#2563EB',
                 }}
               />
-              <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.5 }}>
+              <Text
+                style={{
+                  fontSize: 14,
+                  fontWeight: '800',
+                  color:
+                    callStatus === 'CONNECTED'
+                      ? '#047857'
+                      : callStatus === 'RINGING'
+                      ? '#B45309'
+                      : '#1D4ED8',
+                  letterSpacing: 0.5,
+                }}
+              >
                 {callStatus === 'CONNECTED'
                   ? formatShortDuration(callDuration)
                   : callStatus === 'RINGING'
@@ -1178,7 +1215,8 @@ export const SupportChatFloatingButton: React.FC = () => {
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'space-around',
-              paddingBottom: 8,
+              paddingBottom: 12,
+              paddingTop: 12,
               zIndex: 999,
               elevation: 20,
             }}
@@ -1192,22 +1230,24 @@ export const SupportChatFloatingButton: React.FC = () => {
             >
               <View
                 style={{
-                  width: 58,
-                  height: 58,
-                  borderRadius: 29,
+                  width: 60,
+                  height: 60,
+                  borderRadius: 30,
                   alignItems: 'center',
                   justifyContent: 'center',
                   marginBottom: 8,
-                  backgroundColor: isMuted ? '#F59E0B' : 'rgba(255, 255, 255, 0.15)',
+                  backgroundColor: isMuted ? '#FEF3C7' : '#F1F5F9',
+                  borderWidth: 1,
+                  borderColor: isMuted ? '#FDE68A' : '#E2E8F0',
                 }}
               >
                 <Ionicons
                   name={isMuted ? 'mic-off' : 'mic'}
                   size={24}
-                  color="#FFFFFF"
+                  color={isMuted ? '#D97706' : '#334155'}
                 />
               </View>
-              <Text style={{ fontSize: 12, fontWeight: '600', color: '#CBD5E1' }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isMuted ? '#B45309' : '#475569' }}>
                 {isMuted
                   ? isBangla
                     ? 'আনমিউট'
@@ -1241,10 +1281,10 @@ export const SupportChatFloatingButton: React.FC = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                   shadowColor: '#E11D48',
-                  shadowOffset: { width: 0, height: 8 },
-                  shadowOpacity: 0.5,
-                  shadowRadius: 14,
-                  elevation: 12,
+                  shadowOffset: { width: 0, height: 6 },
+                  shadowOpacity: 0.35,
+                  shadowRadius: 12,
+                  elevation: 10,
                 }}
               >
                 <Ionicons
@@ -1254,7 +1294,7 @@ export const SupportChatFloatingButton: React.FC = () => {
                   style={{ transform: [{ rotate: '135deg' }] }}
                 />
               </View>
-              <Text style={{ fontSize: 13, fontWeight: '800', color: '#FDA4AF', marginTop: 8 }}>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#E11D48', marginTop: 8 }}>
                 {isBangla ? 'কল শেষ করুন' : 'End Call'}
               </Text>
             </TouchableOpacity>
@@ -1268,24 +1308,24 @@ export const SupportChatFloatingButton: React.FC = () => {
             >
               <View
                 style={{
-                  width: 58,
-                  height: 58,
-                  borderRadius: 29,
+                  width: 60,
+                  height: 60,
+                  borderRadius: 30,
                   alignItems: 'center',
                   justifyContent: 'center',
                   marginBottom: 8,
-                  backgroundColor: isSpeaker ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.15)',
-                  borderWidth: isSpeaker ? 1 : 0,
-                  borderColor: 'rgba(255, 255, 255, 0.35)',
+                  backgroundColor: isSpeaker ? '#EFF6FF' : '#F1F5F9',
+                  borderWidth: 1,
+                  borderColor: isSpeaker ? '#BFDBFE' : '#E2E8F0',
                 }}
               >
                 <Ionicons
                   name={isSpeaker ? 'volume-high' : 'volume-mute'}
                   size={24}
-                  color="#FFFFFF"
+                  color={isSpeaker ? '#2563EB' : '#334155'}
                 />
               </View>
-              <Text style={{ fontSize: 12, fontWeight: '600', color: '#CBD5E1' }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: isSpeaker ? '#1D4ED8' : '#475569' }}>
                 {isSpeaker
                   ? isBangla
                     ? 'স্পিকার'

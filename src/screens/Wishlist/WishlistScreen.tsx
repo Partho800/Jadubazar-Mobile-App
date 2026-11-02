@@ -140,7 +140,7 @@ export const WishlistScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ padding: 16, paddingBottom: 110, gap: 14 }}
       >
-        {/* 1. TOP HEADER BAR CARD WITH [☰ ACCOUNT MENU] MATCHING IMAGE 2 */}
+        {/* 1. TOP HEADER BAR CARD WITH [☰ MENU] */}
         <View
           className={`px-4 py-3.5 rounded-2xl border flex-row items-center justify-between shadow-sm ${
             isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'
@@ -184,7 +184,7 @@ export const WishlistScreen: React.FC = () => {
             </Text>
           </View>
 
-          {/* Right: Blue [☰ ACCOUNT MENU] Button */}
+          {/* Right: Blue [☰ MENU] Button */}
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => openAccountSideDrawer('wishlist')}
@@ -193,7 +193,7 @@ export const WishlistScreen: React.FC = () => {
           >
             <Ionicons name="menu-outline" size={16} color="#FFFFFF" />
             <Text className="text-[11px] font-black text-white tracking-wide uppercase">
-              ACCOUNT MENU
+              {isBangla ? 'মেনু' : 'MENU'}
             </Text>
           </TouchableOpacity>
         </View>

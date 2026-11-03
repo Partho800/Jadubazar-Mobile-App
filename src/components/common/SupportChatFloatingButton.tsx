@@ -118,7 +118,25 @@ export const SupportChatFloatingButton: React.FC = () => {
     currentRoute === 'OrderTrackingTab' ||
     currentRoute.toLowerCase().includes('tracking');
 
-  const shouldHideFloating = isExternallyHidden || isTrackingScreen;
+  const isCheckoutScreen =
+    currentRoute === 'Checkout' ||
+    currentRoute === 'CheckoutTab' ||
+    currentRoute.toLowerCase().includes('checkout');
+
+  const isCartScreen =
+    currentRoute === 'Cart' ||
+    currentRoute === 'CartTab' ||
+    currentRoute.toLowerCase().includes('cart');
+
+  const isAuthScreen =
+    currentRoute === 'Login' ||
+    currentRoute === 'Register' ||
+    currentRoute === 'Auth' ||
+    currentRoute.toLowerCase().includes('login') ||
+    currentRoute.toLowerCase().includes('register') ||
+    currentRoute.toLowerCase().includes('auth');
+
+  const shouldHideFloating = isExternallyHidden || isTrackingScreen || isAuthScreen;
 
   // Active in-app VoIP call states
   const [isCallActive, setIsCallActive] = useState(false);
@@ -625,7 +643,15 @@ export const SupportChatFloatingButton: React.FC = () => {
     <>
       {/* FLOATING CHAT BUTTON */}
       {!isCallActive && !shouldHideFloating && (
-        <View style={styles.floatingContainer} pointerEvents="box-none">
+        <View
+          style={[
+            styles.floatingContainer,
+            (isCartScreen || isCheckoutScreen) && {
+              bottom: Platform.OS === 'ios' ? 165 : 158,
+            },
+          ]}
+          pointerEvents="box-none"
+        >
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={() => {

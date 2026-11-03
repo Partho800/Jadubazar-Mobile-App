@@ -145,8 +145,10 @@ export const AccountSideDrawer: React.FC = () => {
       id: 'notifications',
       label: 'Notifications',
       icon: 'notifications-outline',
-      onPress: () =>
-        handleNavPress('ProfileTab', 'notifications', { viewMode: 'notifications', timestamp: Date.now() }),
+      onPress: () => {
+        closeAccountSideDrawer();
+        rootNavigate('Notifications');
+      },
     },
     {
       id: 'reviews',

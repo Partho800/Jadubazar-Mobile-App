@@ -346,12 +346,28 @@ export const ProductDetailView: React.FC = () => {
     const itemPrice = parsePrice(activeSize.price || product.price);
     const itemOldPrice = activeSize.oldPrice ? parsePrice(activeSize.oldPrice) : undefined;
 
+    const isRxReq = Boolean(
+      (product as any).prescriptionRequired ||
+      (product as any).requiresPrescription ||
+      (product as any).isRx ||
+      (product as any).requires_prescription ||
+      (product as any)?.specifications?.RequiresPrescription === 'Yes' ||
+      (product as any)?.specifications?.requiresPrescription === true ||
+      (selectedProduct as any)?.prescriptionRequired ||
+      (selectedProduct as any)?.requiresPrescription ||
+      (selectedProduct as any)?.isRx
+    );
+
     const itemData = {
       id: `${product.id || 'prod'}-${selectedSizeIndex}`,
       name: `${product.title} ${activeSize.label ? `(${activeSize.label})` : ''}`.trim(),
       price: itemPrice,
       originalPrice: itemOldPrice,
       image: itemImageForCart,
+      category: getCategoryName(),
+      prescriptionRequired: isRxReq,
+      requiresPrescription: isRxReq,
+      specifications: (product as any).specifications,
     };
 
     const added = cartStore.addItem(itemData);
@@ -377,12 +393,28 @@ export const ProductDetailView: React.FC = () => {
     const itemPrice = parsePrice(activeSize.price || product.price);
     const itemOldPrice = activeSize.oldPrice ? parsePrice(activeSize.oldPrice) : undefined;
 
+    const isRxReq = Boolean(
+      (product as any).prescriptionRequired ||
+      (product as any).requiresPrescription ||
+      (product as any).isRx ||
+      (product as any).requires_prescription ||
+      (product as any)?.specifications?.RequiresPrescription === 'Yes' ||
+      (product as any)?.specifications?.requiresPrescription === true ||
+      (selectedProduct as any)?.prescriptionRequired ||
+      (selectedProduct as any)?.requiresPrescription ||
+      (selectedProduct as any)?.isRx
+    );
+
     const itemData = {
       id: `${product.id || 'prod'}-${selectedSizeIndex}`,
       name: `${product.title} ${activeSize.label ? `(${activeSize.label})` : ''}`.trim(),
       price: itemPrice,
       originalPrice: itemOldPrice,
       image: itemImageForCart,
+      category: getCategoryName(),
+      prescriptionRequired: isRxReq,
+      requiresPrescription: isRxReq,
+      specifications: (product as any).specifications,
     };
 
     const added = cartStore.addItem(itemData);

@@ -20,7 +20,8 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://jaduerp.aamardokan.online/api/ecommerce",
         "EXPO_PUBLIC_API_SECRET": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
         "API_SECRET_KEY": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
-        "EXPO_PUBLIC_WS_URL": "wss://jaduerp.aamardokan.online/"
+        "EXPO_PUBLIC_WS_URL": "wss://jaduerp.aamardokan.online/",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "866124377155-27rr94qri76tn1a29teudch5jrrh8mjt.apps.googleusercontent.com"
       }
     },
     "preview-simulator": {
@@ -32,7 +33,8 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://jaduerp.aamardokan.online/api/ecommerce",
         "EXPO_PUBLIC_API_SECRET": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
         "API_SECRET_KEY": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
-        "EXPO_PUBLIC_WS_URL": "wss://jaduerp.aamardokan.online/"
+        "EXPO_PUBLIC_WS_URL": "wss://jaduerp.aamardokan.online/",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "866124377155-27rr94qri76tn1a29teudch5jrrh8mjt.apps.googleusercontent.com"
       }
     },
     "production": {
@@ -44,7 +46,8 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://jaduerp.aamardokan.online/api/ecommerce",
         "EXPO_PUBLIC_API_SECRET": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
         "API_SECRET_KEY": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
-        "EXPO_PUBLIC_WS_URL": "wss://jaduerp.aamardokan.online/"
+        "EXPO_PUBLIC_WS_URL": "wss://jaduerp.aamardokan.online/",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "866124377155-27rr94qri76tn1a29teudch5jrrh8mjt.apps.googleusercontent.com"
       }
     }
   },

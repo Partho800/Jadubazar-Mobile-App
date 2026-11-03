@@ -11,6 +11,7 @@ export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/auth/login',
     REGISTER: '/auth/registration',
+    GOOGLE: '/auth/google',
     ME: '/auth/me',
     LOGOUT: '/auth/logout',
     CHANGE_PASSWORD: '/auth/change-password',
@@ -60,7 +61,14 @@ export const API_ENDPOINTS = {
 
   // Push Notifications
   NOTIFICATIONS: {
+    BASE: '/notifications',
     TOKEN: '/notifications/token',
+  },
+
+  // Pharmacy Prescriptions & Status Tracking (GET, POST /api/ecommerce/prescriptions)
+  PRESCRIPTIONS: {
+    BASE: '/prescriptions',
+    BY_ID: (id: string) => `/prescriptions/${id}`,
   },
 
   // Assigned Delivery Riders & Fleet
@@ -130,7 +138,7 @@ export const API_ENDPOINTS = {
       PRODUCTS: '/pharmacy/products',
       GENERICS: '/pharmacy/generics',
       GROUPS: '/pharmacy/groups',
-      PRESCRIPTIONS: '/pharmacy/prescriptions',
+      PRESCRIPTIONS: '/prescriptions',
     },
     SERVICES: {
       HOME: '/services/home',

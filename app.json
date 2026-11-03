@@ -64,7 +64,8 @@
       "expo-asset",
       "expo-font",
       "expo-status-bar",
-      "expo-sharing"
+      "expo-sharing",
+      "@react-native-google-signin/google-signin"
     ]
   }
 }

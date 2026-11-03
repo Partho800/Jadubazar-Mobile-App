@@ -101,6 +101,12 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
       onPress: () => handleNavPress('WishlistTab'),
     },
     {
+      id: 'notifications',
+      label: isBangla ? 'নোটিফিকেশন' : 'Notifications',
+      icon: 'notifications-outline',
+      onPress: () => handleNavPress('Notifications'),
+    },
+    {
       id: 'settings',
       label: 'Settings',
       icon: 'settings-outline',

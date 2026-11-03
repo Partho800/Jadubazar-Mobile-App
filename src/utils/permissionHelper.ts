@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import { PermissionsAndroid, Platform, Alert } from 'react-native';
+import { requestPushNotificationPermission } from '../services/pushNotificationService';
 
 /**
  * Requests essential app permissions on app startup or when entering key features.
@@ -8,6 +9,10 @@ import { PermissionsAndroid, Platform, Alert } from 'react-native';
 export const requestAppStartupPermissions = async (): Promise<boolean> => {
   // Run safely in background without blocking the UI thread or Expo Go event loop
   try {
+    // 1. Notification Permission (for Heads-up Push Banners)
+    requestPushNotificationPermission().catch(() => {});
+
+    // 2. Location Permission
     const { status } = await Location.getForegroundPermissionsAsync();
     if (status !== Location.PermissionStatus.GRANTED) {
       // Non-blocking request only if not already determined

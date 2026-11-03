@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   TextInput,
@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../../context/ThemeContext';
 import { useUser } from '../../../context/UserContext';
 import { AppText as Text } from '../../../components/common/AppText';
@@ -21,21 +21,34 @@ import { authService } from '../../../api/services/auth.service';
 import {
   useLoginMutation,
   useRegisterMutation,
+  useGoogleAuthMutation,
   useSendOtpMutation,
   useVerifyOtpMutation,
 } from '../../../api/rtk/authApi';
 import { storage } from '../../../storage/storage';
+import { setHideSupportFloatingButton } from '../../../components/common/SupportChatFloatingButton';
 
 export const LoginScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { loginUser } = useUser();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+
+  // Hide the global support chat floating button while on Login/Register screen
+  useFocusEffect(
+    useCallback(() => {
+      setHideSupportFloatingButton(true);
+      return () => {
+        setHideSupportFloatingButton(false);
+      };
+    }, [])
+  );
   const initialTab =
     route.name === 'Register' || route.params?.tab === 'register' ? 'register' : 'login';
 
   const [loginMutation, { isLoading: isRtkLoginLoading }] = useLoginMutation();
   const [registerMutation, { isLoading: isRtkRegisterLoading }] = useRegisterMutation();
+  const [googleAuthMutation, { isLoading: isGoogleAuthLoading }] = useGoogleAuthMutation();
   const [sendOtpMutation, { isLoading: isSendingOtp }] = useSendOtpMutation();
   const [verifyOtpMutation, { isLoading: isVerifyingOtp }] = useVerifyOtpMutation();
 
@@ -56,19 +69,137 @@ export const LoginScreen: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isSubmitting =
-    isLoading || isRtkLoginLoading || isRtkRegisterLoading || isSendingOtp || isVerifyingOtp;
+    isLoading ||
+    isRtkLoginLoading ||
+    isRtkRegisterLoading ||
+    isGoogleAuthLoading ||
+    isSendingOtp ||
+    isVerifyingOtp;
 
-  const { signIn: googleSignIn } = useGoogleSignIn({
-    onSuccess: (googleUser) => {
-      setIsLoading(false);
-      loginUser({
-        name: googleUser.name || googleUser.given_name || 'Google User',
-        email: googleUser.email,
-        avatar: googleUser.picture,
-      });
+  const handleGoogleAuthViaApi = async (userInfo: {
+    email: string;
+    name?: string;
+    picture?: string;
+    googleId?: string;
+    idToken?: string;
+    phone?: string;
+  }) => {
+    const cleanEmail = (userInfo.email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      const msg = 'Please enter a valid Google email address.';
+      setErrorMessage(msg);
+      Alert.alert('Invalid Email', msg);
+      return;
+    }
+
+    setIsLoading(true);
+    setErrorMessage(null);
+
+    const fallbackName = userInfo.name || cleanEmail.split('@')[0];
+    const googlePassword = `JGB_GoogleAuth@${cleanEmail}`;
+
+    try {
+      let authToken: string | null = null;
+      let userData: any = null;
+
+      // 1. Direct Central Google Auth Endpoint (POST /api/ecommerce/auth/google)
+      try {
+        const googleRes = await googleAuthMutation({
+          email: cleanEmail,
+          name: fallbackName,
+          image: userInfo.picture,
+          googleId: userInfo.googleId,
+          idToken: userInfo.idToken,
+          phone: userInfo.phone,
+        }).unwrap();
+
+        if (googleRes?.token) {
+          authToken = googleRes.token;
+          userData = googleRes.client || googleRes.user || googleRes.data;
+        }
+      } catch (googleApiErr: any) {
+        // If /auth/google is not yet active or returns error, fallback gracefully to standard auth
+      }
+
+      // 2. Fallback: Standard Login with the ERP API
+      if (!authToken) {
+        try {
+          const loginRes = await loginMutation({
+            emailOrPhone: cleanEmail,
+            password: googlePassword,
+          }).unwrap();
+
+          if (loginRes?.token) {
+            authToken = loginRes.token;
+            userData = loginRes.user || loginRes.client || loginRes.data;
+          }
+        } catch (loginErr: any) {
+          // If not registered yet, proceed to registration below
+        }
+      }
+
+      // 3. Fallback: Auto-register via ERP API
+      if (!authToken) {
+        try {
+          const regRes = await registerMutation({
+            name: fallbackName,
+            email: cleanEmail,
+            password: googlePassword,
+          }).unwrap();
+
+          if (regRes?.token) {
+            authToken = regRes.token;
+            userData = regRes.user || regRes.client || regRes.data;
+          }
+        } catch (regErr: any) {
+          const errMsg = regErr?.data?.message || regErr?.data?.error || regErr?.message || '';
+          if (
+            typeof errMsg === 'string' &&
+            (errMsg.toLowerCase().includes('already') || errMsg.toLowerCase().includes('exist'))
+          ) {
+            throw new Error(
+              'This email is already registered with a regular password. Please sign in using the Login tab.'
+            );
+          }
+          throw new Error(errMsg || 'Google authentication failed on server.');
+        }
+      }
+
+      if (authToken) {
+        await storage.setItem('auth_token', authToken);
+      }
+
+      const userProfile = {
+        name: userData?.name || fallbackName,
+        email: cleanEmail,
+        avatar: userInfo.picture || userData?.image || userData?.avatar,
+        phone: userData?.phone || userInfo.phone || '',
+      };
+
+      await storage.setItem('auth_user', JSON.stringify(userProfile));
+      loginUser(userProfile);
+
       navigation.navigate('MainTabs', {
         screen: 'ProfileTab',
         params: { viewMode: 'settings', timestamp: Date.now() },
+      });
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to authenticate with Google API.';
+      setErrorMessage(msg);
+      Alert.alert('Google Sign-In Error', msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const { signIn: googleSignIn } = useGoogleSignIn({
+    onSuccess: (googleUser) => {
+      handleGoogleAuthViaApi({
+        name: googleUser.name || googleUser.given_name || 'Google User',
+        email: googleUser.email,
+        picture: googleUser.picture,
+        googleId: googleUser.id,
+        idToken: googleUser.idToken,
       });
     },
     onError: (err) => {
@@ -76,7 +207,7 @@ export const LoginScreen: React.FC = () => {
       if (err === 'GOOGLE_CLIENT_ID_NOT_CONFIGURED') {
         Alert.alert(
           'Google Sign-In',
-          'Google Sign-In is not configured yet. Please use Phone Number or Email to login.',
+          'Google Sign-In client ID is not configured yet. Please use Phone Number or Email to login.',
           [{ text: 'OK' }]
         );
       } else {
@@ -360,7 +491,7 @@ export const LoginScreen: React.FC = () => {
   const handleGoogleSignIn = () => {
     setIsLoading(true);
     googleSignIn();
-    setTimeout(() => setIsLoading(false), 500);
+    setTimeout(() => setIsLoading(false), 800);
   };
 
   const bg = isDarkMode ? 'bg-slate-950' : 'bg-white';
@@ -520,7 +651,7 @@ export const LoginScreen: React.FC = () => {
                 />
                 <TextInput
                   className={`flex-1 text-[15px] ${inputText}`}
-                  placeholder="name@example.com or 017xxxxxxxx"
+                  placeholder="Email or phone number"
                   placeholderTextColor={placeholderColor}
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -802,7 +933,7 @@ export const LoginScreen: React.FC = () => {
           </View>
         )}
 
-        {/* Divider */}
+        {/* Divider & Bottom Google Button */}
         {!(activeTab === 'register' && registerStep === 'otp') && (
           <>
             <View className="flex-row items-center mb-6">
@@ -813,16 +944,17 @@ export const LoginScreen: React.FC = () => {
               <View className={`flex-1 h-[1px] ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
             </View>
 
-            {/* Google Sign In */}
+            {/* Google Sign In / Registration with API */}
             <TouchableOpacity
               className={`flex-row items-center justify-center h-14 border rounded-2xl ${
-                isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'
+                isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-xs'
               }`}
               onPress={handleGoogleSignIn}
               activeOpacity={0.85}
+              disabled={isSubmitting}
             >
               <GoogleIcon size={20} style={{ marginRight: 10 }} />
-              <Text className={`text-[15px] font-semibold ${textPrimary}`}>
+              <Text className={`text-[15px] font-bold ${textPrimary}`}>
                 Continue with Google
               </Text>
             </TouchableOpacity>

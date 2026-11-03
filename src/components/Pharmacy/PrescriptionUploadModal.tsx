@@ -8,7 +8,7 @@ import {
   Image,
   ActivityIndicator,
   Alert,
-  Platform,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -16,8 +16,16 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
 import { AppText as Text } from '../common/AppText';
-import { pharmacyService, PrescriptionSubmitResponse } from '../../api/services/pharmacy.service';
-import { useSubmitPrescriptionMutation } from '../../api/rtk/pharmacyApi';
+import {
+  pharmacyService,
+  PrescriptionRecord,
+  PrescriptionSubmitResponse,
+  PrescriptionSubmitPayload,
+} from '../../api/services/pharmacy.service';
+import {
+  useSubmitPrescriptionMutation,
+  useGetPrescriptionsQuery,
+} from '../../api/rtk/pharmacyApi';
 import { storage } from '../../storage/storage';
 import { uploadService } from '../../api/services/upload.service';
 
@@ -25,18 +33,30 @@ interface PrescriptionUploadModalProps {
   visible: boolean;
   onClose: () => void;
   onSuccess?: (response: PrescriptionSubmitResponse) => void;
+  initialTab?: 'upload' | 'tracking';
 }
 
 export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = ({
   visible,
   onClose,
   onSuccess,
+  initialTab = 'upload',
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { user } = useUser();
 
+  const [activeTab, setActiveTab] = useState<'upload' | 'tracking'>('upload');
+
   const [submitPrescriptionMutation, { isLoading: isRtkSubmitting }] = useSubmitPrescriptionMutation();
+  const {
+    data: prescriptionsList,
+    isLoading: isListLoading,
+    isFetching: isListFetching,
+    refetch: refetchPrescriptions,
+  } = useGetPrescriptionsQuery(undefined, {
+    skip: !visible,
+  });
 
   const [patientName, setPatientName] = useState('');
   const [patientAge, setPatientAge] = useState('');
@@ -53,15 +73,18 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
 
   // Pre-fill user data when modal opens
   useEffect(() => {
-    if (visible && user) {
-      if (user.name) setPatientName(user.name);
-      if (user.phone) setContactNumber(user.phone);
+    if (visible) {
+      setActiveTab(initialTab);
+      if (user) {
+        if (user.name) setPatientName(user.name);
+        if (user.phone) setContactNumber(user.phone);
+      }
     }
     if (!visible) {
       setSubmitResult(null);
       setErrorMessage(null);
     }
-  }, [visible, user]);
+  }, [visible, user, initialTab]);
 
   const handlePickImage = async () => {
     try {
@@ -136,63 +159,49 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
     setIsSubmitting(true);
 
     try {
-      // Check auth token
-      const token = await storage.getItem('auth_token');
-      if (!token) {
-        setErrorMessage(
-          isBangla
-            ? 'প্রেসক্রিপশন জমা দিতে অনুগ্রহ করে প্রথমে লগইন করুন।'
-            : 'Please log in first to submit a prescription.'
-        );
-        setIsSubmitting(false);
-        return;
-      }
-
       // 1. Upload prescription image via POST /api/ecommerce/upload (Multipart form-data)
       let finalFileUrl = imageUri || undefined;
-      if (imageUri) {
+      if (imageUri && !imageUri.startsWith('http') && !imageUri.startsWith('/uploads')) {
         try {
           const uploadRes = await uploadService.uploadFile({
             uri: imageUri,
             folder: 'prescriptions',
           });
-          if (uploadRes?.url) {
-            finalFileUrl = uploadRes.url;
+          if (uploadRes?.path || uploadRes?.url) {
+            finalFileUrl = uploadRes.path || uploadRes.url;
           }
         } catch (uploadErr) {
           console.warn('[PrescriptionUploadModal] Upload fallback to local imageUri:', uploadErr);
         }
       }
 
-      // 2. Submit prescription to ERP with uploaded URL
+      // 2. Submit prescription to ERP POST /api/ecommerce/prescriptions
+      const payload: PrescriptionSubmitPayload = {
+        imageUrl: finalFileUrl,
+        fileUrl: finalFileUrl,
+        image: finalFileUrl,
+        notes: notes.trim() || undefined,
+        deliveryAddress: deliveryAddress.trim() || undefined,
+        phone: contactNumber.trim() || user?.phone || undefined,
+        contactNumber: contactNumber.trim() || user?.phone || undefined,
+        patientName: patientName.trim() || user?.name || undefined,
+        patientAge: patientAge.trim() || undefined,
+      };
+
       let res: PrescriptionSubmitResponse;
       try {
-        res = await submitPrescriptionMutation({
-          patientName: patientName.trim() || user?.name || 'Customer',
-          patientAge: patientAge.trim() || undefined,
-          fileUrl: finalFileUrl,
-          image: finalFileUrl,
-          notes: notes.trim() || undefined,
-          contactNumber: contactNumber.trim() || user?.phone || undefined,
-          deliveryAddress: deliveryAddress.trim() || undefined,
-        }).unwrap();
+        res = await submitPrescriptionMutation(payload).unwrap();
       } catch (mutationErr) {
         console.warn('[PrescriptionUploadModal] RTK mutation fallback to service:', mutationErr);
-        res = await pharmacyService.submitPrescription({
-          patientName: patientName.trim() || user?.name || 'Customer',
-          patientAge: patientAge.trim() || undefined,
-          fileUrl: finalFileUrl,
-          image: finalFileUrl,
-          notes: notes.trim() || undefined,
-          contactNumber: contactNumber.trim() || user?.phone || undefined,
-          deliveryAddress: deliveryAddress.trim() || undefined,
-        });
+        res = await pharmacyService.submitPrescription(payload);
       }
 
       setSubmitResult(res);
+      refetchPrescriptions();
       if (onSuccess) onSuccess(res);
     } catch (err: any) {
       const msg =
+        err?.data?.message ||
         err?.message ||
         (isBangla
           ? 'প্রেসক্রিপশন সাবমিট করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
@@ -203,23 +212,30 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
     }
   };
 
-  const handleReset = () => {
-    setPatientName('');
+  const handleResetForm = () => {
+    setPatientName(user?.name || '');
     setPatientAge('');
     setNotes('');
-    setContactNumber('');
+    setContactNumber(user?.phone || '');
     setDeliveryAddress('');
     setImageUri(null);
     setSubmitResult(null);
     setErrorMessage(null);
+  };
+
+  const handleClose = () => {
+    handleResetForm();
     onClose();
   };
 
+  const currentRx: PrescriptionRecord | undefined =
+    submitResult?.data || submitResult?.prescription;
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
       <View className="flex-1 bg-black/60 items-center justify-center p-4">
         <View
-          className={`w-full max-w-[520px] max-h-[90%] rounded-3xl overflow-hidden border shadow-2xl ${
+          className={`w-full max-w-[540px] max-h-[92%] rounded-3xl overflow-hidden border shadow-2xl flex-col ${
             isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'
           }`}
         >
@@ -239,17 +255,17 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
                     isDarkMode ? 'text-white' : 'text-slate-900'
                   }`}
                 >
-                  {isBangla ? 'প্রেসক্রিপশন আপলোড' : 'Upload Prescription'}
+                  {isBangla ? 'প্রেসক্রিপশন সার্ভিস' : 'Prescription Service'}
                 </Text>
                 <Text className="text-[11px] font-medium text-teal-600 dark:text-teal-400">
-                  {isBangla ? '১০ মিনিটে ফার্মাসিস্ট রিভিউ' : 'Pharmacist Review in 10 Mins'}
+                  {isBangla ? '১০-১৫ মিনিটে ফার্মাসিস্ট রিভিউ ও কোটেশন' : 'Pharmacist Review in 10-15 Mins'}
                 </Text>
               </View>
             </View>
 
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={handleReset}
+              onPress={handleClose}
               className={`w-8 h-8 rounded-full items-center justify-center ${
                 isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
               }`}
@@ -258,60 +274,433 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
             </TouchableOpacity>
           </View>
 
-          {/* Body Content */}
-          <ScrollView className="p-5" showsVerticalScrollIndicator={false}>
-            {submitResult ? (
-              /* Success Confirmation Card */
-              <View className="items-center py-6 px-2">
-                <View className="w-16 h-16 rounded-full bg-emerald-500/20 items-center justify-center mb-4">
-                  <Ionicons name="checkmark-circle" size={42} color="#10B981" />
-                </View>
-
+          {/* Navigation Tabs (Upload vs Status Tracking) */}
+          {!submitResult && (
+            <View
+              className={`flex-row px-5 pt-3 pb-2 border-b gap-2 ${
+                isDarkMode ? 'border-slate-800 bg-slate-950/40' : 'border-slate-100 bg-slate-50/50'
+              }`}
+            >
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setActiveTab('upload')}
+                className={`flex-1 py-2.5 rounded-xl flex-row items-center justify-center gap-2 border ${
+                  activeTab === 'upload'
+                    ? 'bg-teal-600 border-teal-600 shadow-sm'
+                    : isDarkMode
+                    ? 'bg-slate-800/80 border-slate-700/60'
+                    : 'bg-white border-slate-200'
+                }`}
+              >
+                <Ionicons
+                  name="cloud-upload-outline"
+                  size={16}
+                  color={activeTab === 'upload' ? '#FFFFFF' : isDarkMode ? '#94A3B8' : '#64748B'}
+                />
                 <Text
-                  className={`text-lg sm:text-xl font-black text-center mb-2 ${
-                    isDarkMode ? 'text-white' : 'text-slate-900'
+                  className={`text-xs font-bold ${
+                    activeTab === 'upload'
+                      ? 'text-white'
+                      : isDarkMode
+                      ? 'text-slate-300'
+                      : 'text-slate-700'
                   }`}
                 >
-                  {isBangla ? 'প্রেসক্রিপশন সফলভাবে জমা হয়েছে!' : 'Prescription Submitted!'}
+                  {isBangla ? 'প্রেসক্রিপশন আপলোড' : 'Upload Prescription'}
                 </Text>
+              </TouchableOpacity>
 
-                <Text className="text-xs sm:text-sm text-center text-slate-500 dark:text-slate-400 leading-relaxed mb-4">
-                  {submitResult.message ||
-                    (isBangla
-                      ? 'আমাদের এ-গ্রেড ফার্মাসিস্ট আপনার প্রেসক্রিপশন যাচাই করে দ্রুত কল বা কনফার্মেশন দেবে।'
-                      : 'Our A-grade pharmacist will verify the dosage and prepare your order shortly.')}
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setActiveTab('tracking')}
+                className={`flex-1 py-2.5 rounded-xl flex-row items-center justify-center gap-2 border ${
+                  activeTab === 'tracking'
+                    ? 'bg-teal-600 border-teal-600 shadow-sm'
+                    : isDarkMode
+                    ? 'bg-slate-800/80 border-slate-700/60'
+                    : 'bg-white border-slate-200'
+                }`}
+              >
+                <Ionicons
+                  name="time-outline"
+                  size={16}
+                  color={activeTab === 'tracking' ? '#FFFFFF' : isDarkMode ? '#94A3B8' : '#64748B'}
+                />
+                <Text
+                  className={`text-xs font-bold ${
+                    activeTab === 'tracking'
+                      ? 'text-white'
+                      : isDarkMode
+                      ? 'text-slate-300'
+                      : 'text-slate-700'
+                  }`}
+                >
+                  {isBangla ? 'স্ট্যাটাস ট্র্যাকিং' : 'Track Status'}
                 </Text>
-
-                {submitResult.prescription?.id ? (
+                {prescriptionsList && prescriptionsList.length > 0 ? (
                   <View
-                    className={`px-4 py-2.5 rounded-xl border mb-6 flex-row items-center gap-2 ${
-                      isDarkMode
-                        ? 'bg-slate-950 border-teal-900/60'
-                        : 'bg-teal-50/80 border-teal-200'
+                    className={`px-1.5 py-0.5 rounded-full ${
+                      activeTab === 'tracking' ? 'bg-white/20' : 'bg-teal-500/20'
                     }`}
                   >
-                    <Text className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                      {isBangla ? 'ট্র্যাকিং আইডি:' : 'Prescription ID:'}
-                    </Text>
-                    <Text className="text-xs font-black text-teal-600 dark:text-teal-400">
-                      {submitResult.prescription.id}
+                    <Text
+                      className={`text-[10px] font-black ${
+                        activeTab === 'tracking' ? 'text-white' : 'text-teal-600 dark:text-teal-400'
+                      }`}
+                    >
+                      {prescriptionsList.length}
                     </Text>
                   </View>
                 ) : null}
+              </TouchableOpacity>
+            </View>
+          )}
 
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={handleReset}
-                  className="w-full bg-[#009688] py-3.5 rounded-xl items-center shadow-md active:scale-98"
+          {/* Body Content */}
+          <ScrollView
+            className="p-5 flex-1"
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              activeTab === 'tracking' ? (
+                <RefreshControl
+                  refreshing={isListFetching}
+                  onRefresh={refetchPrescriptions}
+                  tintColor="#0D9488"
+                />
+              ) : undefined
+            }
+          >
+            {/* 1. Success Submission Screen */}
+            {submitResult && currentRx ? (
+              <View className="items-center py-4 px-1">
+                <View className="w-16 h-16 rounded-full bg-emerald-500/20 items-center justify-center mb-3">
+                  <Ionicons name="checkmark-circle" size={44} color="#10B981" />
+                </View>
+
+                <Text
+                  className={`text-lg sm:text-xl font-black text-center mb-1.5 ${
+                    isDarkMode ? 'text-white' : 'text-slate-900'
+                  }`}
                 >
-                  <Text className="text-white text-sm font-bold">
-                    {isBangla ? 'ঠিক আছে' : 'Done'}
+                  {isBangla ? 'প্রেসক্রিপশন সফলভাবে জমা দেওয়া হয়েছে!' : 'Prescription Submitted!'}
+                </Text>
+
+                <Text className="text-xs sm:text-sm text-center text-slate-500 dark:text-slate-400 leading-relaxed mb-4 px-2">
+                  {submitResult.message ||
+                    (isBangla
+                      ? 'আমাদের ফার্মাসিস্ট পর্যালোচনা করে আপনাকে কোটেশন পাঠাচ্ছেন।'
+                      : 'Our pharmacist is reviewing your prescription and preparing a quotation.')}
+                </Text>
+
+                {/* Status Card */}
+                <View
+                  className={`w-full p-4 rounded-2xl border mb-5 ${
+                    isDarkMode ? 'bg-slate-950 border-teal-900/50' : 'bg-teal-50/70 border-teal-200'
+                  }`}
+                >
+                  {/* Prescription ID & Status Badge */}
+                  <View className="flex-row items-center justify-between pb-3 border-b border-teal-500/20 mb-3">
+                    <View>
+                      <Text className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {isBangla ? 'ট্র্যাকিং টিকিট আইডি' : 'Prescription Ticket ID'}
+                      </Text>
+                      <Text className="text-base font-black text-teal-600 dark:text-teal-400">
+                        #{currentRx.id}
+                      </Text>
+                    </View>
+
+                    <View className="bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 rounded-full flex-row items-center gap-1.5">
+                      <Ionicons name="hourglass-outline" size={13} color="#D97706" />
+                      <Text className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                        {currentRx.statusBn || currentRx.status || 'পর্যালোচনায় রয়েছে'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Review Time & Guidance */}
+                  <View className="flex-row items-center gap-2 mb-2">
+                    <Ionicons name="time-outline" size={16} color="#0D9488" />
+                    <Text className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      {isBangla
+                        ? `আনুমানিক রিভিউ সময়: ${currentRx.estimatedReviewMinutes || 15} মিনিট`
+                        : `Estimated Review Time: ${currentRx.estimatedReviewMinutes || 15} mins`}
+                    </Text>
+                  </View>
+
+                  {currentRx.phone ? (
+                    <View className="flex-row items-center gap-2 mb-2">
+                      <Ionicons name="call-outline" size={16} color="#0D9488" />
+                      <Text className="text-xs text-slate-600 dark:text-slate-400">
+                        {isBangla ? 'যোগাযোগ নম্বর: ' : 'Phone: '}
+                        <Text className="font-bold text-slate-800 dark:text-slate-200">
+                          {currentRx.phone}
+                        </Text>
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {currentRx.deliveryAddress ? (
+                    <View className="flex-row items-start gap-2">
+                      <Ionicons name="location-outline" size={16} color="#0D9488" className="mt-0.5" />
+                      <Text className="text-xs text-slate-600 dark:text-slate-400 flex-1">
+                        {isBangla ? 'ডেলিভারি ঠিকানা: ' : 'Delivery Address: '}
+                        <Text className="font-medium text-slate-800 dark:text-slate-200">
+                          {currentRx.deliveryAddress}
+                        </Text>
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                {/* Actions */}
+                <View className="w-full gap-2.5">
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      setSubmitResult(null);
+                      setActiveTab('tracking');
+                      refetchPrescriptions();
+                    }}
+                    className="w-full bg-[#009688] py-3.5 rounded-xl items-center justify-center flex-row gap-2 shadow-md active:scale-98"
+                  >
+                    <Ionicons name="list-outline" size={18} color="#FFFFFF" />
+                    <Text className="text-white text-sm font-bold">
+                      {isBangla ? 'স্ট্যাটাস ট্র্যাকিং লিস্ট দেখুন' : 'View Tracking List'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={handleResetForm}
+                    className={`w-full py-3 rounded-xl items-center justify-center border ${
+                      isDarkMode
+                        ? 'border-slate-700 bg-slate-800/60'
+                        : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    <Text
+                      className={`text-xs font-bold ${
+                        isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                      }`}
+                    >
+                      {isBangla ? 'আরেকটি প্রেসক্রিপশন জমা দিন' : 'Upload Another Prescription'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : activeTab === 'tracking' ? (
+              /* 2. Status Tracking Screen */
+              <View className="py-2">
+                <View className="flex-row items-center justify-between mb-4">
+                  <Text
+                    className={`text-sm font-bold ${
+                      isDarkMode ? 'text-slate-200' : 'text-slate-800'
+                    }`}
+                  >
+                    {isBangla ? 'আপনার প্রেসক্রিপশন সমূহ' : 'Your Prescriptions'}
                   </Text>
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => refetchPrescriptions()}
+                    className="flex-row items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-500/10"
+                  >
+                    <Ionicons name="refresh" size={13} color="#0D9488" />
+                    <Text className="text-[11px] font-bold text-teal-600 dark:text-teal-400">
+                      {isBangla ? 'রিফ্রেশ' : 'Refresh'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {isListLoading ? (
+                  <View className="py-12 items-center justify-center">
+                    <ActivityIndicator size="small" color="#0D9488" />
+                    <Text className="text-xs text-slate-500 mt-2 font-medium">
+                      {isBangla ? 'প্রেসক্রিপশন লোড হচ্ছে...' : 'Loading prescriptions...'}
+                    </Text>
+                  </View>
+                ) : prescriptionsList && prescriptionsList.length > 0 ? (
+                  <View className="gap-3 pb-6">
+                    {prescriptionsList.map((item, idx) => {
+                      const isApproved =
+                        item.status === 'REVIEWED_BY_PHARMACIST' ||
+                        item.status === 'APPROVED' ||
+                        item.status === 'COMPLETED';
+
+                      return (
+                        <View
+                          key={item.id || `rx-${idx}`}
+                          className={`p-4 rounded-2xl border ${
+                            isDarkMode
+                              ? 'bg-slate-950/70 border-slate-800'
+                              : 'bg-white border-slate-200 shadow-sm'
+                          }`}
+                        >
+                          {/* Prescription Header */}
+                          <View className="flex-row items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800 mb-2.5">
+                            <View className="flex-row items-center gap-2">
+                              <View className="w-7 h-7 rounded-full bg-teal-500/15 items-center justify-center">
+                                <Ionicons name="document-text" size={15} color="#0D9488" />
+                              </View>
+                              <View>
+                                <Text
+                                  className={`text-xs font-black ${
+                                    isDarkMode ? 'text-white' : 'text-slate-900'
+                                  }`}
+                                >
+                                  #{item.id}
+                                </Text>
+                                {item.createdAt ? (
+                                  <Text className="text-[10px] text-slate-400">
+                                    {new Date(item.createdAt).toLocaleDateString(
+                                      isBangla ? 'bn-BD' : 'en-US',
+                                      {
+                                        day: 'numeric',
+                                        month: 'short',
+                                        year: 'numeric',
+                                      }
+                                    )}
+                                  </Text>
+                                ) : null}
+                              </View>
+                            </View>
+
+                            {/* Status Pill */}
+                            <View
+                              className={`px-2.5 py-1 rounded-full flex-row items-center gap-1 border ${
+                                isApproved
+                                  ? 'bg-emerald-500/15 border-emerald-500/30'
+                                  : 'bg-amber-500/15 border-amber-500/30'
+                              }`}
+                            >
+                              <Ionicons
+                                name={isApproved ? 'checkmark-circle' : 'hourglass-outline'}
+                                size={12}
+                                color={isApproved ? '#10B981' : '#D97706'}
+                              />
+                              <Text
+                                className={`text-[10px] font-bold ${
+                                  isApproved
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-amber-600 dark:text-amber-400'
+                                }`}
+                              >
+                                {item.statusBn || item.status || 'পর্যালোচনায় রয়েছে'}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {/* Notes */}
+                          {item.notes ? (
+                            <View className="mb-2">
+                              <Text className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                {isBangla ? 'মন্তব্য: ' : 'Notes: '}
+                                <Text
+                                  className={`text-xs ${
+                                    isDarkMode ? 'text-slate-200' : 'text-slate-700'
+                                  }`}
+                                >
+                                  {item.notes}
+                                </Text>
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          {/* Quoted Medicine Items if available */}
+                          {item.items && item.items.length > 0 ? (
+                            <View
+                              className={`p-2.5 rounded-xl border mt-1 mb-2 ${
+                                isDarkMode
+                                  ? 'bg-slate-900 border-slate-800'
+                                  : 'bg-teal-50/50 border-teal-100'
+                              }`}
+                            >
+                              <Text className="text-[11px] font-bold text-teal-700 dark:text-teal-400 mb-1.5">
+                                {isBangla ? 'ফার্মাসিস্ট কোটেশনকৃত ওষুধ:' : 'Quoted Medicines:'}
+                              </Text>
+                              {item.items.map((med, mIdx) => (
+                                <View
+                                  key={`med-${mIdx}`}
+                                  className="flex-row items-center justify-between py-0.5"
+                                >
+                                  <Text
+                                    className={`text-xs ${
+                                      isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                                    }`}
+                                  >
+                                    • {med.name} ({med.qty}x)
+                                  </Text>
+                                  <Text className="text-xs font-bold text-teal-600 dark:text-teal-400">
+                                    ৳{med.price}
+                                  </Text>
+                                </View>
+                              ))}
+
+                              {item.totalQuoted ? (
+                                <View className="flex-row items-center justify-between pt-1.5 mt-1.5 border-t border-teal-500/20">
+                                  <Text className="text-xs font-black text-slate-900 dark:text-white">
+                                    {isBangla ? 'সর্বমোট মূল্য:' : 'Total Quoted:'}
+                                  </Text>
+                                  <Text className="text-xs font-black text-teal-600 dark:text-teal-400">
+                                    ৳{item.totalQuoted}
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+                          ) : null}
+
+                          {/* Estimated Review Time pill if still pending */}
+                          {!isApproved && item.estimatedReviewMinutes ? (
+                            <View className="flex-row items-center gap-1.5 mt-1">
+                              <Ionicons name="time-outline" size={13} color="#0D9488" />
+                              <Text className="text-[11px] text-teal-600 dark:text-teal-400 font-medium">
+                                {isBangla
+                                  ? `আনুমানিক রিভিউ সময়: ${item.estimatedReviewMinutes} মিনিট`
+                                  : `Review time: ~${item.estimatedReviewMinutes} mins`}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  /* Empty state */
+                  <View className="py-12 items-center justify-center">
+                    <View className="w-14 h-14 rounded-full bg-slate-100 dark:bg-slate-800 items-center justify-center mb-3">
+                      <Ionicons
+                        name="documents-outline"
+                        size={28}
+                        color={isDarkMode ? '#64748B' : '#94A3B8'}
+                      />
+                    </View>
+                    <Text
+                      className={`text-sm font-bold mb-1 ${
+                        isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                      }`}
+                    >
+                      {isBangla ? 'কোনো প্রেসক্রিপশন পাওয়া যায়নি' : 'No Prescriptions Yet'}
+                    </Text>
+                    <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mb-4 max-w-[280px]">
+                      {isBangla
+                        ? 'আপনার প্রেসক্রিপশনের ছবি আপলোড করুন, আমাদের ফার্মাসিস্ট যাচাই করে কোটেশন প্রস্তুত করবেন।'
+                        : 'Upload your doctor prescription to get quotations from licensed pharmacists.'}
+                    </Text>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={() => setActiveTab('upload')}
+                      className="px-5 py-2.5 bg-teal-600 rounded-xl flex-row items-center gap-2"
+                    >
+                      <Ionicons name="cloud-upload" size={15} color="#FFFFFF" />
+                      <Text className="text-xs font-bold text-white">
+                        {isBangla ? 'প্রেসক্রিপশন আপলোড করুন' : 'Upload Prescription'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             ) : (
-              /* Form */
-              <View className="gap-4">
+              /* 3. Prescription Upload Form */
+              <View className="gap-4 pb-4">
                 {/* Error Banner */}
                 {errorMessage ? (
                   <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex-row items-center gap-2">
@@ -408,7 +797,7 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
                         isDarkMode ? 'text-slate-300' : 'text-slate-700'
                       }`}
                     >
-                      {isBangla ? 'মোবাইল নম্বর' : 'Phone Number'}
+                      {isBangla ? 'মোবাইল নম্বর *' : 'Phone Number *'}
                     </Text>
                     <TextInput
                       value={contactNumber}
@@ -463,7 +852,7 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
                     numberOfLines={3}
                     placeholder={
                       isBangla
-                        ? 'কোনো নির্দিষ্ট ব্র্যান্ড বা দিনের পরিমাণ থাকলে লিখুন...'
+                        ? 'যেমন: জরুরি পেটের ব্যথার ওষুধ এবং নাপা এক্সট্রা...'
                         : 'Specify medicine quantity, brand preferences or requirements...'
                     }
                     placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
@@ -488,7 +877,11 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
                   <TextInput
                     value={deliveryAddress}
                     onChangeText={setDeliveryAddress}
-                    placeholder={isBangla ? 'যেমন: বাসা নং, রোড নং, এলাকা' : 'House, Road, Area, City'}
+                    placeholder={
+                      isBangla
+                        ? 'যেমন: বাড়ি ১২, রোড ৫, মিরপুর ১০, ঢাকা'
+                        : 'House 12, Road 5, Mirpur 10, Dhaka'
+                    }
                     placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
                     className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm ${
                       isDarkMode

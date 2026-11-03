@@ -1,11 +1,20 @@
-import React, { useState } from 'react';
-import { View, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, Alert, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
+import { useGetNotificationsQuery } from '../../api/rtk/notificationApi';
+import {
+  registerDevicePushToken,
+  getOrGenerateDeviceToken,
+  displayLocalPushNotification,
+  FCM_STORAGE_KEY,
+  FCM_SYNC_TIME_KEY,
+} from '../../services/pushNotificationService';
+import { storage } from '../../storage/storage';
 
 export interface AppNotification {
   id: string;
@@ -21,7 +30,87 @@ export const NotificationsScreen: React.FC = () => {
   const { isBangla } = useLanguage();
   const navigation = useNavigation<any>();
 
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [deviceToken, setDeviceToken] = useState<string>('');
+  const [lastSyncTime, setLastSyncTime] = useState<string>('');
+  const [isSyncingToken, setIsSyncingToken] = useState(false);
+
+  // Fetch real-time notifications from API
+  const { data: serverData, isLoading, refetch, isFetching } = useGetNotificationsQuery();
+
+  // Load local device push token status
+  const loadDeviceTokenStatus = useCallback(async () => {
+    try {
+      const token = await getOrGenerateDeviceToken();
+      const syncTime = await storage.getItem(FCM_SYNC_TIME_KEY);
+      setDeviceToken(token);
+      if (syncTime) {
+        setLastSyncTime(new Date(syncTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      }
+    } catch {
+      // Ignored
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDeviceTokenStatus();
+  }, [loadDeviceTokenStatus]);
+
+  // Handler to manually sync push token with backend ERP
+  const handleSyncPushToken = async () => {
+    try {
+      setIsSyncingToken(true);
+      const res = await registerDevicePushToken();
+      if (res.success) {
+        setDeviceToken(res.token || '');
+        setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        Alert.alert(
+          isBangla ? 'পুশ টোকেন সফলভাবে নিবন্ধিত' : 'Push Token Registered',
+          isBangla
+            ? `ডিভাইস পুশ টোকেন সফলভাবে ব্যাকএন্ডে রেজিস্টার করা হয়েছে।\n\nপ্ল্যাটফর্ম: ${res.platform || Platform.OS}\nটোকেন: ${(res.token || '').substring(0, 30)}...`
+            : `${res.message}\n\nPlatform: ${res.platform || Platform.OS}\nToken: ${(res.token || '').substring(0, 30)}...`
+        );
+      } else {
+        Alert.alert(
+          isBangla ? 'টোকেন সিঙ্ক ব্যর্থ' : 'Sync Failed',
+          res.message || (isBangla ? 'সার্ভারের সাথে যোগাযোগ করা যায়নি।' : 'Failed to reach backend.')
+        );
+      }
+    } catch (e: any) {
+      Alert.alert(
+        isBangla ? 'ত্রুটি' : 'Error',
+        e?.message || (isBangla ? 'টোকেন রেজিস্ট্রেশন ব্যর্থ হয়েছে।' : 'Error syncing token.')
+      );
+    } finally {
+      setIsSyncingToken(false);
+    }
+  };
+
+  const handleSendTestPushNotification = async () => {
+    try {
+      await displayLocalPushNotification(
+        isBangla ? 'যাদুবাজার অর্ডার ডেলিভারি' : 'JaduBazar Order Alert',
+        isBangla
+          ? 'আপনার অর্ডারটি রাইডার পিক করেছেন! লাইভ ট্র্যাকিং দেখতে ট্যাপ করুন।'
+          : 'Your order has been picked up by the delivery rider! Tap to track live on map.',
+        { orderId: 'JB-1001' }
+      );
+    } catch (e: any) {
+      Alert.alert(isBangla ? 'ত্রুটি' : 'Error', e?.message || 'Could not display notification');
+    }
+  };
+
+  // Format server notifications or fallback
+  const rawNotifications = serverData?.notifications || serverData?.data || [];
+  const notifications: AppNotification[] = Array.isArray(rawNotifications) && rawNotifications.length > 0
+    ? rawNotifications.map((it: any, idx: number) => ({
+        id: it.id || it._id || String(idx),
+        title: it.title || (isBangla ? 'অর্ডার নোটিফিকেশন' : 'Order Notification'),
+        time: it.time || (it.createdAt ? new Date(it.createdAt).toLocaleDateString() : 'Just now'),
+        message: it.message || it.body || '',
+        icon: it.type === 'order' ? 'cube-outline' : it.type === 'promo' ? 'pricetag-outline' : 'notifications-outline',
+        isRead: !!it.isRead,
+      }))
+    : [];
 
   return (
     <View className={`flex-1 ${isDarkMode ? 'bg-slate-900' : 'bg-slate-50'}`}>
@@ -30,6 +119,17 @@ export const NotificationsScreen: React.FC = () => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 110 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isFetching}
+            onRefresh={() => {
+              refetch();
+              loadDeviceTokenStatus();
+            }}
+            colors={['#F59E0B']}
+            tintColor="#F59E0B"
+          />
+        }
       >
         {/* Top Sub-Header */}
         <View
@@ -86,9 +186,16 @@ export const NotificationsScreen: React.FC = () => {
 
         {/* Notifications List / Empty State */}
         <View className="p-4">
-          {notifications.length === 0 ? (
+          {isLoading ? (
+            <View className="py-12 items-center justify-center">
+              <ActivityIndicator size="large" color="#F59E0B" />
+              <Text className="text-xs text-slate-400 mt-2">
+                {isBangla ? 'নোটিফিকেশন লোড হচ্ছে...' : 'Loading notifications...'}
+              </Text>
+            </View>
+          ) : notifications.length === 0 ? (
             <View
-              className={`p-8 rounded-3xl items-center justify-center border mt-4 text-center ${
+              className={`p-8 rounded-3xl items-center justify-center border mt-2 text-center ${
                 isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
               }`}
             >

@@ -33,6 +33,9 @@ export interface PharmacyProductItem {
   specBadge: string;
   discountBadge?: string;
   categoryName: string;
+  prescriptionRequired?: boolean;
+  requiresPrescription?: boolean;
+  specifications?: any;
 }
 
 export interface PharmacySectionData {
@@ -93,12 +96,23 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
   };
 
   const handleAddToCart = (prod: PharmacyProductItem) => {
+    const isRxReq = Boolean(
+      prod.prescriptionRequired ||
+      prod.requiresPrescription ||
+      prod.specBadge?.toLowerCase().includes('prescription') ||
+      prod.specBadge?.toLowerCase().includes('rx')
+    );
+
     const added = cartStore.addItem({
       id: prod.id,
       name: prod.defaultTitle,
       price: prod.price,
       originalPrice: prod.oldPrice,
       image: prod.imageUrl || '',
+      category: 'pharmacy',
+      prescriptionRequired: isRxReq,
+      requiresPrescription: isRxReq,
+      specifications: prod.specifications,
     });
 
     if (!added) return;
@@ -410,6 +424,21 @@ export const PharmacyProductSections: React.FC<PharmacyProductSectionsProps> = (
     categoryName: typeof p.categoryName === 'object' && p.categoryName
       ? String((p.categoryName as any).name || 'Pharmacy')
       : String(p.categoryName || 'Pharmacy'),
+    prescriptionRequired: Boolean(
+      p.prescriptionRequired ||
+      p.requiresPrescription ||
+      (p as any).isRx ||
+      (p as any).specifications?.RequiresPrescription === 'Yes' ||
+      (p as any).specifications?.requiresPrescription === true
+    ),
+    requiresPrescription: Boolean(
+      p.prescriptionRequired ||
+      p.requiresPrescription ||
+      (p as any).isRx ||
+      (p as any).specifications?.RequiresPrescription === 'Yes' ||
+      (p as any).specifications?.requiresPrescription === true
+    ),
+    specifications: (p as any).specifications,
   });
 
   const rawSections: PharmacySectionData[] = [];

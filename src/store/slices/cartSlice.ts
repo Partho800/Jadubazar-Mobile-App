@@ -14,6 +14,11 @@ export interface CartItem {
   quantity: number;
   selectedColor?: string;
   selectedSize?: string;
+  category?: string;
+  prescriptionRequired?: boolean;
+  requiresPrescription?: boolean;
+  isRx?: boolean;
+  specifications?: any;
 }
 
 export interface CartState {

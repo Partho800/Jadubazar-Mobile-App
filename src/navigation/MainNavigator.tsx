@@ -8,6 +8,7 @@ import { LiveTrackingMapScreen } from '../screens/Orders/LiveTrackingMapScreen';
 import { OrdersScreen } from '../screens/Orders/OrdersScreen';
 import { WishlistScreen } from '../screens/Wishlist/WishlistScreen';
 import { ProfileScreen } from '../screens/Profile/ProfileScreen';
+import { NotificationsScreen } from '../screens/Notifications/NotificationsScreen';
 import { LoginScreen } from '../screens/Auth/Login/LoginScreen';
 import { RegisterScreen } from '../screens/Auth/Register/RegisterScreen';
 import { ForgotPasswordScreen } from '../screens/Auth/ForgotPassword/ForgotPasswordScreen';
@@ -49,6 +50,10 @@ export const MainNavigator: React.FC = () => {
       
       <Stack.Screen name="ProfileTab" component={ProfileScreen} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
+      
+      <Stack.Screen name="NotificationsTab" component={NotificationsScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="NotificationsScreen" component={NotificationsScreen} />
     </Stack.Navigator>
   );
 };

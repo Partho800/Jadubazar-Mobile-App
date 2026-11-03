@@ -6,6 +6,7 @@
     "@expo/metro-runtime": "~58.0.15",
     "@expo/vector-icons": "^15.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-google-signin/google-signin": "^17.0.0",
     "@react-navigation/bottom-tabs": "^7.18.18",
     "@react-navigation/native": "^7.3.18",
     "@react-navigation/native-stack": "^7.19.1",
@@ -20,6 +21,7 @@
     "expo-image-picker": "~58.0.10",
     "expo-linear-gradient": "~58.0.3",
     "expo-location": "~58.0.19",
+    "expo-notifications": "~58.1.7",
     "expo-print": "~58.0.8",
     "expo-sharing": "~58.0.21",
     "expo-status-bar": "~58.0.4",
@@ -52,8 +54,8 @@
     "dev": "expo start",
     "dev:lan": "expo start --lan",
     "tunnel": "expo start --tunnel",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "postinstall": "node -e \"const fs=require('fs'); const src='node_modules/lightningcss-win32-x64-msvc/lightningcss.win32-x64-msvc.node'; const dest='node_modules/react-native-css-interop/node_modules/lightningcss/lightningcss.win32-x64-msvc.node'; if(fs.existsSync(src) && fs.existsSync('node_modules/react-native-css-interop/node_modules/lightningcss')) { try { fs.copyFileSync(src, dest); } catch(e){} }\""
   },
   "private": true

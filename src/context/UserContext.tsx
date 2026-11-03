@@ -5,6 +5,7 @@ import { authService } from '../api/services/auth.service';
 import { store } from '../store';
 import { setCredentials, updateProfile as rtkUpdateProfile, logoutUser as rtkLogoutUser } from '../store/slices/authSlice';
 import { notificationApi } from '../api/rtk/notificationApi';
+import { registerDevicePushToken } from '../services/pushNotificationService';
 
 export interface UserProfile {
   id: string;
@@ -137,17 +138,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
             });
 
             // Auto-register device push token to backend ERP
-            try {
-              const devToken = `app_client_${Platform.OS}_${(parsed.phone || parsed.id || Date.now()).toString()}`;
-              store.dispatch(
-                notificationApi.endpoints.registerPushToken.initiate({
-                  fcmToken: devToken,
-                  platform: Platform.OS === 'ios' ? 'ios' : 'android',
-                })
-              );
-            } catch (e) {
-              // Ignore background token sync errors
-            }
+            registerDevicePushToken().catch((e) => {
+              console.warn('[UserContext] Auto push token registration skipped:', e);
+            });
           }
         }
       } catch (e) {
@@ -355,17 +348,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Auto-register device push token to backend ERP upon login
-    try {
-      const devToken = `app_client_${Platform.OS}_${(newUser.phone || newUser.id || Date.now()).toString()}`;
-      store.dispatch(
-        notificationApi.endpoints.registerPushToken.initiate({
-          fcmToken: devToken,
-          platform: Platform.OS === 'ios' ? 'ios' : 'android',
-        })
-      );
-    } catch (e) {
+    registerDevicePushToken().catch((e) => {
       console.warn('[UserContext] Auto push token registration skipped:', e);
-    }
+    });
   }, []);
 
   const logoutUser = useCallback(async () => {

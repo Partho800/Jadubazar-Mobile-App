@@ -18,6 +18,19 @@ export interface RegisterPushTokenResponse {
   platform?: string;
 }
 
+export interface AppNotificationItem {
+  id?: string;
+  _id?: string;
+  title?: string;
+  message?: string;
+  body?: string;
+  time?: string;
+  createdAt?: string;
+  type?: string;
+  isRead?: boolean;
+  data?: any;
+}
+
 export const notificationApi = baseApi.injectEndpoints({
   overrideExisting: true,
   endpoints: (builder) => ({
@@ -30,8 +43,17 @@ export const notificationApi = baseApi.injectEndpoints({
           platform: body.platform || 'android',
         },
       }),
+      invalidatesTags: ['Notifications'],
+    }),
+
+    getNotifications: builder.query<{ success: boolean; notifications?: AppNotificationItem[]; data?: AppNotificationItem[] }, void>({
+      query: () => ({
+        url: API_ENDPOINTS.NOTIFICATIONS.BASE,
+        method: 'GET',
+      }),
+      providesTags: ['Notifications'],
     }),
   }),
 });
 
-export const { useRegisterPushTokenMutation } = notificationApi;
+export const { useRegisterPushTokenMutation, useGetNotificationsQuery, useLazyGetNotificationsQuery } = notificationApi;

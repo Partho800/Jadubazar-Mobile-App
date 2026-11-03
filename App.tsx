@@ -14,6 +14,10 @@ import { AppNavigator } from './src/navigation/AppNavigator';
 import { navigationRef } from './src/navigation/navigationRef';
 
 import { requestAppStartupPermissions } from './src/utils/permissionHelper';
+import {
+  initializePushNotificationChannels,
+  setupNotificationListeners,
+} from './src/services/pushNotificationService';
 
 import { Provider } from 'react-redux';
 import { store } from './src/store';
@@ -21,6 +25,8 @@ import { store } from './src/store';
 export default function App() {
   React.useEffect(() => {
     requestAppStartupPermissions();
+    initializePushNotificationChannels();
+    setupNotificationListeners();
   }, []);
 
   const [fontsLoaded, fontError] = useFonts({

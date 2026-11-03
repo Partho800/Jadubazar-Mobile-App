@@ -13,6 +13,11 @@ export interface CartItem {
   quantity: number;
   selectedColor?: string;
   selectedSize?: string;
+  category?: string;
+  prescriptionRequired?: boolean;
+  requiresPrescription?: boolean;
+  isRx?: boolean;
+  specifications?: any;
 }
 
 const STORAGE_KEY = 'cart_items';

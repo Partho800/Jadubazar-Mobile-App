@@ -9,6 +9,7 @@ import {
   PharmacyGeneric,
   PharmacyGroup,
   PharmacyPageFeed,
+  PrescriptionRecord,
   PrescriptionSubmitPayload,
   PrescriptionSubmitResponse,
   pharmacyService,
@@ -84,20 +85,47 @@ export const pharmacyApi = baseApi.injectEndpoints({
     }),
 
     submitPrescription: builder.mutation<PrescriptionSubmitResponse, PrescriptionSubmitPayload>({
-      query: (payload) => ({
-        url: API_ENDPOINTS.CATALOG.PHARMACY.PRESCRIPTIONS,
-        method: 'POST',
-        body: {
-          patientName: payload.patientName?.trim() || undefined,
-          patientAge: payload.patientAge || undefined,
-          fileUrl: payload.fileUrl || payload.image || undefined,
-          image: payload.image || payload.fileUrl || undefined,
-          notes: payload.notes?.trim() || undefined,
-          contactNumber: payload.contactNumber?.trim() || undefined,
-          deliveryAddress: payload.deliveryAddress?.trim() || undefined,
-        },
+      query: (payload) => {
+        const img = payload.imageUrl || payload.fileUrl || payload.image;
+        const phone = payload.phone || payload.contactNumber;
+        return {
+          url: API_ENDPOINTS.PRESCRIPTIONS.BASE,
+          method: 'POST',
+          body: {
+            imageUrl: img,
+            fileUrl: img,
+            notes: payload.notes?.trim() || '',
+            deliveryAddress: payload.deliveryAddress?.trim() || '',
+            phone: phone?.trim() || undefined,
+            contactNumber: phone?.trim() || undefined,
+            patientName: payload.patientName?.trim() || undefined,
+            patientAge: payload.patientAge || undefined,
+          },
+        };
+      },
+      transformResponse: (res: any): PrescriptionSubmitResponse => {
+        const record = res?.data || res?.prescription;
+        return {
+          success: Boolean(res?.success),
+          message: res?.message || 'প্রেসক্রিপশন সফলভাবে জমা দেওয়া হয়েছে।',
+          data: record,
+          prescription: record,
+        };
+      },
+      invalidatesTags: ['Prescriptions', 'Orders'],
+    }),
+
+    getPrescriptions: builder.query<PrescriptionRecord[], void>({
+      query: () => ({
+        url: API_ENDPOINTS.PRESCRIPTIONS.BASE,
+        method: 'GET',
       }),
-      invalidatesTags: ['Orders'],
+      transformResponse: (res: any): PrescriptionRecord[] => {
+        if (Array.isArray(res?.data)) return res.data;
+        if (Array.isArray(res)) return res;
+        return [];
+      },
+      providesTags: ['Prescriptions'],
     }),
   }),
 });
@@ -109,4 +137,5 @@ export const {
   useGetPharmacyGroupsQuery,
   useGetPharmacyPageFeedQuery,
   useSubmitPrescriptionMutation,
+  useGetPrescriptionsQuery,
 } = pharmacyApi;

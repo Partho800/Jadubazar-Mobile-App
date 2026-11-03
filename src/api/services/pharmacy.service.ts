@@ -160,29 +160,46 @@ export interface PharmacyServiceItem {
   icon?: string;
 }
 
+export interface PrescriptionQuotedItem {
+  name: string;
+  qty: number;
+  price: number;
+}
+
+export interface PrescriptionRecord {
+  id: string;
+  clientId?: string;
+  customerName?: string;
+  phone?: string;
+  imageUrl?: string;
+  fileUrl?: string;
+  notes?: string;
+  deliveryAddress?: string;
+  status: string;
+  statusBn?: string;
+  estimatedReviewMinutes?: number;
+  createdAt?: string;
+  items?: PrescriptionQuotedItem[];
+  totalQuoted?: number;
+}
+
 export interface PrescriptionSubmitPayload {
-  patientName?: string;
-  patientAge?: string | number;
+  imageUrl?: string;
   fileUrl?: string;
   image?: string;
   notes?: string;
-  contactNumber?: string;
   deliveryAddress?: string;
+  phone?: string;
+  contactNumber?: string;
+  patientName?: string;
+  patientAge?: string | number;
 }
 
 export interface PrescriptionSubmitResponse {
   success: boolean;
   message: string;
-  prescription?: {
-    id: string;
-    clientId: string;
-    patientName?: string;
-    patientAge?: any;
-    fileUrl?: string;
-    notes?: string;
-    status: string;
-    submittedAt: string;
-  };
+  data?: PrescriptionRecord;
+  prescription?: PrescriptionRecord;
   error?: string;
 }
 
@@ -258,7 +275,21 @@ function mapProduct(item: any, idx: number): PharmacyProduct {
       ? String(item.category.slug || item.categorySlug || '')
       : (item.categorySlug || (typeof item.category === 'string' ? item.category : '')),
     inStock: item.inStock !== false,
-    prescriptionRequired: Boolean(item.prescriptionRequired || item.isRx),
+    prescriptionRequired: Boolean(
+      item.prescriptionRequired ||
+      item.requiresPrescription ||
+      item.isRx ||
+      item.specifications?.RequiresPrescription === 'Yes' ||
+      item.specifications?.requiresPrescription === true
+    ),
+    requiresPrescription: Boolean(
+      item.prescriptionRequired ||
+      item.requiresPrescription ||
+      item.isRx ||
+      item.specifications?.RequiresPrescription === 'Yes' ||
+      item.specifications?.requiresPrescription === true
+    ),
+    specifications: item.specifications,
     description: item.description,
     descriptionBn: item.descriptionBn,
   };
@@ -505,22 +536,26 @@ export const pharmacyService = {
   },
 
   /**
-   * Submit Prescription to POST /api/ecommerce/pharmacy/prescriptions
+   * Submit Doctor Prescription (POST /api/ecommerce/prescriptions)
    */
   async submitPrescription(payload: PrescriptionSubmitPayload): Promise<PrescriptionSubmitResponse> {
     try {
+      const img = payload.imageUrl || payload.fileUrl || payload.image;
+      const phone = payload.phone || payload.contactNumber;
+
       const body = {
+        imageUrl: img,
+        fileUrl: img,
+        notes: payload.notes?.trim() || '',
+        deliveryAddress: payload.deliveryAddress?.trim() || '',
+        phone: phone?.trim() || undefined,
+        contactNumber: phone?.trim() || undefined,
         patientName: payload.patientName?.trim() || undefined,
         patientAge: payload.patientAge || undefined,
-        fileUrl: payload.fileUrl || payload.image || undefined,
-        image: payload.image || payload.fileUrl || undefined,
-        notes: payload.notes?.trim() || undefined,
-        contactNumber: payload.contactNumber?.trim() || undefined,
-        deliveryAddress: payload.deliveryAddress?.trim() || undefined,
       };
 
-      const res = await apiRequest<PrescriptionSubmitResponse>(
-        API_ENDPOINTS.CATALOG.PHARMACY.PRESCRIPTIONS,
+      const res = await apiRequest<any>(
+        API_ENDPOINTS.PRESCRIPTIONS.BASE,
         {
           method: 'POST',
           body,
@@ -528,10 +563,37 @@ export const pharmacyService = {
         }
       );
 
-      return res;
+      const record: PrescriptionRecord | undefined = res?.data || res?.prescription;
+      return {
+        success: Boolean(res?.success),
+        message: res?.message || 'প্রেসক্রিপশন সফলভাবে জমা দেওয়া হয়েছে।',
+        data: record,
+        prescription: record,
+      };
     } catch (err: any) {
       console.warn('[pharmacyService.submitPrescription] Error:', err);
       throw err;
+    }
+  },
+
+  /**
+   * List Customer Submitted Prescriptions (GET /api/ecommerce/prescriptions)
+   */
+  async getPrescriptions(): Promise<PrescriptionRecord[]> {
+    try {
+      const res = await apiRequest<any>(
+        API_ENDPOINTS.PRESCRIPTIONS.BASE,
+        {
+          method: 'GET',
+          requiresAuth: true,
+        }
+      );
+      if (Array.isArray(res?.data)) return res.data;
+      if (Array.isArray(res)) return res;
+      return [];
+    } catch (err: any) {
+      console.warn('[pharmacyService.getPrescriptions] Error:', err);
+      return [];
     }
   },
 

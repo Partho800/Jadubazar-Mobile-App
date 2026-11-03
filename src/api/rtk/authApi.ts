@@ -21,6 +21,15 @@ export interface RegisterRequest {
   password?: string;
 }
 
+export interface GoogleAuthRequest {
+  email?: string;
+  name?: string;
+  image?: string;
+  googleId?: string;
+  phone?: string;
+  idToken?: string;
+}
+
 export interface AuthResponse {
   success: boolean;
   token?: string;
@@ -104,6 +113,37 @@ export const authApi = baseApi.injectEndpoints({
           if (data?.token) {
             await storage.setItem('auth_token', data.token);
             const userObj = data.user || data.data?.user || data.data?.customer || data.customer;
+            if (userObj) {
+              await storage.setItem('auth_user', JSON.stringify(userObj));
+            }
+          }
+        } catch (e) {}
+      },
+    }),
+
+    googleAuth: builder.mutation<AuthResponse, GoogleAuthRequest>({
+      query: (payload) => ({
+        url: API_ENDPOINTS.AUTH.GOOGLE,
+        method: 'POST',
+        body: payload,
+      }),
+      transformResponse: (response: any) => {
+        const token = response?.token || response?.data?.token;
+        const user = response?.client || response?.user || response?.data?.user || response?.data?.client || response?.data?.customer || response?.customer || response?.data;
+        return {
+          ...response,
+          token,
+          user,
+          client: response?.client,
+        };
+      },
+      invalidatesTags: ['User'],
+      async onQueryStarted(arg, { queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          if (data?.token) {
+            await storage.setItem('auth_token', data.token);
+            const userObj = data.client || data.user || data.data?.client || data.data?.user;
             if (userObj) {
               await storage.setItem('auth_user', JSON.stringify(userObj));
             }
@@ -275,6 +315,7 @@ export const {
   useCheckConnectionQuery,
   useLoginMutation,
   useRegisterMutation,
+  useGoogleAuthMutation,
   useGetMeQuery,
   useLazyGetMeQuery,
   useUpdateProfileMutation,

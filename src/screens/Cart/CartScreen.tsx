@@ -30,7 +30,6 @@ export const CartScreen: React.FC = () => {
   const { openMenuDrawer } = useMenuDrawer();
 
   const [cartItems, setCartItems] = useState<CartItem[]>(cartStore.getItems());
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [appliedDiscount, setAppliedDiscount] = useState<number>(0);
 
   // Sync with cartStore
@@ -42,7 +41,6 @@ export const CartScreen: React.FC = () => {
     }));
 
     setCartItems(sanitizedItems);
-    setSelectedIds(sanitizedItems.map((i) => i.id));
 
     return cartStore.subscribe(() => {
       const currentItems = cartStore.getItems().map((item) => ({
@@ -50,37 +48,19 @@ export const CartScreen: React.FC = () => {
         image: resolveImageUrl(item.image) || '',
       }));
       setCartItems(currentItems);
-      setSelectedIds((prev) => prev.filter((id) => currentItems.some((item) => item.id === id)));
     });
   }, []);
 
   const totalItemCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
 
-  const subtotal = cartItems
-    .filter((item) => selectedIds.includes(item.id))
-    .reduce((acc, item) => acc + item.price * item.quantity, 0);
+  // All items in cart are automatically selected
+  const subtotal = cartItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
   const deliveryCharge = subtotal >= 1000 || subtotal === 0 ? 0 : 45;
   const remainingForFreeDelivery = Math.max(0, 1000 - subtotal);
   const freeDeliveryPercent = Math.min(100, Math.round((subtotal / 1000) * 100));
 
   const grandTotal = Math.max(0, subtotal + deliveryCharge - appliedDiscount);
-
-  const handleToggleSelectAll = () => {
-    if (selectedIds.length === cartItems.length) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(cartItems.map((i) => i.id));
-    }
-  };
-
-  const handleToggleItemSelect = (id: string) => {
-    if (selectedIds.includes(id)) {
-      setSelectedIds(selectedIds.filter((i) => i !== id));
-    } else {
-      setSelectedIds([...selectedIds, id]);
-    }
-  };
 
   const handleClearAll = () => {
     Alert.alert(
@@ -108,17 +88,17 @@ export const CartScreen: React.FC = () => {
       return;
     }
 
-    if (selectedIds.length === 0) {
+    if (cartItems.length === 0) {
       Alert.alert(
-        isBangla ? 'পণ্য সিলেক্ট করুন' : 'No Items Selected',
-        isBangla ? 'চেকআউট করতে অন্তত ১টি পণ্য সিলেক্ট করুন।' : 'Please select at least 1 item to proceed to checkout.'
+        isBangla ? 'ব্যাগ খালি' : 'Bag Empty',
+        isBangla ? 'চেকআউট করতে অন্তত ১টি পণ্য ব্যাগে যোগ করুন।' : 'Please add at least 1 item to proceed to checkout.'
       );
       return;
     }
 
     try {
       validateCart({
-        items: cartItems.filter((i) => selectedIds.includes(i.id)).map((i) => ({
+        items: cartItems.map((i) => ({
           id: i.id,
           quantity: i.quantity,
           price: i.price,
@@ -146,7 +126,7 @@ export const CartScreen: React.FC = () => {
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingTop: 12,
-          paddingBottom: Platform.OS === 'ios' ? 180 : 160,
+          paddingBottom: Platform.OS === 'ios' ? 220 : 200,
         }}
       >
         {/* 2. Top Title & Header Row */}
@@ -191,127 +171,12 @@ export const CartScreen: React.FC = () => {
           )}
         </View>
 
-        {/* 3. Free Delivery Progress Tracker */}
-        <View
-          style={{
-            backgroundColor: `${activeCategoryColor}12`,
-            borderColor: `${activeCategoryColor}30`,
-          }}
-          className="border rounded-2xl p-3.5 mb-4"
-        >
-          <View className="flex-row items-center justify-between mb-2">
-            <View className="flex-row items-center gap-1.5 flex-1 mr-2">
-              <Ionicons name="car-outline" size={17} color={activeCategoryColor} />
-              <Text
-                className={`text-xs font-semibold flex-1 ${
-                  isDarkMode ? 'text-slate-200' : 'text-slate-700'
-                }`}
-              >
-                {remainingForFreeDelivery > 0 ? (
-                  isBangla ? (
-                    <>
-                      ফ্রি ডেলিভারির জন্য আরও{' '}
-                      <Text style={{ color: activeCategoryColor }} className="font-black">
-                        ৳{remainingForFreeDelivery}
-                      </Text>{' '}
-                      যোগ করুন!
-                    </>
-                  ) : (
-                    <>
-                      Add{' '}
-                      <Text style={{ color: activeCategoryColor }} className="font-black">
-                        ৳{remainingForFreeDelivery}
-                      </Text>{' '}
-                      more for{' '}
-                      <Text style={{ color: activeCategoryColor }} className="font-black">
-                        FREE Delivery!
-                      </Text>
-                    </>
-                  )
-                ) : (
-                  <Text style={{ color: activeCategoryColor }} className="font-black">
-                    {t('freeDeliveryUnlocked')}
-                  </Text>
-                )}
-              </Text>
-            </View>
-            <Text style={{ color: activeCategoryColor }} className="text-xs font-black">
-              {freeDeliveryPercent}%
-            </Text>
-          </View>
-
-          {/* Progress bar line */}
-          <View
-            style={{ backgroundColor: `${activeCategoryColor}25` }}
-            className="h-2 rounded-full overflow-hidden"
-          >
-            <View
-              style={{
-                width: `${freeDeliveryPercent}%`,
-                backgroundColor: activeCategoryColor,
-              }}
-              className="h-full rounded-full"
-            />
-          </View>
-        </View>
-
         {cartItems.length === 0 ? (
           /* EMPTY CART VIEW */
           <EmptyBagCard />
         ) : (
           <>
-            {/* 4. Select All Items Card */}
-            <View
-              className={`p-3.5 px-4 rounded-2xl border mb-3.5 shadow-sm flex-row items-center justify-between ${
-                isDarkMode
-                  ? 'bg-slate-900 border-slate-800 shadow-black/30'
-                  : 'bg-white border-slate-200/80 shadow-slate-200/50'
-              }`}
-            >
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={handleToggleSelectAll}
-                className="flex-row items-center gap-2.5 flex-1"
-              >
-                <View
-                  style={{
-                    backgroundColor:
-                      selectedIds.length === cartItems.length
-                        ? activeCategoryColor
-                        : 'transparent',
-                    borderColor:
-                      selectedIds.length === cartItems.length
-                        ? activeCategoryColor
-                        : isDarkMode
-                        ? '#475569'
-                        : '#CBD5E1',
-                  }}
-                  className="w-5 h-5 rounded-md border-2 items-center justify-center"
-                >
-                  {selectedIds.length === cartItems.length && (
-                    <Ionicons name="checkmark" size={13} color="#FFFFFF" />
-                  )}
-                </View>
-                <Text
-                  className={`text-sm font-black ${
-                    isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                  }`}
-                >
-                  {t('selectAllItems')}
-                </Text>
-              </TouchableOpacity>
-
-              <View
-                style={{ backgroundColor: `${activeCategoryColor}15` }}
-                className="px-2.5 py-1 rounded-full"
-              >
-                <Text style={{ color: activeCategoryColor }} className="text-xs font-black">
-                  {selectedIds.length} / {cartItems.length} {t('selectedCount')}
-                </Text>
-              </View>
-            </View>
-
-            {/* 5. Category Grouped Items Card */}
+            {/* 4. Category Grouped Items Card */}
             <View
               className={`p-3.5 rounded-2xl border mb-4 shadow-sm ${
                 isDarkMode
@@ -332,57 +197,20 @@ export const CartScreen: React.FC = () => {
                       isDarkMode ? 'text-slate-100' : 'text-slate-900'
                     }`}
                   >
-                    {isBangla ? 'গ্রোসারী প্রয়োজনীয় পণ্য' : 'Grocery Essentials'}
+                    {isBangla ? 'ব্যাগ আইটেম' : 'Bag Items'}
                   </Text>
                   <View
                     style={{ backgroundColor: activeCategoryColor }}
-                    className="px-1.5 py-0.2 rounded-md"
+                    className="px-2 py-0.5 rounded-full"
                   >
                     <Text className="text-[10px] font-black text-white">{cartItems.length}</Text>
                   </View>
                 </View>
-
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handleToggleSelectAll}
-                  className="flex-row items-center gap-1.5"
-                >
-                  <View
-                    style={{
-                      backgroundColor:
-                        selectedIds.length === cartItems.length
-                          ? activeCategoryColor
-                          : 'transparent',
-                      borderColor:
-                        selectedIds.length === cartItems.length
-                          ? activeCategoryColor
-                          : isDarkMode
-                          ? '#475569'
-                          : '#CBD5E1',
-                    }}
-                    className="w-4 h-4 rounded border items-center justify-center"
-                  >
-                    {selectedIds.length === cartItems.length && (
-                      <Ionicons name="checkmark" size={10} color="#FFFFFF" />
-                    )}
-                  </View>
-                  <Text
-                    className={`text-xs font-bold ${
-                      isDarkMode ? 'text-slate-300' : 'text-slate-700'
-                    }`}
-                  >
-                    {selectedIds.length === cartItems.length
-                      ? t('deselectAll')
-                      : t('selectAllItems')}
-                  </Text>
-                </TouchableOpacity>
               </View>
 
               {/* Items List Inside Group */}
               <View className="gap-2.5">
                 {cartItems.map((item) => {
-                  const isSelected = selectedIds.includes(item.id);
-
                   return (
                     <View
                       key={item.id}
@@ -392,27 +220,7 @@ export const CartScreen: React.FC = () => {
                           : 'bg-slate-50/70 border-slate-100'
                       }`}
                     >
-                      {/* Left Item Checkbox */}
-                      <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={() => handleToggleItemSelect(item.id)}
-                        className="mr-2.5 py-2"
-                      >
-                        <View
-                          style={{
-                            backgroundColor: isSelected ? activeCategoryColor : 'transparent',
-                            borderColor: isSelected
-                              ? activeCategoryColor
-                              : isDarkMode
-                              ? '#475569'
-                              : '#CBD5E1',
-                          }}
-                          className="w-5 h-5 rounded-md border-2 items-center justify-center"
-                        >
-                          {isSelected && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
-                        </View>
-                      </TouchableOpacity>
-
+                      {/* Product Thumbnail */}
                       <View
                         className={`w-16 h-16 rounded-xl overflow-hidden relative mr-3 border items-center justify-center ${
                           isDarkMode
@@ -438,12 +246,12 @@ export const CartScreen: React.FC = () => {
                           className="absolute bottom-0 left-0 right-0 py-0.5 items-center"
                         >
                           <Text className="text-[8px] font-black text-white tracking-widest uppercase">
-                            {t('grocery')}
+                            {item.category || t('grocery')}
                           </Text>
                         </View>
                       </View>
 
-                      {/* Right Item Content Info */}
+                      {/* Item Content Info */}
                       <View className="flex-1">
                         <View className="flex-row items-start justify-between">
                           <View className="flex-1 mr-2">
@@ -455,24 +263,28 @@ export const CartScreen: React.FC = () => {
                             >
                               {item.name}
                             </Text>
-                            <Text
-                              className={`text-[10px] font-semibold mt-0.5 ${
-                                isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                              }`}
-                            >
-                              Pusti • 2 kg
-                            </Text>
+                            {item.selectedSize || item.selectedColor ? (
+                              <Text
+                                className={`text-[10px] font-semibold mt-0.5 ${
+                                  isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                                }`}
+                              >
+                                {[item.selectedSize, item.selectedColor].filter(Boolean).join(' • ')}
+                              </Text>
+                            ) : null}
                           </View>
 
+                          {/* Delete / Remove Option beside each item */}
                           <TouchableOpacity
                             activeOpacity={0.7}
                             onPress={() => cartStore.removeItem(item.id)}
-                            className="p-1 rounded-full active:bg-slate-200 dark:active:bg-slate-800"
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            className="w-7 h-7 rounded-full items-center justify-center bg-rose-500/10 active:bg-rose-500/20"
                           >
                             <Ionicons
                               name="trash-outline"
-                              size={16}
-                              color={isDarkMode ? '#64748B' : '#94A3B8'}
+                              size={15}
+                              color="#EF4444"
                             />
                           </TouchableOpacity>
                         </View>
@@ -543,7 +355,7 @@ export const CartScreen: React.FC = () => {
               </View>
             </View>
 
-            {/* 6. ORDER SUMMARY Card */}
+            {/* 5. ORDER SUMMARY Card */}
             <View
               className={`p-4 rounded-2xl border mb-4 shadow-sm ${
                 isDarkMode
@@ -623,11 +435,11 @@ export const CartScreen: React.FC = () => {
         )}
       </ScrollView>
 
-      {/* 7. Sticky Bottom Checkout Bar */}
+      {/* 6. Sticky Bottom Checkout Bar */}
       {cartItems.length > 0 && (
         <View
           style={{
-            bottom: Platform.OS === 'ios' ? 88 : 80,
+            bottom: Platform.OS === 'ios' ? 98 : 90,
           }}
           className={`absolute left-3 right-3 rounded-2xl flex-row items-center justify-between px-4 py-3 border shadow-xl z-50 ${
             isDarkMode
@@ -637,7 +449,7 @@ export const CartScreen: React.FC = () => {
         >
           <View className="flex-1 mr-2">
             <Text className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-              {t('grandTotalHeader')} ({selectedIds.length} {t('items')})
+              {t('grandTotalHeader')} ({totalItemCount} {t('items')})
             </Text>
             <Text style={{ color: activeCategoryColor }} className="text-lg font-black mt-0.5">
               ৳{grandTotal}

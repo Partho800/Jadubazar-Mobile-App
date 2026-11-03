@@ -265,11 +265,11 @@ export const CheckoutScreen: React.FC = () => {
     }
   }, [activeCategory, isBangla]);
 
-  // Mandatory Doctor Prescription strictly for Pharmacy orders
+  // Pharmacy orders detection
   const isPharmacyOrder = useMemo(() => {
     return (
       activeCategory === 'pharmacy' ||
-      cartItems.some(
+      selectedItems.some(
         (i: any) =>
           i.category === 'pharmacy' ||
           i.category?.toLowerCase() === 'pharmacy' ||
@@ -277,7 +277,27 @@ export const CheckoutScreen: React.FC = () => {
           String(i.id).toLowerCase().includes('med-')
       )
     );
-  }, [activeCategory, cartItems]);
+  }, [activeCategory, selectedItems]);
+
+  // Identify specific items in cart that require prescription as per API result
+  const rxRequiredItems = useMemo(() => {
+    if (!isPharmacyOrder) return [];
+    return selectedItems.filter((i: any) => {
+      return Boolean(
+        i.prescriptionRequired === true ||
+        i.requiresPrescription === true ||
+        i.isRx === true ||
+        i.specifications?.RequiresPrescription === 'Yes' ||
+        i.specifications?.requiresPrescription === true ||
+        (i as any).requires_prescription === true
+      );
+    });
+  }, [isPharmacyOrder, selectedItems]);
+
+  // Prescription is ONLY mandatory if the API result states that one or more products require prescription
+  const isPrescriptionRequired = useMemo(() => {
+    return isPharmacyOrder && rxRequiredItems.length > 0;
+  }, [isPharmacyOrder, rxRequiredItems]);
 
   const handlePickPrescriptionImage = async () => {
     try {
@@ -491,11 +511,12 @@ export const CheckoutScreen: React.FC = () => {
       return;
     }
 
-    // 4. Pharmacy Prescription Validation (MANDATORY ONLY FOR PHARMACY CATEGORY)
-    if (isPharmacyOrder && !prescriptionUri) {
+    // 4. Pharmacy Prescription Validation (MANDATORY ONLY IF API RESULT MARKS PRODUCT AS PRESCRIPTION REQUIRED)
+    if (isPrescriptionRequired && !prescriptionUri) {
+      const rxItemNames = rxRequiredItems.map((i) => i.name).join(', ');
       const msg = isBangla
-        ? 'ফার্মেসির পণ্য ক্রয়ের জন্য প্রেসক্রিপশন আপলোড করা বাধ্যতামূলক।'
-        : 'Prescription upload is required for pharmacy orders! Please attach a prescription to proceed.';
+        ? `আপনার কার্টের প্রেসক্রিপশন-প্রয়োজনীয় ওষুধের (${rxItemNames}) জন্য ডাক্তারের প্রেসক্রিপশন আপলোড করা বাধ্যতামূলক।`
+        : `Prescription upload is required for: ${rxItemNames}`;
       setValidationError(msg);
       Alert.alert(isBangla ? 'প্রেসক্রিপশন আবশ্যক' : 'Prescription Required', msg);
       return;
@@ -576,7 +597,7 @@ export const CheckoutScreen: React.FC = () => {
         navigation.navigate('OrderSuccessTab', {
           orderId: finalOrderId,
           totalAmount: finalAmount,
-          paymentMethod: 'cod',
+          paymentMethod: 'cod' as any,
           paymentStatus: 'pending',
           estimatedDelivery: isBangla ? '৪৫ মিনিট' : '45 Minutes',
         });
@@ -730,7 +751,7 @@ export const CheckoutScreen: React.FC = () => {
 
     try {
       navigation.navigate('OrderSuccessTab', {
-        orderId: finalOrderId,
+        orderId: fallbackOrderId,
         totalAmount: grandTotal,
         transactionId: result.transactionId,
         paymentMethod: result.paymentMethod,
@@ -795,7 +816,7 @@ export const CheckoutScreen: React.FC = () => {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 110 }}
+        contentContainerStyle={{ paddingBottom: 60 }}
         className="px-4 pt-4"
       >
 
@@ -1233,11 +1254,11 @@ export const CheckoutScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* PHARMACY CATEGORY ONLY: Doctor's Prescription Upload (Mandatory) */}
+        {/* PHARMACY CATEGORY ONLY: Doctor's Prescription Upload (Dynamic based on API results) */}
         {isPharmacyOrder && (
           <View
             className={`p-4 rounded-3xl border mb-4 shadow-sm ${
-              !prescriptionUri && validationError
+              isPrescriptionRequired && !prescriptionUri && validationError
                 ? isDarkMode
                   ? 'bg-rose-950/20 border-rose-500/80 shadow-rose-950/40'
                   : 'bg-rose-50/60 border-rose-400 shadow-rose-200/50'
@@ -1262,11 +1283,21 @@ export const CheckoutScreen: React.FC = () => {
                   {isBangla ? 'ডাক্তারের প্রেসক্রিপশন' : "Doctor's Prescription"}
                 </Text>
               </View>
-              <View className="px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-500/30">
-                <Text className="text-[10px] font-black text-rose-500 uppercase tracking-wider">
-                  {isBangla ? 'বাধ্যতামূলক' : 'Required'}
-                </Text>
-              </View>
+
+              {/* Status Badge: Mandatory or Optional based on API result */}
+              {isPrescriptionRequired ? (
+                <View className="px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-500/30">
+                  <Text className="text-[10px] font-black text-rose-500 uppercase tracking-wider">
+                    {isBangla ? 'বাধ্যতামূলক' : 'Required'}
+                  </Text>
+                </View>
+              ) : (
+                <View className="px-2.5 py-1 rounded-full bg-teal-500/10 border border-teal-500/30">
+                  <Text className="text-[10px] font-black text-teal-600 dark:text-teal-400 uppercase tracking-wider">
+                    {isBangla ? 'ঐচ্ছিক' : 'Optional'}
+                  </Text>
+                </View>
+              )}
             </View>
 
             <Text
@@ -1274,9 +1305,13 @@ export const CheckoutScreen: React.FC = () => {
                 isDarkMode ? 'text-slate-400' : 'text-slate-600'
               }`}
             >
-              {isBangla
-                ? 'ফার্মেসি আইনের নিয়মানুযায়ী যেকোনো ওষুধ ক্রয়ের ক্ষেত্রে ডাক্তারের প্রেসক্রিপশন আপলোড করা বাধ্যতামূলক।'
-                : 'Per pharmacy regulations, uploading a doctor prescription is mandatory to purchase medicines.'}
+              {isPrescriptionRequired
+                ? isBangla
+                  ? `আপনার কার্টের নির্বাচিত ওষুধের (${rxRequiredItems.map((i) => i.name).join(', ')}) জন্য ডাক্তারের প্রেসক্রিপশন আপলোড করা আবশ্যক।`
+                  : `Doctor prescription is required for: ${rxRequiredItems.map((i) => i.name).join(', ')}`
+                : isBangla
+                ? 'আপনার কার্টের পণ্যগুলোর জন্য প্রেসক্রিপশনের বাধ্যবাধকতা নেই। আপনি চাইলে অতিরিক্ত নির্দেশনার জন্য প্রেসক্রিপশন দিতে পারেন।'
+                : 'No prescription is required for these products. You can optionally attach one if you wish.'}
             </Text>
 
             {prescriptionUri ? (
@@ -1340,7 +1375,7 @@ export const CheckoutScreen: React.FC = () => {
               <View className="gap-2.5">
                 <View
                   className={`p-4 rounded-2xl border border-dashed items-center justify-center ${
-                    validationError && !prescriptionUri
+                    isPrescriptionRequired && validationError && !prescriptionUri
                       ? 'border-rose-400 bg-rose-50/30 dark:bg-rose-950/20'
                       : isDarkMode
                       ? 'border-slate-700 bg-slate-950/50'
@@ -1418,13 +1453,13 @@ export const CheckoutScreen: React.FC = () => {
                   </TouchableOpacity>
                 </View>
 
-                {validationError && !prescriptionUri && (
+                {isPrescriptionRequired && validationError && !prescriptionUri && (
                   <View className="flex-row items-center gap-1.5 mt-1 px-1">
                     <Ionicons name="alert-circle" size={14} color="#EF4444" />
                     <Text className="text-[11px] font-bold text-rose-500">
                       {isBangla
-                        ? 'প্রেসক্রিপশন আপলোড করা ছাড়া ফার্মেসির পণ্য চেকআউট করা যাবে না।'
-                        : 'Prescription upload is required to checkout pharmacy items.'}
+                        ? 'প্রেসক্রিপশন আপলোড করা ছাড়া এই প্রেসক্রিপশন পণ্যগুলো চেকআউট করা যাবে না।'
+                        : 'Prescription upload is required to checkout these prescription items.'}
                     </Text>
                   </View>
                 )}
@@ -1911,30 +1946,12 @@ export const CheckoutScreen: React.FC = () => {
             </View>
           </View>
 
-          {/* Security SSL Banner */}
-          <View
-            style={{
-              backgroundColor: activeCategoryColor + '12',
-              borderColor: activeCategoryColor + '35',
-            }}
-            className="flex-row items-center p-3 rounded-2xl border mt-3.5"
-          >
-            <Ionicons name="shield-checkmark" size={18} color={activeCategoryColor} className="mr-2" />
-            <Text
-              className={`flex-1 text-[11px] font-extrabold leading-snug ${
-                isDarkMode ? 'text-slate-200' : 'text-slate-900'
-              }`}
-            >
-              Security SSL verified. All mock gateway actions will immediately record orders into account history.
-            </Text>
-          </View>
-
           {/* Place Secure Order Button */}
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={handlePlaceOrder}
             style={{ backgroundColor: activeCategoryColor, shadowColor: activeCategoryColor }}
-            className="mt-4 py-3.5 rounded-2xl flex-row items-center justify-center shadow-lg"
+            className="mt-4 mb-2 py-4 rounded-2xl flex-row items-center justify-center shadow-lg"
           >
             <Text className="text-white text-sm font-black uppercase tracking-wider">
               PLACE SECURE ORDER

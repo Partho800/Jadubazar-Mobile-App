@@ -100,6 +100,14 @@ export const orderApi = baseApi.injectEndpoints({
       invalidatesTags: (_result, _error, { orderId }) => [{ type: 'Orders', id: `RIDER_CHAT_${orderId}` }],
     }),
 
+    markRiderChatRead: builder.mutation<any, string>({
+      query: (orderId) => ({
+        url: API_ENDPOINTS.ORDERS.RIDER_CHAT_READ(orderId),
+        method: 'PATCH',
+      }),
+      invalidatesTags: (_result, _error, orderId) => [{ type: 'Orders', id: `RIDER_CHAT_${orderId}` }],
+    }),
+
     getRiderChat: builder.query<
       {
         success: boolean;
@@ -233,6 +241,7 @@ export const {
   useGetRiderByOrderQuery,
   useCreateOrderMutation,
   useSendRiderMessageMutation,
+  useMarkRiderChatReadMutation,
   useGetRiderChatQuery,
   useGetOrderTrackingQuery,
   useGetRidersQuery,

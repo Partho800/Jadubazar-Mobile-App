@@ -16,10 +16,11 @@ const rawBaseUrl = (
   ''
 ).replace(/\/+$/, '');
 
-// Mount baseUrl to /api/ecommerce so endpoints can omit the prefix
-const API_ROOT = rawBaseUrl.endsWith('/api/ecommerce')
-  ? rawBaseUrl
-  : `${rawBaseUrl}/api/ecommerce`;
+// Mount baseUrl dynamically to /api/ecommerce or /api/ecommerce-app
+const API_ROOT =
+  rawBaseUrl.endsWith('/api/ecommerce') || rawBaseUrl.endsWith('/api/ecommerce-app')
+    ? rawBaseUrl
+    : `${rawBaseUrl}/api/ecommerce`;
 
 export const baseApi = createApi({
   reducerPath: 'api',

@@ -99,6 +99,7 @@ export const API_ENDPOINTS = {
     INVOICE: (id: string, format: 'json' | 'html' | 'pdf' = 'json') => `/orders/${id}/invoice?format=${format}`,
     RIDER: (id: string) => `/orders/${id}/rider`,
     RIDER_CHAT: (id: string) => `/orders/${id}/rider/chat`,
+    RIDER_CHAT_READ: (id: string) => `/orders/${id}/rider/chat/read`,
     RIDER_CALL: (id: string) => `/orders/${id}/rider/call`,
     TRACKING: (id: string) => `/orders/${id}/tracking`,
   },

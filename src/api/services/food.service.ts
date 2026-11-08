@@ -373,12 +373,26 @@ export const foodService = {
         data.settings?.carouselBanners ||
         null;
 
+      const homeCategories: FoodCategory[] = Array.isArray(data.categories)
+        ? data.categories.map((cat: any, idx: number) => ({
+            id: String(cat.slug || cat.id || `fc-${idx}`),
+            title: cat.name || cat.title || 'Category',
+            titleBn: cat.nameBn || cat.name_bn,
+            name: cat.name || cat.title || 'Category',
+            nameBn: cat.nameBn || cat.name_bn,
+            imageUrl: resolveImageUrl(cat.image || cat.imageUrl || cat.icon || ''),
+            icon: cat.icon,
+            itemsCount: cat.itemsCount || cat.itemCount || cat.count || 0,
+          }))
+        : [];
+
       return {
         hero,
         dailyDeals: data.dailyDeals || data.settings?.dailyDeals || null,
         dealsBanner: data.dealsBanner || null,
         banners: Array.isArray(rawBanners) ? rawBanners : undefined,
         trustSignals,
+        categories: homeCategories,
         popularDishes: Array.isArray(data.popularDishes) ? data.popularDishes.map(mapDish) : [],
         platters: Array.isArray(data.platters) ? data.platters.map(mapDish) : [],
         biryani: Array.isArray(data.biryani) ? data.biryani.map(mapDish) : [],
@@ -423,8 +437,15 @@ export const foodService = {
 
     const allDishes: FoodDish[] = fetchedDishes.length > 0 ? fetchedDishes : homeDishes;
 
+    const endpointCats = catsResult.status === 'fulfilled' ? catsResult.value : [];
+    const homeCats = homeData?.categories || [];
+    const validHomeCats = homeCats.filter((c: any) => c.imageUrl);
     const categories: FoodCategory[] =
-      catsResult.status === 'fulfilled' ? catsResult.value : [];
+      validHomeCats.length > 0
+        ? homeCats
+        : endpointCats.length > 0
+        ? endpointCats
+        : homeCats;
 
     // Filter or pick dishes dynamically for vertical carousels
     const kacchiDishes = (homeData?.biryani && homeData.biryani.length > 0)

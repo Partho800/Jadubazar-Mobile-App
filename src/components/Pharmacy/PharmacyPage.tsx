@@ -14,7 +14,6 @@ import { PharmacyShopByCategory } from './PharmacyShopByCategory';
 import { PharmacyPrescriptionBanner } from './PharmacyPrescriptionBanner';
 import { PharmacyProductSections } from './PharmacyProductSections';
 import { PharmacyHealthcareServices } from './PharmacyHealthcareServices';
-import { PharmacyTrustFeatures } from './PharmacyTrustFeatures';
 import { PrescriptionUploadModal } from './PrescriptionUploadModal';
 import { PharmacySkeleton } from '../common/Skeleton';
 
@@ -97,7 +96,7 @@ export const PharmacyPage: React.FC<PharmacyPageProps> = ({
     <View className="flex-1 w-full">
       {/* 1. Pharmacy Hero Section (Live ERP data.banner) */}
       <PharmacyHero
-        heroData={pharmacyFeed?.hero}
+        heroData={pharmacyFeed?.hero || (pharmacyFeed as any)?.banner}
         onShopMedicinesPress={onShopMedicinesPress}
         onUploadPrescriptionPress={handleOpenPrescriptionModal}
       />
@@ -136,9 +135,6 @@ export const PharmacyPage: React.FC<PharmacyPageProps> = ({
         services={pharmacyFeed?.services}
         onServicePress={onServicePress}
       />
-
-      {/* 6. Trust & Guarantee 2x2 Features Grid Section (Live ERP data.trustIndicators) */}
-      <PharmacyTrustFeatures trustIndicators={pharmacyFeed?.trustIndicators} />
 
       {/* 7. Interactive Prescription Upload Modal (POST /api/ecommerce/pharmacy/prescriptions) */}
       <PrescriptionUploadModal

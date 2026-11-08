@@ -18,6 +18,9 @@ export interface FavouriteCuisineItem {
   id: string;
   title: string;
   imageUrl: string;
+  name?: string;
+  titleBn?: string;
+  nameBn?: string;
 }
 
 interface FoodFavouriteCuisinesProps {
@@ -120,17 +123,19 @@ export const FoodFavouriteCuisines: React.FC<FoodFavouriteCuisinesProps> = ({
             className="overflow-hidden relative shadow-lg bg-black border border-slate-800/80 shrink-0"
           >
             {/* Full Card Background Image */}
-            <Image
-              source={{ uri: item.imageUrl }}
-              style={{
-                width: cardWidth,
-                height: cardHeight,
-                position: 'absolute',
-                top: 0,
-                left: 0,
-              }}
-              resizeMode="cover"
-            />
+            {Boolean(item.imageUrl) && (
+              <Image
+                source={{ uri: item.imageUrl }}
+                style={{
+                  width: cardWidth,
+                  height: cardHeight,
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                }}
+                resizeMode="cover"
+              />
+            )}
 
             {/* Smooth Dark Gradient Overlay at Bottom */}
             <LinearGradient
@@ -159,7 +164,9 @@ export const FoodFavouriteCuisines: React.FC<FoodFavouriteCuisinesProps> = ({
                 numberOfLines={2}
                 className="text-white text-lg sm:text-xl font-black drop-shadow-md leading-tight"
               >
-                {isBangla && (item as any).titleBn ? (item as any).titleBn : item.title}
+                {isBangla && (item.titleBn || item.nameBn)
+                  ? (item.titleBn || item.nameBn)
+                  : (item.title || item.name || 'Cuisine')}
               </Text>
 
               {/* Orange EXPLORE -> Link */}

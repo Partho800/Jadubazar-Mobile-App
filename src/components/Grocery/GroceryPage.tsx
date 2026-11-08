@@ -10,7 +10,7 @@ import {
 } from '../../api/rtk/groceryApi';
 import { groceryService, GroceryHomeFeed } from '../../api/services/grocery.service';
 import { mapGroceryProducts } from '../../utils/groceryAdapter';
-import { GroceryHero } from './GroceryHero';
+import { GroceryHeroCarousel } from './GroceryHeroCarousel';
 import { GroceryShopByCategory } from './GroceryShopByCategory';
 import { GrocerySpecialSavings } from './GrocerySpecialSavings';
 import { GroceryHappyHour, HappyHourProduct } from './GroceryHappyHour';
@@ -24,7 +24,6 @@ import { GroceryEssentialsBanner } from './GroceryEssentialsBanner';
 import { GroceryVegFruitsOffers } from './GroceryVegFruitsOffers';
 import { GroceryFreshPicks, FreshPicksProduct } from './GroceryFreshPicks';
 import { GroceryDailyEssentials, DailyEssentialsProduct } from './GroceryDailyEssentials';
-import { GroceryTrustBadges } from './GroceryTrustBadges';
 import { GrocerySkeleton } from '../common/Skeleton';
 
 interface GroceryPageProps {
@@ -185,12 +184,8 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* 1. Full-Width Grocery Hero Section */}
-      <GroceryHero
-        banner={groceryHomeData?.banner}
-        onShopNowPress={onShopNowPress || (() => handleCategoryClick())}
-        onExploreDealsPress={onExploreDealsPress || (() => handleCategoryClick())}
-      />
+      {/* 1. Grocery Hero Image Carousel (Only Hero Images from API) */}
+      <GroceryHeroCarousel bannerData={groceryHomeData?.banner || groceryHomeData?.settings?.heroBanner} />
 
       {/* 2. Shop By Category Horizontal Section */}
       <GroceryShopByCategory
@@ -305,9 +300,6 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
         onAddToCart={onAddToCart}
         onViewAllPress={() => handleCategoryClick('Atta, Maida & Suji')}
       />
-
-      {/* 15. TRUST BADGES Section (2 Cards Per Line Grid) */}
-      <GroceryTrustBadges />
     </View>
   );
 };

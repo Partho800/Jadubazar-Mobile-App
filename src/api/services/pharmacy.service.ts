@@ -320,7 +320,7 @@ export const pharmacyService = {
       );
       if (!res || !res.data) return null;
       const data = res.data;
-      const banner = data.banner || data.hero || {};
+      const banner = data.banner || data.hero || data.settings?.heroBanner || {};
 
       // Parse avatar images dynamically from API response
       const rawAvatars = banner.avatarImages || banner.avatars || banner.customerAvatars || data.customerAvatars;
@@ -397,6 +397,7 @@ export const pharmacyService = {
 
       return {
         banner: hero,
+        hero: hero,
         prescriptionBanner: data.prescriptionBanner,
         categories,
         everydayMedicines: Array.isArray(data.everydayMedicines)

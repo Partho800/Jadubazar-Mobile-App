@@ -7,7 +7,7 @@ import { cartStore } from '../../store/cartStore';
 import { foodService, FoodPageFeed } from '../../api/services/food.service';
 import { useGetFoodPageFeedQuery } from '../../api/rtk/foodApi';
 
-import { FoodHero } from './FoodHero';
+import { FoodHeroCarousel } from './FoodHeroCarousel';
 import { FoodDeliveryBanner } from './FoodDeliveryBanner';
 import { FoodFavouriteCuisines } from './FoodFavouriteCuisines';
 import { FoodBannerCarousel } from './FoodBannerCarousel';
@@ -18,7 +18,6 @@ import { FoodPreOrderPlatters } from './FoodPreOrderPlatters';
 import { FoodAuthenticKacchi } from './FoodAuthenticKacchi';
 import { FoodGourmetBurgers } from './FoodGourmetBurgers';
 import { FoodDessertsShakes } from './FoodDessertsShakes';
-import { FoodTrustFeatures } from './FoodTrustFeatures';
 import { FoodDeliverySkeleton } from '../common/Skeleton';
 
 interface FoodDeliveryPageProps {
@@ -91,12 +90,8 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* 1. Hero Section */}
-      <FoodHero
-        heroData={foodFeed?.hero}
-        onOrderOnlinePress={onOrderOnlinePress || (() => handleFoodCategoryClick())}
-        onViewMenuPress={onViewMenuPress || (() => handleFoodCategoryClick())}
-      />
+      {/* 1. Food Hero Image Carousel (Only Hero Images from API) */}
+      <FoodHeroCarousel heroData={foodFeed?.hero} />
 
       {/* 2. Delivery Location & Search Bar */}
       <FoodDeliveryBanner />
@@ -192,9 +187,6 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
         onAddToCart={handleAddToCart}
         onViewAllPress={() => handleFoodCategoryClick('Desserts & Shakes')}
       />
-
-      {/* 12. Trust & Service Features (1 tab 2 cards layout) */}
-      <FoodTrustFeatures />
     </View>
   );
 };

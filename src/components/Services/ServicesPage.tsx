@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import { ServicesHero } from './ServicesHero';
+import { ServicesHeroCarousel } from './ServicesHeroCarousel';
 import { ServicesBrowseByAreas } from './ServicesBrowseByAreas';
 import { ServicesDeepCleaningBanner } from './ServicesDeepCleaningBanner';
 import { ServicesPopularBooking } from './ServicesPopularBooking';
@@ -13,7 +13,6 @@ import { ServicesCarpentryPainting } from './ServicesCarpentryPainting';
 import { ServicesPersonalCareSalon } from './ServicesPersonalCareSalon';
 import { ServicesLaundryDoorstep } from './ServicesLaundryDoorstep';
 import { ServicesSubscriptionPackages } from './ServicesSubscriptionPackages';
-import { ServicesAssuranceGuarantee } from './ServicesAssuranceGuarantee';
 import { useService } from '../../context/ServiceContext';
 import { useGetServicesHomeQuery } from '../../api/rtk/servicesApi';
 import { resolveImageUrl } from '../../api/config';
@@ -66,11 +65,8 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
 
   return (
     <View className="flex-1 w-full">
-      {/* 1. Services Hero Section */}
-      <ServicesHero
-        banner={feed?.banner}
-        onExploreServicesPress={onExploreServicesPress}
-      />
+      {/* 1. Services Hero Image Carousel (Only Hero Images from API) */}
+      <ServicesHeroCarousel bannerData={feed?.banner || feed?.settings?.heroBanner || feed?.hero || feed?.data?.banner} />
 
       {/* 2. Browse by Service Areas Grid Section */}
       <ServicesBrowseByAreas
@@ -173,9 +169,6 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
           })
         }
       />
-
-      {/* 14. Service Assurance Guarantee & Damage Cover Section */}
-      <ServicesAssuranceGuarantee guarantees={feed?.guarantees} />
     </View>
   );
 };

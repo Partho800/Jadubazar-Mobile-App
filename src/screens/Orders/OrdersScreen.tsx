@@ -15,11 +15,12 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useMenuDrawer } from '../../context/MenuDrawerContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
-import { useGetOrdersQuery, useCancelOrderMutation, useLazyGetOrderInvoiceQuery } from '../../api/rtk/orderApi';
+import { useGetOrdersQuery, useLazyGetOrderInvoiceQuery } from '../../api/rtk/orderApi';
 import { cartStore } from '../../store/cartStore';
 import { API_BASE_URL, resolveImageUrl } from '../../api/config';
 import { realtimeWs } from '../../api/websocketClient';
 import { downloadOrderInvoicePdf } from '../../utils/invoiceDownload';
+import { CancelOrderModal } from '../../components/order';
 
 export interface OrderProduct {
   id: string;
@@ -36,6 +37,11 @@ export interface OrderRecord {
   date: string;
   status: 'PROCESSING' | 'DELIVERED' | 'CANCELLED';
   rawStatus?: string;
+  step?: number;
+  canCancel?: boolean;
+  isCancelPending?: boolean;
+  cancellationStatus?: string;
+  cancellationRequest?: any;
   statusTextEn: string;
   statusTextBn: string;
   items: OrderProduct[];
@@ -85,7 +91,6 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
   const { data: rtkOrders, isLoading: isOrdersLoading, refetch: refetchOrders } = useGetOrdersQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
-  const [cancelOrderMutation] = useCancelOrderMutation();
   const [triggerGetInvoice, { isLoading: isInvoiceLoading }] = useLazyGetOrderInvoiceQuery();
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -93,6 +98,8 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
   const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<OrderRecord | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [selectedCancelOrder, setSelectedCancelOrder] = useState<OrderRecord | null>(null);
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
 
   useEffect(() => {
     if (propNav?.addListener) {
@@ -115,41 +122,139 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
       : [];
 
     if (rawList && rawList.length > 0) {
-      const mapped: OrderRecord[] = rawList.map((o: any) => ({
-        id: o.id || o._id || String(Math.random()),
-        orderNumber: o.saleNumber || o.orderNumber || o.orderId || String(o.id || '').slice(-6).toUpperCase() || 'JB-1001',
-        date: o.date || (o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Today'),
-        status: (o.status?.toUpperCase() === 'DELIVERED' ? 'DELIVERED' : o.status?.toUpperCase() === 'CANCELLED' ? 'CANCELLED' : 'PROCESSING') as any,
-        statusTextEn: o.status === 'CONFIRMED' ? 'Confirmed' : o.status === 'PENDING' ? 'Pending' : o.status || 'Processing',
-        statusTextBn: o.status === 'DELIVERED' ? 'ডেলিভারি সম্পন্ন' : o.status === 'CANCELLED' ? 'বাতিল করা হয়েছে' : o.status === 'CONFIRMED' ? 'নিশ্চিত করা হয়েছে' : 'প্রক্রিয়াধীন রয়েছে',
-        items: Array.isArray(o.items || o.products || o.orderItems) && (o.items || o.products || o.orderItems).length > 0
-          ? (o.items || o.products || o.orderItems).map((i: any) => ({
-              id: i.id || i.productId || i._id || String(Math.random()),
-              name: i.name || i.title || i.productName || (isBangla ? 'পণ্য' : 'Product'),
-              nameBn: i.nameBn || i.name || i.title || (isBangla ? 'পণ্য' : 'Product'),
-              quantity: Number(i.quantity || i.qty || 1),
-              price: i.unitPrice !== undefined ? Number(i.unitPrice) : Number(i.price || 0),
-              image: resolveImageUrl(i.image || i.imageUrl || i.thumbnail || i.product?.image || i.product?.imageUrl) || '',
-            }))
-          : [
-              {
-                id: o.id || 'item-pkg',
-                name: `${o.orderType || 'Package'} (${o.itemCount || 1} Item)`,
-                nameBn: `অর্ডার প্যাকেজ (${o.itemCount || 1}টি পণ্য)`,
-                quantity: o.itemCount || 1,
-                price: o.subTotal || o.grandTotal || 0,
-                image: resolveImageUrl(o.image || o.imageUrl || o.thumbnail) || '',
-              },
-            ],
-        subtotal: o.subTotal || o.subtotal || o.total || 0,
-        deliveryFee: o.deliveryCharge !== undefined ? o.deliveryCharge : (o.deliveryFee || 45),
-        discount: o.discount || 0,
-        totalAmount: o.grandTotal || o.totalAmount || o.total || 0,
-        paymentMethod: o.paymentMethod || 'Cash on Delivery',
-        paymentMethodBn: o.paymentMethod === 'bkash' ? 'বিকাশ' : o.paymentMethod === 'nagad' ? 'নগদ' : (o.paymentMethod || 'ক্যাশ অন ডেলিভারি'),
-        deliveryAddress: parseDeliveryAddress(o.deliveryAddress),
-        expectedDelivery: o.expectedDelivery || (isBangla ? 'আজকে ৪৫ মিনিটের মধ্যে' : 'Today within 45 mins'),
-      }));
+      const mapped: OrderRecord[] = rawList.map((o: any) => {
+        const rawStatus = String(o.status || o.rawStatus || '').toUpperCase().trim();
+        const deliveryStatus = String(o.deliveryStatus || '').toUpperCase().trim();
+        const cancelStatus = String(o.cancellationStatus || o.cancellationRequest?.status || '').toUpperCase().trim();
+        const isCancelPending =
+          Boolean(o.cancellationRequest?.requested) ||
+          cancelStatus === 'PENDING' ||
+          cancelStatus === 'PENDING_APPROVAL';
+
+        // Step determination:
+        // Step 1: PENDING, ORDER_PLACED, PLACED, NEW, DRAFT, SUBMITTED
+        // Step 2: CONFIRMED, ACCEPTED, PROCESSING
+        // Step 3: PREPARING, PREPARING_TO_SHIP, PACKED
+        // Step 4: SHIPPED, OUT_FOR_DELIVERY, ON_THE_WAY
+        // Step 5: DELIVERED
+        let step = 1;
+        if (['DELIVERED', 'COMPLETED', 'FINISHED'].includes(rawStatus) || deliveryStatus === 'DELIVERED') {
+          step = 5;
+        } else if (
+          ['SHIPPED', 'OUT_FOR_DELIVERY', 'ON_THE_WAY', 'IN_TRANSIT', 'DISPATCHED'].includes(rawStatus) ||
+          ['PICKED_UP', 'ON_WAY'].includes(deliveryStatus)
+        ) {
+          step = 4;
+        } else if (['PREPARING', 'PREPARING_TO_SHIP', 'PACKED', 'READY', 'COOKING'].includes(rawStatus)) {
+          step = 3;
+        } else if (
+          ['CONFIRMED', 'ACCEPTED', 'PROCESSING', 'APPROVED'].includes(rawStatus) ||
+          ['ASSIGNED'].includes(deliveryStatus)
+        ) {
+          step = 2;
+        } else if (rawStatus === 'CANCELLED') {
+          step = 0;
+        } else {
+          step = 1;
+        }
+
+        // Strictly check if order is in the initial "Order Placed" status
+        const isStrictlyOrderPlaced =
+          (rawStatus === 'ORDER_PLACED' ||
+            rawStatus === 'ORDER PLACED' ||
+            rawStatus === 'PLACED' ||
+            rawStatus === 'PENDING' ||
+            rawStatus === 'NEW' ||
+            rawStatus === 'RECEIVED' ||
+            rawStatus === 'SUBMITTED') &&
+          !rawStatus.includes('CONFIRM') &&
+          !rawStatus.includes('ACCEPT') &&
+          !rawStatus.includes('PROCESS') &&
+          !rawStatus.includes('PREPAR') &&
+          !rawStatus.includes('PACK') &&
+          !rawStatus.includes('READY') &&
+          !rawStatus.includes('SHIP') &&
+          !rawStatus.includes('DELIVER') &&
+          !rawStatus.includes('CANCEL') &&
+          !deliveryStatus.includes('ASSIGN') &&
+          !deliveryStatus.includes('PICK') &&
+          !deliveryStatus.includes('DELIVER') &&
+          step === 1;
+
+        // Customer can ONLY cancel while order is strictly in "Order Placed" status!
+        // As soon as status changes to anything else, the cancel button will not appear at all!
+        const canCancel = isStrictlyOrderPlaced && !isCancelPending;
+        const isFinished = rawStatus === 'DELIVERED' || rawStatus === 'CANCELLED' || rawStatus === 'COMPLETED';
+
+        let statusTextEn = 'Processing';
+        let statusTextBn = 'প্রক্রিয়াধীন রয়েছে';
+
+        if (rawStatus === 'DELIVERED') {
+          statusTextEn = 'Delivered';
+          statusTextBn = 'ডেলিভারি সম্পন্ন';
+        } else if (rawStatus === 'CANCELLED') {
+          statusTextEn = 'Cancelled';
+          statusTextBn = 'বাতিল করা হয়েছে';
+        } else if (isCancelPending) {
+          statusTextEn = 'Cancel Pending Approval';
+          statusTextBn = 'বাতিলের অনুরোধ বিবেচনাধীন';
+        } else if (step === 2 || rawStatus === 'CONFIRMED') {
+          statusTextEn = 'Confirmed';
+          statusTextBn = 'অর্ডার নিশ্চিত করা হয়েছে';
+        } else if (step === 3) {
+          statusTextEn = 'Preparing';
+          statusTextBn = 'শিপিংয়ের জন্য প্রস্তুত';
+        } else if (step === 4) {
+          statusTextEn = 'On the way';
+          statusTextBn = 'ডেলিভারির পথে';
+        } else if (step === 1) {
+          statusTextEn = 'Order Placed';
+          statusTextBn = 'অর্ডার জমা হয়েছে';
+        }
+
+        return {
+          id: o.id || o._id || String(Math.random()),
+          orderNumber: o.saleNumber || o.orderNumber || o.orderId || String(o.id || '').slice(-6).toUpperCase() || 'JB-1001',
+          date: o.date || (o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Today'),
+          status: (rawStatus === 'DELIVERED' ? 'DELIVERED' : rawStatus === 'CANCELLED' ? 'CANCELLED' : 'PROCESSING') as any,
+          rawStatus: o.status,
+          step,
+          canCancel,
+          isCancelPending,
+          cancellationStatus: o.cancellationStatus || (isCancelPending ? 'PENDING_APPROVAL' : undefined),
+          cancellationRequest: o.cancellationRequest,
+          isFinished,
+          statusTextEn,
+          statusTextBn,
+          items: Array.isArray(o.items || o.products || o.orderItems) && (o.items || o.products || o.orderItems).length > 0
+            ? (o.items || o.products || o.orderItems).map((i: any) => ({
+                id: i.id || i.productId || i._id || String(Math.random()),
+                name: i.name || i.title || i.productName || (isBangla ? 'পণ্য' : 'Product'),
+                nameBn: i.nameBn || i.name || i.title || (isBangla ? 'পণ্য' : 'Product'),
+                quantity: Number(i.quantity || i.qty || 1),
+                price: i.unitPrice !== undefined ? Number(i.unitPrice) : Number(i.price || 0),
+                image: resolveImageUrl(i.image || i.imageUrl || i.thumbnail || i.product?.image || i.product?.imageUrl) || '',
+              }))
+            : [
+                {
+                  id: o.id || 'item-pkg',
+                  name: `${o.orderType || 'Package'} (${o.itemCount || 1} Item)`,
+                  nameBn: `অর্ডার প্যাকেজ (${o.itemCount || 1}টি পণ্য)`,
+                  quantity: o.itemCount || 1,
+                  price: o.subTotal || o.grandTotal || 0,
+                  image: resolveImageUrl(o.image || o.imageUrl || o.thumbnail) || '',
+                },
+              ],
+          subtotal: o.subTotal || o.subtotal || o.total || 0,
+          deliveryFee: o.deliveryCharge !== undefined ? o.deliveryCharge : (o.deliveryFee || 45),
+          discount: o.discount || 0,
+          totalAmount: o.grandTotal || o.totalAmount || o.total || 0,
+          paymentMethod: o.paymentMethod || 'Cash on Delivery',
+          paymentMethodBn: o.paymentMethod === 'bkash' ? 'বিকাশ' : o.paymentMethod === 'nagad' ? 'নগদ' : (o.paymentMethod || 'ক্যাশ অন ডেলিভারি'),
+          deliveryAddress: parseDeliveryAddress(o.deliveryAddress),
+          expectedDelivery: o.expectedDelivery || (isBangla ? 'আজকে ৪৫ মিনিটের মধ্যে' : 'Today within 45 mins'),
+        };
+      });
       setOrders(mapped);
     } else {
       setOrders([]);
@@ -216,6 +321,29 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
         : `Date: ${order.date}\nTotal Amount: ৳${order.totalAmount}\nPayment Method: ${order.paymentMethod}\nAddress: ${order.deliveryAddress}`,
       [{ text: isBangla ? 'ঠিক আছে' : 'OK' }]
     );
+  };
+
+  const handleOpenCancelModal = (order: OrderRecord) => {
+    setSelectedCancelOrder(order);
+    setIsCancelModalOpen(true);
+  };
+
+  const handleCancelSuccess = (result: any) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === result.orderId || o.orderNumber === result.orderId
+          ? {
+              ...o,
+              isCancelPending: false,
+              canCancel: false,
+              status: 'CANCELLED',
+              statusTextEn: 'Cancelled',
+              statusTextBn: 'বাতিল করা হয়েছে',
+            }
+          : o
+      )
+    );
+    refetchOrders?.();
   };
 
   return (
@@ -482,26 +610,58 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                     {/* STATUS BADGE */}
                     <View
                       className={`px-3 py-1.5 rounded-full flex-row items-center gap-1.5 ${
-                        isProcessing
+                        order.isCancelPending
                           ? isDarkMode
-                            ? 'bg-amber-950/80 border border-amber-800/60'
-                            : 'bg-amber-100 border border-amber-200'
+                            ? 'bg-amber-950/90 border border-amber-600/70'
+                            : 'bg-amber-100 border border-amber-300'
+                          : order.status === 'CANCELLED'
+                          ? isDarkMode
+                            ? 'bg-rose-950/80 border border-rose-800/60'
+                            : 'bg-rose-100 border border-rose-200'
+                          : isProcessing
+                          ? isDarkMode
+                            ? 'bg-blue-950/80 border border-blue-800/60'
+                            : 'bg-blue-100 border border-blue-200'
                           : isDarkMode
                           ? 'bg-emerald-950/80 border border-emerald-800/60'
                           : 'bg-emerald-100 border border-emerald-200'
                       }`}
                     >
                       <Ionicons
-                        name={isProcessing ? 'sync' : 'checkmark-circle'}
+                        name={
+                          order.isCancelPending
+                            ? 'hourglass-outline'
+                            : order.status === 'CANCELLED'
+                            ? 'close-circle'
+                            : isProcessing
+                            ? 'sync'
+                            : 'checkmark-circle'
+                        }
                         size={14}
-                        color={isProcessing ? '#F59E0B' : '#10B981'}
+                        color={
+                          order.isCancelPending
+                            ? '#F59E0B'
+                            : order.status === 'CANCELLED'
+                            ? '#EF4444'
+                            : isProcessing
+                            ? '#3B82F6'
+                            : '#10B981'
+                        }
                       />
                       <Text
                         className={`text-xs font-black ${
-                          isProcessing
+                          order.isCancelPending
                             ? isDarkMode
                               ? 'text-amber-400'
                               : 'text-amber-700'
+                            : order.status === 'CANCELLED'
+                            ? isDarkMode
+                              ? 'text-rose-400'
+                              : 'text-rose-700'
+                            : isProcessing
+                            ? isDarkMode
+                              ? 'text-blue-400'
+                              : 'text-blue-700'
                             : isDarkMode
                             ? 'text-emerald-400'
                             : 'text-emerald-700'
@@ -662,54 +822,38 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                             </Text>
                           </TouchableOpacity>
 
-                          <TouchableOpacity
-                            activeOpacity={0.8}
-                            onPress={() =>
-                              Alert.alert(
-                                isBangla ? 'অর্ডার বাতিল' : 'Cancel Order',
-                                isBangla
-                                  ? 'আপনি কি নিশ্চিত যে এই অর্ডারটি বাতিল করতে চান?'
-                                  : 'Are you sure you want to cancel this order?',
-                                [
-                                  { text: isBangla ? 'না' : 'No', style: 'cancel' },
-                                  {
-                                    text: isBangla ? 'হ্যাঁ, বাতিল করুন' : 'Yes, Cancel',
-                                    style: 'destructive',
-                                    onPress: async () => {
-                                      try {
-                                        await cancelOrderMutation(order.id).unwrap();
-                                      } catch (e) {
-                                        console.log('[OrdersScreen] cancelOrder fallback note:', e);
-                                      }
-                                      setOrders((prev) =>
-                                        prev.map((o) =>
-                                          o.id === order.id
-                                            ? {
-                                                ...o,
-                                                status: 'CANCELLED',
-                                                statusTextEn: 'Cancelled',
-                                                statusTextBn: 'বাতিল করা হয়েছে',
-                                              }
-                                            : o
-                                        )
-                                      );
-                                    },
-                                  },
-                                ]
-                              )
-                            }
-                            className={`px-4 py-3 rounded-2xl border items-center justify-center ${
-                              isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
-                            }`}
-                          >
-                            <Text
-                              className={`text-xs font-bold ${
-                                isDarkMode ? 'text-rose-400' : 'text-rose-600'
+                          {order.isCancelPending ? (
+                            <View
+                              className={`px-3 py-3 rounded-2xl border items-center justify-center flex-row gap-1.5 ${
+                                isDarkMode ? 'bg-amber-950/40 border-amber-800/60' : 'bg-amber-50 border-amber-200'
                               }`}
                             >
-                              {isBangla ? 'বাতিল' : 'Cancel'}
-                            </Text>
-                          </TouchableOpacity>
+                              <Ionicons name="hourglass-outline" size={14} color="#F59E0B" />
+                              <Text
+                                className={`text-xs font-bold ${
+                                  isDarkMode ? 'text-amber-400' : 'text-amber-700'
+                                }`}
+                              >
+                                {isBangla ? 'বাতিল বিবেচনাধীন' : 'Cancel Pending'}
+                              </Text>
+                            </View>
+                          ) : order.canCancel ? (
+                            <TouchableOpacity
+                              activeOpacity={0.8}
+                              onPress={() => handleOpenCancelModal(order)}
+                              className={`px-4 py-3 rounded-2xl border items-center justify-center ${
+                                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
+                              }`}
+                            >
+                              <Text
+                                className={`text-xs font-bold ${
+                                  isDarkMode ? 'text-rose-400' : 'text-rose-600'
+                                }`}
+                              >
+                                {isBangla ? 'বাতিল' : 'Cancel'}
+                              </Text>
+                            </TouchableOpacity>
+                          ) : null}
                         </>
                       ) : (
                         <>
@@ -1111,6 +1255,17 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
           </View>
         </View>
       </Modal>
+
+      {/* CANCEL ORDER MODAL WITH REASONS & NOTE (Only for Step 1 unconfirmed orders) */}
+      <CancelOrderModal
+        visible={isCancelModalOpen}
+        order={selectedCancelOrder}
+        onClose={() => {
+          setIsCancelModalOpen(false);
+          setSelectedCancelOrder(null);
+        }}
+        onSuccess={handleCancelSuccess}
+      />
     </View>
   );
 };

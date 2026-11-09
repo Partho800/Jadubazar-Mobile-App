@@ -22,7 +22,7 @@ import { useMenuDrawer } from '../../context/MenuDrawerContext';
 import { WebView } from 'react-native-webview';
 import { HeaderLogo } from '../../components/common/Header/HeaderLogo';
 import { AppText as Text } from '../../components/common/AppText';
-import { RiderChatModal } from '../../components/order/RiderChatModal';
+import { RiderChatModal, CancelOrderModal } from '../../components/order';
 import {
   openGlobalSupportChat,
   startGlobalSupportCall,
@@ -685,6 +685,68 @@ export const OrderTrackingScreen: React.FC = () => {
     return 1;
   }, [rawApiStatus]);
 
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+
+  // Cancellation status from API
+  const isCancelPending = useMemo(() => {
+    const raw = String(mergedOrder?.cancellationStatus || mergedOrder?.cancellationRequest?.status || '').toUpperCase();
+    return Boolean(mergedOrder?.cancellationRequest?.requested) || raw === 'PENDING' || raw === 'PENDING_APPROVAL';
+  }, [mergedOrder]);
+
+  // Customer can ONLY cancel if order is strictly in "Order Placed" status!
+  // As soon as status changes to Confirmed, Processing, etc., cancel button will not appear at all!
+  const isStrictlyOrderPlaced = useMemo(() => {
+    const s = String(rawApiStatus || mergedOrder?.status || '').toUpperCase().trim();
+    const d = String(mergedOrder?.deliveryStatus || '').toUpperCase().trim();
+
+    if (
+      s.includes('CONFIRM') ||
+      s.includes('ACCEPT') ||
+      s.includes('PROCESS') ||
+      s.includes('PREPAR') ||
+      s.includes('PACK') ||
+      s.includes('READY') ||
+      s.includes('COOK') ||
+      s.includes('SHIP') ||
+      s.includes('DISPATCH') ||
+      s.includes('TRANSIT') ||
+      s.includes('ROAD') ||
+      s.includes('PICK') ||
+      s.includes('ASSIGN') ||
+      s.includes('DELIVER') ||
+      s.includes('COMPLET') ||
+      s.includes('FINISH') ||
+      s.includes('CANCEL')
+    ) {
+      return false;
+    }
+
+    if (d.includes('ASSIGN') || d.includes('PICK') || d.includes('WAY') || d.includes('DELIVER')) {
+      return false;
+    }
+
+    return (
+      currentStep === 1 &&
+      (s === 'ORDER_PLACED' ||
+        s === 'ORDER PLACED' ||
+        s === 'PLACED' ||
+        s === 'PENDING' ||
+        s === 'NEW' ||
+        s === 'RECEIVED' ||
+        s === 'SUBMITTED' ||
+        s === '')
+    );
+  }, [rawApiStatus, mergedOrder, currentStep]);
+
+  const canCancel = useMemo(() => {
+    return isStrictlyOrderPlaced && !isCancelPending;
+  }, [isStrictlyOrderPlaced, isCancelPending]);
+
+  // Map & Rider info are strictly locked until the order reaches SHIPPED status (Step 4 or higher)
+  const isShipped = useMemo<boolean>(() => {
+    return currentStep >= 4;
+  }, [currentStep]);
+
   // Check if rider is assigned from API
   const isRiderAssigned = useMemo<boolean>(() => {
     if (liveGpsCoords?.latitude) return true;
@@ -904,23 +966,21 @@ export const OrderTrackingScreen: React.FC = () => {
     try {
       startGlobalSupportCall(String(displayOrderNumber || targetId));
     } catch (e) {
-      Linking.openURL('tel:16222').catch(() => {
-        Alert.alert(
-          isBangla ? 'কল করা যায়নি' : 'Call Failed',
-          isBangla ? 'হেল্পলাইন: ১৬২২২' : 'Helpline: 16222'
-        );
-      });
+      Alert.alert(
+        isBangla ? 'সাপোর্ট কল' : 'Support Call',
+        isBangla ? 'ইন-অ্যাপ সাপোর্ট টিম শীঘ্রই কল সংযুক্ত করবে।' : 'In-app support team will connect shortly.'
+      );
     }
   };
 
-  // Admin Support Chat Action
+  // Admin Support Chat Action (In-app only)
   const handleSupportChat = () => {
     try {
       openGlobalSupportChat(String(displayOrderNumber || targetId));
     } catch (e) {
       Alert.alert(
         isBangla ? 'সাপোর্ট চ্যাট' : 'Support Chat',
-        isBangla ? 'অ্যাডমিন সাপোর্ট টিম শীঘ্রই সংযুক্ত হচ্ছে...' : 'Connecting to live admin support...'
+        isBangla ? 'ইন-অ্যাপ অ্যাডমিন সাপোর্ট টিম শীঘ্রই সংযুক্ত হচ্ছে...' : 'Connecting to in-app live support...'
       );
     }
   };
@@ -934,9 +994,10 @@ export const OrderTrackingScreen: React.FC = () => {
         isBangla ? 'অ্যাসাইনড রাইডার' : 'Assigned Rider'
       );
     } catch (e) {
-      if (riderInfo.phone) {
-        Linking.openURL(`tel:${riderInfo.phone}`).catch(() => null);
-      }
+      Alert.alert(
+        isBangla ? 'রাইডার কল' : 'Rider Call',
+        isBangla ? 'রাইডারের সাথে ইন-অ্যাপ কল সংযুক্ত হচ্ছে...' : 'Connecting in-app call to rider...'
+      );
     }
   };
 
@@ -1146,10 +1207,7 @@ export const OrderTrackingScreen: React.FC = () => {
               numberOfLines={1}
               style={[styles.orderTitleText, { color: textPrimary }]}
             >
-              {isBangla ? 'অর্ডার ট্র্যাকিং:' : 'ORDER TRACKING:'}{' '}
-              <Text style={styles.orderNumberHighlight}>
-                {displayOrderNumber ? `#${displayOrderNumber}` : ''}
-              </Text>
+              {isBangla ? 'অর্ডার ট্র্যাকিং' : 'ORDER TRACKING'}
             </Text>
           </View>
 
@@ -1256,11 +1314,16 @@ export const OrderTrackingScreen: React.FC = () => {
                   <View style={styles.cardTitleLeft}>
                     <Ionicons name="git-commit-outline" size={18} color="#F59E0B" />
                     <Text style={[styles.cardTitleText, { color: textPrimary }]}>
-                      {isBangla ? '৫-ধাপের ডেলিভারি টাইমলাইন' : '5-Stage Delivery Timeline'}
+                      {isBangla ? 'অর্ডার স্ট্যাটাস' : 'Order Status'}
+                      {Boolean(displayOrderNumber) ? (
+                        <Text style={{ color: '#F59E0B', fontWeight: '900' }}>
+                          {' '}#{displayOrderNumber}
+                        </Text>
+                      ) : null}
                     </Text>
                   </View>
                   <Text style={styles.liveStatusBadge}>
-                    {isBangla ? 'লাইভ স্ট্যাটাস' : 'Live Status'}
+                    {isBangla ? 'স্ট্যাটাস' : 'Status'}
                   </Text>
                 </View>
 
@@ -1376,14 +1439,14 @@ export const OrderTrackingScreen: React.FC = () => {
             )}
 
             {/* ──────────────────────────────────────────────────────────
-                রাইডার ও সাপোর্ট সেকশন (রাইডার স্ট্যাটাসের ওপর নির্ভর করে)
+                রাইডার ও সাপোর্ট সেকশন (SHIPPED স্ট্যাটাসের ওপর নির্ভর করে)
+                SHIPPED না হওয়া পর্যন্ত ম্যাপ ও রাইডার লুকানো থাকবে
                ────────────────────────────────────────────────────────── */}
-            {!isRiderAssigned ? (
+            {!isShipped ? (
               /* ========================================================
-                 ▶ রাইডার অ্যাসাইন না থাকলে:
-                   • অ্যাডমিন সাপোর্ট সক্রিয় ও নোটিশ কার্ড
-                   • বাটন ১: [💬 অ্যাডমিন সাপোর্টে চ্যাট করুন]
-                   • বাটন ২: [📞 সাপোর্ট হেল্পলাইনে কল করুন]
+                 ▶ অর্ডার SHIPPED না হওয়া পর্যন্ত (ধাপ ১, ২, ৩):
+                   • ইন-অ্যাপ কাস্টমার সাপোর্ট চ্যাট ও ইন-অ্যাপ কল
+                   • কোনো এক্সটার্নাল ফোন নাম্বার বা ডায়ালার ছাড়া
                  ======================================================== */
               <View style={styles.sectionWrapper}>
                 <View
@@ -1444,6 +1507,31 @@ export const OrderTrackingScreen: React.FC = () => {
                       </Text>
                     </TouchableOpacity>
                   </View>
+
+                  {/* Step 1 ONLY: Customer Order Cancel Request Button */}
+                  {canCancel && (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setIsCancelModalOpen(true)}
+                      style={{
+                        marginTop: 10,
+                        paddingVertical: 11,
+                        borderRadius: 14,
+                        borderWidth: 1,
+                        borderColor: isDarkMode ? '#7F1D1D' : '#FECDD3',
+                        backgroundColor: isDarkMode ? '#450A0A50' : '#FFF1F2',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <Ionicons name="close-circle-outline" size={16} color="#E11D48" />
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#E11D48' }}>
+                        {isBangla ? 'অর্ডার বাতিল করুন' : 'Cancel Order'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             ) : (
@@ -1730,29 +1818,45 @@ export const OrderTrackingScreen: React.FC = () => {
                   </View>
                 </View>
 
-                {/* Download Invoice Button */}
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handleDownloadInvoice}
-                  style={[
-                    styles.pdfDownloadButton,
-                    {
-                      backgroundColor: isDarkMode ? '#451A03' : '#FFFBEB',
-                      borderColor: isDarkMode ? '#F59E0B' : '#FDE68A',
-                    },
-                  ]}
-                >
-                  <Ionicons name="document-text" size={18} color="#F59E0B" />
-                  <Text style={[styles.pdfDownloadTitle, { color: isDarkMode ? '#FDE68A' : '#92400E', fontSize: 13, fontWeight: '800' }]}>
-                    Download Invoice
-                  </Text>
-                  <Ionicons name="cloud-download-outline" size={18} color="#F59E0B" style={{ marginLeft: 'auto' }} />
-                </TouchableOpacity>
+                {/* Download Invoice Button (SHIPPED স্ট্যাটাসে আসার পরেই কেবল ইনভয়েস ডাউনলোড অপশন দেখাবে) */}
+                {isShipped && (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={handleDownloadInvoice}
+                    style={[
+                      styles.pdfDownloadButton,
+                      {
+                        backgroundColor: isDarkMode ? '#451A03' : '#FFFBEB',
+                        borderColor: isDarkMode ? '#F59E0B' : '#FDE68A',
+                      },
+                    ]}
+                  >
+                    <Ionicons name="document-text" size={18} color="#F59E0B" />
+                    <Text style={[styles.pdfDownloadTitle, { color: isDarkMode ? '#FDE68A' : '#92400E', fontSize: 13, fontWeight: '800' }]}>
+                      {isBangla ? 'ইনভয়েস ডাউনলোড' : 'Download Invoice'}
+                    </Text>
+                    <Ionicons name="cloud-download-outline" size={18} color="#F59E0B" style={{ marginLeft: 'auto' }} />
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           </>
         )}
       </ScrollView>
+
+      {/* ──────────────────────────────────────────────────────────
+          Order Cancellation Request Modal (Step 1 Only)
+         ────────────────────────────────────────────────────────── */}
+      <CancelOrderModal
+        visible={isCancelModalOpen}
+        order={mergedOrder}
+        onClose={() => setIsCancelModalOpen(false)}
+        onSuccess={() => {
+          refetchOrderById?.();
+          refetchTracking?.();
+          refetchOrders?.();
+        }}
+      />
 
       {/* ──────────────────────────────────────────────────────────
           Rider Live Chat Modal

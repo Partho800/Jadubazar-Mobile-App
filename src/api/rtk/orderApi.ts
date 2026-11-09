@@ -67,11 +67,48 @@ export const orderApi = baseApi.injectEndpoints({
       }),
     }),
 
-    cancelOrder: builder.mutation<any, string>({
-      query: (id) => ({
-        url: API_ENDPOINTS.ORDERS.CANCEL(id),
-        method: 'POST',
-      }),
+    cancelOrder: builder.mutation<
+      any,
+      string | { orderId: string; saleNumber?: string; reason: string; note?: string }
+    >({
+      async queryFn(arg, _queryApi, _extraOptions, fetchWithBQ) {
+        const orderId = typeof arg === 'string' ? arg : arg.orderId;
+        const saleNumber = typeof arg === 'string' ? undefined : arg.saleNumber;
+        const body =
+          typeof arg === 'string'
+            ? { reason: 'Customer requested cancellation' }
+            : { reason: arg.reason, note: arg.note };
+
+        // 1. Primary endpoint: /orders/{orderId}/cancel
+        let result = await fetchWithBQ({
+          url: `/orders/${encodeURIComponent(orderId)}/cancel`,
+          method: 'POST',
+          body,
+        });
+
+        // 2. If 404 and saleNumber exists, retry with saleNumber (e.g. JB-ECOM-...)
+        if (result.error && (result.error.status === 404 || result.error.status === 'PARSING_ERROR') && saleNumber && saleNumber !== orderId) {
+          result = await fetchWithBQ({
+            url: `/orders/${encodeURIComponent(saleNumber)}/cancel`,
+            method: 'POST',
+            body,
+          });
+        }
+
+        // 3. Fallback: /orders/{orderId}/cancel-request
+        if (result.error && (result.error.status === 404 || result.error.status === 'PARSING_ERROR')) {
+          result = await fetchWithBQ({
+            url: `/orders/${encodeURIComponent(orderId)}/cancel-request`,
+            method: 'POST',
+            body,
+          });
+        }
+
+        if (result.error) {
+          return { error: result.error };
+        }
+        return { data: result.data };
+      },
       invalidatesTags: ['Orders'],
     }),
 

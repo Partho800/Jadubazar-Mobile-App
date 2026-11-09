@@ -96,6 +96,7 @@ export const API_ENDPOINTS = {
     BASE: '/orders',
     BY_ID: (id: string) => `/orders/${id}`,
     CANCEL: (id: string) => `/orders/${id}/cancel`,
+    CANCEL_REQUEST: (id: string) => `/orders/${id}/cancel`,
     INVOICE: (id: string, format: 'json' | 'html' | 'pdf' = 'json') => `/orders/${id}/invoice?format=${format}`,
     RIDER: (id: string) => `/orders/${id}/rider`,
     RIDER_CHAT: (id: string) => `/orders/${id}/rider/chat`,

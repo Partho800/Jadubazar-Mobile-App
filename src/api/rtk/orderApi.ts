@@ -4,6 +4,66 @@
 
 import { baseApi } from './baseApi';
 import { API_ENDPOINTS } from '../endpoints';
+import { extractItemImage } from '../config';
+
+export interface DeliveryVerificationPayload {
+  otp: string;
+  qrCode: string;
+  qrPayload?: string;
+  expiresAt?: string;
+  validitySeconds?: number;
+  remainingSeconds?: number;
+  isExpired?: boolean;
+}
+
+export interface DeliveryQrResponse {
+  success: boolean;
+  message?: string;
+  orderId?: string;
+  deliveryVerification?: DeliveryVerificationPayload;
+}
+
+/**
+ * Calls GET or POST /orders/:id/generate-qr with automatic saleNumber fallback on 404.
+ */
+async function callOrderQrEndpoint(
+  fetchWithBQ: any,
+  method: 'GET' | 'POST',
+  arg: string | { orderId: string; saleNumber?: string }
+) {
+  const orderId = typeof arg === 'string' ? arg : arg.orderId;
+  const saleNumber = typeof arg === 'string' ? undefined : arg.saleNumber;
+
+  let result = await fetchWithBQ({
+    url: API_ENDPOINTS.ORDERS.GENERATE_QR(encodeURIComponent(orderId)),
+    method,
+  });
+
+  if (
+    result.error &&
+    (result.error.status === 404 || result.error.status === 'PARSING_ERROR') &&
+    saleNumber &&
+    saleNumber !== orderId
+  ) {
+    result = await fetchWithBQ({
+      url: API_ENDPOINTS.ORDERS.GENERATE_QR(encodeURIComponent(saleNumber)),
+      method,
+    });
+  }
+
+  if (result.error) {
+    return { error: result.error };
+  }
+  if ((result.data as any)?.success === false) {
+    return {
+      error: {
+        status: 400,
+        data: result.data,
+      } as any,
+    };
+  }
+  return { data: result.data as DeliveryQrResponse };
+}
 
 export const orderApi = baseApi.injectEndpoints({
   overrideExisting: true,
@@ -41,19 +101,112 @@ export const orderApi = baseApi.injectEndpoints({
           ? rawData.data
           : [];
 
-        // Format delivery addresses cleanly and safely without heavy sub-request storms
-        const enrichedOrders = rawList.map((order: any) => {
+        // Format delivery addresses and normalize item images cleanly
+        let enrichedOrders = rawList.map((order: any) => {
           let formattedAddress = order.deliveryAddress;
           if (order.deliveryAddress && typeof order.deliveryAddress === 'object') {
             const addr = order.deliveryAddress;
             const parts = [addr.addressLine || addr.address || addr.street, addr.city, addr.district].filter(Boolean);
             formattedAddress = parts.length > 0 ? parts.join(', ') : (addr.recipientName || 'Dhaka, Bangladesh');
           }
+          const rawItems = order.items || order.products || order.orderItems;
+          const normalizedItems = Array.isArray(rawItems)
+            ? rawItems.map((it: any) => {
+                const img = extractItemImage(it, order);
+                return img ? { ...it, image: img } : it;
+              })
+            : rawItems;
+
           return {
             ...order,
+            ...(Array.isArray(normalizedItems) ? { items: normalizedItems } : {}),
             deliveryAddress: formattedAddress,
           };
         });
+
+        // Enrich missing item details/images from /orders/:id for orders lacking item images
+        const ordersNeedingDetails = enrichedOrders
+          .map((o, idx) => ({ o, idx }))
+          .filter(({ o, idx }) => {
+            if (idx >= 12) return false;
+            const arr = o.items || o.products || o.orderItems || [];
+            return !Array.isArray(arr) || arr.length === 0 || arr.some((it: any) => !extractItemImage(it, o));
+          });
+
+        if (ordersNeedingDetails.length > 0) {
+          await Promise.all(
+            ordersNeedingDetails.map(async ({ o, idx }) => {
+              const target = o.id || o._id || o.saleNumber || o.orderNumber;
+              if (!target) return;
+              try {
+                const detailRes = await fetchWithBQ({
+                  url: API_ENDPOINTS.ORDERS.BY_ID(encodeURIComponent(String(target))),
+                  method: 'GET',
+                });
+                const detailOrder = (detailRes?.data as any)?.order || (detailRes?.data as any)?.data || detailRes?.data;
+                const detailItems = detailOrder?.items || detailOrder?.products || detailOrder?.orderItems;
+                if (Array.isArray(detailItems) && detailItems.length > 0) {
+                  enrichedOrders[idx] = {
+                    ...enrichedOrders[idx],
+                    items: detailItems.map((it: any) => {
+                      const img = extractItemImage(it, detailOrder);
+                      return img ? { ...it, image: img } : it;
+                    }),
+                  };
+                }
+              } catch {
+                // ignore detail fallback failure
+              }
+            })
+          );
+        }
+
+        // If any items still lack an image, resolve from catalog products in a single batch lookup
+        const stillMissingImg = enrichedOrders.some((o) => {
+          const arr = o.items || o.products || o.orderItems || [];
+          return Array.isArray(arr) && arr.some((it: any) => !extractItemImage(it, o));
+        });
+
+        if (stillMissingImg) {
+          try {
+            const catRes = await fetchWithBQ({
+              url: `${API_ENDPOINTS.CATALOG.RETAIL.PRODUCTS}?limit=100`,
+              method: 'GET',
+            });
+            const catProducts: any[] = (catRes?.data as any)?.products || (catRes?.data as any)?.data || [];
+            if (Array.isArray(catProducts) && catProducts.length > 0) {
+              const byId = new Map<string, string>();
+              const byName = new Map<string, string>();
+              for (const p of catProducts) {
+                const img = extractItemImage(p);
+                if (!img) continue;
+                if (p.id) byId.set(String(p.id), img);
+                if (p._id) byId.set(String(p._id), img);
+                if (p.slug) byId.set(String(p.slug), img);
+                if (p.name) byName.set(String(p.name).toLowerCase().trim(), img);
+              }
+              enrichedOrders = enrichedOrders.map((o) => {
+                const arr = o.items || o.products || o.orderItems;
+                if (!Array.isArray(arr)) return o;
+                return {
+                  ...o,
+                  items: arr.map((it: any) => {
+                    if (extractItemImage(it, o)) return it;
+                    const pid = String(it.productId || it.itemId || it.id || '');
+                    const pname = String(it.name || it.title || it.productName || '').toLowerCase().trim();
+                    const matchedImg =
+                      (pid && byId.get(pid)) ||
+                      (pname && byName.get(pname)) ||
+                      '';
+                    return matchedImg ? { ...it, image: matchedImg } : it;
+                  }),
+                };
+              });
+            }
+          } catch {
+            // ignore catalog fallback failure
+          }
+        }
 
         return { data: enrichedOrders };
       },
@@ -107,9 +260,89 @@ export const orderApi = baseApi.injectEndpoints({
         if (result.error) {
           return { error: result.error };
         }
+        if ((result.data as any)?.success === false) {
+          return {
+            error: {
+              status: 400,
+              data: result.data,
+            } as any,
+          };
+        }
         return { data: result.data };
       },
       invalidatesTags: ['Orders'],
+    }),
+
+    getOrderCancellationStatus: builder.query<
+      {
+        success: boolean;
+        orderId?: string;
+        saleNumber?: string;
+        status?: string;
+        deliveryStatus?: string;
+        canDirectCancel?: boolean;
+        canRequestCancellation?: boolean;
+        isCancellationPending?: boolean;
+        cancellationRequest?: any;
+      },
+      string | { orderId: string; saleNumber?: string }
+    >({
+      async queryFn(arg, _queryApi, _extraOptions, fetchWithBQ) {
+        const orderId = typeof arg === 'string' ? arg : arg.orderId;
+        const saleNumber = typeof arg === 'string' ? undefined : arg.saleNumber;
+
+        let result = await fetchWithBQ({
+          url: API_ENDPOINTS.ORDERS.CANCEL(encodeURIComponent(orderId)),
+          method: 'GET',
+        });
+
+        if (
+          result.error &&
+          (result.error.status === 404 || result.error.status === 'PARSING_ERROR') &&
+          saleNumber &&
+          saleNumber !== orderId
+        ) {
+          result = await fetchWithBQ({
+            url: API_ENDPOINTS.ORDERS.CANCEL(encodeURIComponent(saleNumber)),
+            method: 'GET',
+          });
+        }
+
+        if (result.error) {
+          return { error: result.error };
+        }
+        return { data: result.data as any };
+      },
+      providesTags: (_result, _error, arg) => {
+        const id = typeof arg === 'string' ? arg : arg.orderId;
+        return [{ type: 'Orders', id: `CANCEL_ELIGIBILITY_${id}` }, 'Orders'];
+      },
+    }),
+
+    getDeliveryQrStatus: builder.query<
+      DeliveryQrResponse,
+      string | { orderId: string; saleNumber?: string }
+    >({
+      async queryFn(arg, _queryApi, _extraOptions, fetchWithBQ) {
+        return callOrderQrEndpoint(fetchWithBQ, 'GET', arg);
+      },
+      providesTags: (_result, _error, arg) => {
+        const id = typeof arg === 'string' ? arg : arg.orderId;
+        return [{ type: 'Orders', id: `DELIVERY_QR_${id}` }];
+      },
+    }),
+
+    generateDeliveryQr: builder.mutation<
+      DeliveryQrResponse,
+      string | { orderId: string; saleNumber?: string }
+    >({
+      async queryFn(arg, _queryApi, _extraOptions, fetchWithBQ) {
+        return callOrderQrEndpoint(fetchWithBQ, 'POST', arg);
+      },
+      invalidatesTags: (_result, _error, arg) => {
+        const id = typeof arg === 'string' ? arg : arg.orderId;
+        return [{ type: 'Orders', id: `DELIVERY_QR_${id}` }];
+      },
     }),
 
     getRiderByOrder: builder.query<any, string>({
@@ -275,6 +508,11 @@ export const {
   useGetOrdersQuery,
   useGetOrderByIdQuery,
   useCancelOrderMutation,
+  useGetOrderCancellationStatusQuery,
+  useLazyGetOrderCancellationStatusQuery,
+  useGetDeliveryQrStatusQuery,
+  useLazyGetDeliveryQrStatusQuery,
+  useGenerateDeliveryQrMutation,
   useGetRiderByOrderQuery,
   useCreateOrderMutation,
   useSendRiderMessageMutation,

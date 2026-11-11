@@ -442,11 +442,11 @@ export const ProductDetailView: React.FC = () => {
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
       {/* 1. Top Breadcrumbs Bar (Home / Products / Category / ProductTitle) */}
-      <View className="px-4 py-3 flex-row items-center justify-between">
+      <View className="px-4 py-3 flex-row items-center">
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={closeProductDetails}
-          className="flex-row items-center gap-1.5 flex-1 pr-2"
+          className="flex-row items-center gap-1.5 flex-1"
         >
           <Ionicons name="arrow-back" size={18} color={isDarkMode ? '#F8FAFC' : '#0F172A'} />
           <Text
@@ -464,20 +464,6 @@ export const ProductDetailView: React.FC = () => {
               {productTitle}
             </Text>
           </Text>
-        </TouchableOpacity>
-
-        {/* Top Hamburger Menu Button */}
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={openMenuDrawer}
-          className="p-1 -mr-1"
-          accessibilityLabel="Open Menu"
-        >
-          <Ionicons
-            name="menu-outline"
-            size={24}
-            color={isDarkMode ? '#F8FAFC' : '#0F172A'}
-          />
         </TouchableOpacity>
       </View>
 

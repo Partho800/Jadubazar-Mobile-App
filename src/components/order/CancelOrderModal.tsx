@@ -94,12 +94,52 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
     setErrorMessage(null);
 
     try {
-      const res = await cancelOrderMutation({
+      const res: any = await cancelOrderMutation({
         orderId: String(rawId || saleNum),
         saleNumber: saleNum ? String(saleNum) : undefined,
         reason: reasonText,
         note: note.trim() || undefined,
       }).unwrap();
+
+      if (res?.success === false) {
+        setErrorMessage(
+          res?.message ||
+            (isBangla
+              ? 'অর্ডার বাতিল করা সম্ভব হয়নি।'
+              : 'Unable to cancel this order.')
+        );
+        return;
+      }
+
+      // If order got confirmed on server right before tapping cancel
+      if (
+        res?.action === 'CANCELLATION_REQUESTED' ||
+        res?.status === 'PENDING_APPROVAL'
+      ) {
+        Alert.alert(
+          isBangla ? 'অর্ডার কনফার্ম হয়েছে' : 'Order Already Confirmed',
+          isBangla
+            ? 'অর্ডারটি ইতিমধ্যে কনফার্ম হয়ে গেছে। অ্যাডমিন এখন এটি পর্যালোচনা করবেন।'
+            : 'This order is already confirmed. Admin will review it.',
+          [
+            {
+              text: isBangla ? 'ঠিক আছে' : 'OK',
+              onPress: () => {
+                onClose();
+                if (onSuccess) {
+                  onSuccess({
+                    orderId,
+                    cancellationStatus: res?.status || 'CONFIRMED',
+                    status: res?.order?.status || 'CONFIRMED',
+                    action: res?.action,
+                  });
+                }
+              },
+            },
+          ]
+        );
+        return;
+      }
 
       const successMsg = isBangla
         ? 'অর্ডারটি সফলভাবে বাতিল করা হয়েছে।'
@@ -117,7 +157,8 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
                 onSuccess({
                   orderId,
                   cancellationStatus: 'CANCELLED',
-                  status: 'CANCELLED',
+                  status: res?.order?.status || 'CANCELLED',
+                  action: res?.action || 'DIRECT_CANCEL',
                 });
               }
             },

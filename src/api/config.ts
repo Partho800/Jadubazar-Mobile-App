@@ -28,8 +28,16 @@ export const WS_BASE_URL: string =
  */
 export function resolveImageUrl(url: any): string {
   if (!url) return '';
-  const uri = typeof url === 'string' ? url : url.uri || '';
-  if (!uri || typeof uri !== 'string') return '';
+  if (Array.isArray(url)) {
+    return url.length > 0 ? resolveImageUrl(url[0]) : '';
+  }
+  const rawUri =
+    typeof url === 'string'
+      ? url
+      : url.uri || url.url || url.src || url.path || url.image || url.imageUrl || url.featuredImage || '';
+  if (!rawUri || typeof rawUri !== 'string') return '';
+  const uri = rawUri.trim();
+  if (!uri) return '';
 
   // Clean root domain strictly derived from .env variables (strips /api/ecommerce and trailing slashes)
   const baseFromEnv = (
@@ -68,10 +76,61 @@ export function resolveImageUrl(url: any): string {
       .replace(/https?:\/\/10\.0\.2\.2:3000/g, apiDomain);
   }
 
-  // 4. Relative paths
+  // 4. Relative paths (with or without leading slash)
   if (uri.startsWith('/')) {
     return apiDomain ? `${apiDomain}${uri}` : uri;
   }
 
+  if (!/^https?:\/\//i.test(uri) && !/^data:/i.test(uri) && !/^file:/i.test(uri)) {
+    return apiDomain ? `${apiDomain}/${uri}` : uri;
+  }
+
   return uri;
+}
+
+/**
+ * Extracts and resolves the product image URL from an order item (and optional parent order fallback),
+ * checking all ERP product & order-item shapes (featuredImage, images[0], image, imageUrl, thumbnail, etc.).
+ */
+export function extractItemImage(item: any, order?: any): string {
+  const candidates = [
+    item?.image,
+    item?.imageUrl,
+    item?.featuredImage,
+    item?.productImage,
+    item?.productImageUrl,
+    item?.product_image,
+    item?.thumbnail,
+    item?.coverImage,
+    item?.img,
+    item?.photo,
+    item?.picture,
+    item?.mediaUrl,
+    Array.isArray(item?.images) ? item.images[0] : undefined,
+    item?.product?.featuredImage,
+    item?.product?.image,
+    item?.product?.imageUrl,
+    item?.product?.thumbnail,
+    item?.product?.coverImage,
+    Array.isArray(item?.product?.images) ? item.product.images[0] : undefined,
+    item?.item?.featuredImage,
+    item?.item?.image,
+    item?.item?.imageUrl,
+    Array.isArray(item?.item?.images) ? item.item.images[0] : undefined,
+    item?.variant?.image,
+    item?.variant?.imageUrl,
+    item?.variant?.featuredImage,
+    Array.isArray(item?.variant?.images) ? item.variant.images[0] : undefined,
+    order?.featuredImage,
+    order?.image,
+    order?.imageUrl,
+    order?.thumbnail,
+    Array.isArray(order?.images) ? order.images[0] : undefined,
+  ];
+
+  for (const c of candidates) {
+    const resolved = resolveImageUrl(c);
+    if (resolved) return resolved;
+  }
+  return '';
 }

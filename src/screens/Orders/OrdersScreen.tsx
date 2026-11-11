@@ -17,7 +17,7 @@ import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
 import { useGetOrdersQuery, useLazyGetOrderInvoiceQuery } from '../../api/rtk/orderApi';
 import { cartStore } from '../../store/cartStore';
-import { API_BASE_URL, resolveImageUrl } from '../../api/config';
+import { API_BASE_URL, resolveImageUrl, extractItemImage } from '../../api/config';
 import { realtimeWs } from '../../api/websocketClient';
 import { downloadOrderInvoicePdf } from '../../utils/invoiceDownload';
 import { CancelOrderModal } from '../../components/order';
@@ -164,6 +164,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
             rawStatus === 'ORDER PLACED' ||
             rawStatus === 'PLACED' ||
             rawStatus === 'PENDING' ||
+            rawStatus === 'DRAFT' ||
             rawStatus === 'NEW' ||
             rawStatus === 'RECEIVED' ||
             rawStatus === 'SUBMITTED') &&
@@ -181,15 +182,15 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
           !deliveryStatus.includes('DELIVER') &&
           step === 1;
 
-        // Customer can ONLY cancel while order is strictly in "Order Placed" status!
-        // As soon as status changes to anything else, the cancel button will not appear at all!
-        const canCancel = isStrictlyOrderPlaced && !isCancelPending;
-        const isFinished = rawStatus === 'DELIVERED' || rawStatus === 'CANCELLED' || rawStatus === 'COMPLETED';
+        // Customer can ONLY cancel while order is strictly in "Order Placed" status (before admin confirmation)!
+        // As soon as status changes to anything else (or backend says canDirectCancel === false), cancel button will not appear!
+        const canCancel = isStrictlyOrderPlaced && !isCancelPending && o.canDirectCancel !== false;
+        const isFinished = step === 5 || rawStatus === 'DELIVERED' || rawStatus === 'CANCELLED' || rawStatus === 'COMPLETED' || rawStatus === 'FINISHED';
 
         let statusTextEn = 'Processing';
         let statusTextBn = 'প্রক্রিয়াধীন রয়েছে';
 
-        if (rawStatus === 'DELIVERED') {
+        if (step === 5 || rawStatus === 'DELIVERED' || rawStatus === 'COMPLETED' || rawStatus === 'FINISHED') {
           statusTextEn = 'Delivered';
           statusTextBn = 'ডেলিভারি সম্পন্ন';
         } else if (rawStatus === 'CANCELLED') {
@@ -216,7 +217,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
           id: o.id || o._id || String(Math.random()),
           orderNumber: o.saleNumber || o.orderNumber || o.orderId || String(o.id || '').slice(-6).toUpperCase() || 'JB-1001',
           date: o.date || (o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Today'),
-          status: (rawStatus === 'DELIVERED' ? 'DELIVERED' : rawStatus === 'CANCELLED' ? 'CANCELLED' : 'PROCESSING') as any,
+          status: (step === 5 ? 'DELIVERED' : rawStatus === 'CANCELLED' ? 'CANCELLED' : 'PROCESSING') as any,
           rawStatus: o.status,
           step,
           canCancel,
@@ -233,7 +234,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                 nameBn: i.nameBn || i.name || i.title || (isBangla ? 'পণ্য' : 'Product'),
                 quantity: Number(i.quantity || i.qty || 1),
                 price: i.unitPrice !== undefined ? Number(i.unitPrice) : Number(i.price || 0),
-                image: resolveImageUrl(i.image || i.imageUrl || i.thumbnail || i.product?.image || i.product?.imageUrl) || '',
+                image: extractItemImage(i, o),
               }))
             : [
                 {
@@ -242,7 +243,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                   nameBn: `অর্ডার প্যাকেজ (${o.itemCount || 1}টি পণ্য)`,
                   quantity: o.itemCount || 1,
                   price: o.subTotal || o.grandTotal || 0,
-                  image: resolveImageUrl(o.image || o.imageUrl || o.thumbnail) || '',
+                  image: extractItemImage(o),
                 },
               ],
           subtotal: o.subTotal || o.subtotal || o.total || 0,
@@ -328,18 +329,40 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
     setIsCancelModalOpen(true);
   };
 
+  const handleOpenOrderDetails = (order: OrderRecord) => {
+    try {
+      rootNavigate('OrderTrackingTab', {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: order.rawStatus || order.status,
+        estimatedDelivery: order.expectedDelivery || (isBangla ? '৪৫ মিনিট' : '45 Minutes'),
+      });
+    } catch (e) {
+      setSelectedTrackingOrder(order);
+    }
+  };
+
   const handleCancelSuccess = (result: any) => {
+    const isDirectCancelled =
+      result?.status === 'CANCELLED' || result?.action === 'DIRECT_CANCEL';
+
     setOrders((prev) =>
       prev.map((o) =>
         o.id === result.orderId || o.orderNumber === result.orderId
-          ? {
-              ...o,
-              isCancelPending: false,
-              canCancel: false,
-              status: 'CANCELLED',
-              statusTextEn: 'Cancelled',
-              statusTextBn: 'বাতিল করা হয়েছে',
-            }
+          ? isDirectCancelled
+            ? {
+                ...o,
+                isCancelPending: false,
+                canCancel: false,
+                isFinished: true,
+                status: 'CANCELLED',
+                statusTextEn: 'Cancelled',
+                statusTextBn: 'বাতিল করা হয়েছে',
+              }
+            : {
+                ...o,
+                canCancel: false,
+              }
           : o
       )
     );
@@ -573,250 +596,296 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
             filteredOrders.map((order) => {
               const isProcessing = !order.isFinished;
 
+              const totalQty = order.items.reduce((sum, it) => sum + (Number(it.quantity) || 1), 0);
+              const firstProductImage = order.items.find((it) => Boolean(it.image))?.image || '';
+              const statusAccentColor = order.isCancelPending
+                ? '#F59E0B'
+                : order.status === 'CANCELLED'
+                ? '#EF4444'
+                : isProcessing
+                ? '#3B82F6'
+                : '#10B981';
+
               return (
                 <View
                   key={order.id}
                   className={`rounded-3xl border overflow-hidden shadow-sm ${
                     isDarkMode
-                      ? 'bg-slate-800 border-slate-700'
-                      : 'bg-white border-slate-200'
+                      ? 'bg-slate-800/95 border-slate-700'
+                      : 'bg-white border-slate-200/90'
                   }`}
                 >
-                  {/* ORDER CARD HEADER */}
-                  <View
-                    className={`p-4 flex-row items-center justify-between border-b ${
-                      isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-slate-50/80 border-slate-100'
+                  {/* ORDER CARD HEADER (Tapping opens Order Details / Tracking page for all statuses) */}
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => handleOpenOrderDetails(order)}
+                    className={`px-4 py-3.5 flex-row items-center justify-between border-b ${
+                      isDarkMode ? 'bg-slate-800 border-slate-700/80' : 'bg-slate-50/70 border-slate-100'
                     }`}
                   >
-                    <View>
-                      <View className="flex-row items-center gap-2">
-                        <Text
-                          className={`text-base font-black ${
-                            isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                          }`}
-                        >
-                          #{order.orderNumber}
-                        </Text>
-                      </View>
-                      <Text
-                        className={`text-xs font-medium mt-0.5 ${
-                          isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                        }`}
-                      >
-                        {order.date}
-                      </Text>
-                    </View>
-
-                    {/* STATUS BADGE */}
-                    <View
-                      className={`px-3 py-1.5 rounded-full flex-row items-center gap-1.5 ${
-                        order.isCancelPending
-                          ? isDarkMode
-                            ? 'bg-amber-950/90 border border-amber-600/70'
-                            : 'bg-amber-100 border border-amber-300'
-                          : order.status === 'CANCELLED'
-                          ? isDarkMode
-                            ? 'bg-rose-950/80 border border-rose-800/60'
-                            : 'bg-rose-100 border border-rose-200'
-                          : isProcessing
-                          ? isDarkMode
-                            ? 'bg-blue-950/80 border border-blue-800/60'
-                            : 'bg-blue-100 border border-blue-200'
-                          : isDarkMode
-                          ? 'bg-emerald-950/80 border border-emerald-800/60'
-                          : 'bg-emerald-100 border border-emerald-200'
-                      }`}
-                    >
-                      <Ionicons
-                        name={
-                          order.isCancelPending
-                            ? 'hourglass-outline'
-                            : order.status === 'CANCELLED'
-                            ? 'close-circle'
-                            : isProcessing
-                            ? 'sync'
-                            : 'checkmark-circle'
-                        }
-                        size={14}
-                        color={
-                          order.isCancelPending
-                            ? '#F59E0B'
-                            : order.status === 'CANCELLED'
-                            ? '#EF4444'
-                            : isProcessing
-                            ? '#3B82F6'
-                            : '#10B981'
-                        }
-                      />
-                      <Text
-                        className={`text-xs font-black ${
-                          order.isCancelPending
-                            ? isDarkMode
-                              ? 'text-amber-400'
-                              : 'text-amber-700'
-                            : order.status === 'CANCELLED'
-                            ? isDarkMode
-                              ? 'text-rose-400'
-                              : 'text-rose-700'
-                            : isProcessing
-                            ? isDarkMode
-                              ? 'text-blue-400'
-                              : 'text-blue-700'
-                            : isDarkMode
-                            ? 'text-emerald-400'
-                            : 'text-emerald-700'
-                        }`}
-                      >
-                        {isBangla ? order.statusTextBn : order.statusTextEn}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* PRODUCTS LIST INSIDE ORDER (CLEAN MODERN REDESIGN WITH IMAGES) */}
-                  <View className="p-4 gap-2.5">
-                    {order.items.map((prod) => (
+                    <View className="flex-row items-center gap-3 flex-1 mr-2">
                       <View
-                        key={prod.id}
-                        className={`flex-row items-center p-2.5 rounded-2xl border ${
+                        className={`w-11 h-11 rounded-2xl items-center justify-center border overflow-hidden relative ${
                           isDarkMode
-                            ? 'bg-slate-900/60 border-slate-700/70'
-                            : 'bg-slate-50/90 border-slate-100 shadow-sm'
+                            ? 'bg-slate-900 border-slate-700'
+                            : 'bg-white border-slate-200'
                         }`}
                       >
-                        {/* High-definition Item Image thumbnail with fallback badge */}
-                        <View className="relative">
-                          {Boolean(prod.image) ? (
-                            <Image
-                              source={{ uri: prod.image }}
-                              style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: '#FFFFFF' }}
-                              resizeMode="cover"
-                            />
-                          ) : (
-                            <View
-                              className={`w-16 h-16 rounded-xl items-center justify-center border ${
-                                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
+                        {Boolean(firstProductImage) ? (
+                          <Image
+                            source={{ uri: firstProductImage }}
+                            style={{ width: '100%', height: '100%' }}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <Ionicons name="bag-handle-outline" size={18} color="#F59E0B" />
+                        )}
+                      </View>
+                      <View className="flex-1">
+                        <View className="flex-row items-center gap-2">
+                          <Text
+                            numberOfLines={1}
+                            className={`text-sm font-black tracking-tight ${
+                              isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                            }`}
+                          >
+                            #{order.orderNumber}
+                          </Text>
+                          <View
+                            className={`px-2 py-0.5 rounded-md ${
+                              isDarkMode ? 'bg-slate-700/80' : 'bg-slate-200/70'
+                            }`}
+                          >
+                            <Text
+                              className={`text-[10px] font-bold ${
+                                isDarkMode ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              <Ionicons name="cart-outline" size={26} color={isDarkMode ? '#94A3B8' : '#64748B'} />
-                            </View>
-                          )}
-                          <View className="absolute -bottom-1 -right-1 bg-amber-500 rounded-md px-1.5 py-0.2 items-center justify-center shadow-xs">
-                            <Text className="text-[10px] font-black text-slate-950">
-                              x{prod.quantity}
+                              {totalQty} {isBangla ? 'টি পণ্য' : totalQty > 1 ? 'items' : 'item'}
                             </Text>
                           </View>
                         </View>
-
-                        {/* Title, Unit Price & Meta */}
-                        <View className="flex-1 ml-3.5 mr-2">
+                        <View className="flex-row items-center gap-1 mt-0.5">
+                          <Ionicons
+                            name="calendar-outline"
+                            size={11}
+                            color={isDarkMode ? '#94A3B8' : '#64748B'}
+                          />
                           <Text
-                            numberOfLines={2}
-                            className={`text-sm font-bold leading-tight ${
-                              isDarkMode ? 'text-slate-100' : 'text-slate-800'
+                            className={`text-[11px] font-semibold ${
+                              isDarkMode ? 'text-slate-400' : 'text-slate-500'
                             }`}
                           >
-                            {isBangla ? prod.nameBn : prod.name}
+                            {order.date}
                           </Text>
-                          <View className="flex-row items-center gap-1.5 mt-1">
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* STATUS BADGE + CHEVRON */}
+                    <View className="flex-row items-center gap-1.5">
+                      <View
+                        className={`px-2.5 py-1 rounded-full flex-row items-center gap-1 ${
+                          order.isCancelPending
+                            ? isDarkMode
+                              ? 'bg-amber-950/90 border border-amber-600/70'
+                              : 'bg-amber-50 border border-amber-200'
+                            : order.status === 'CANCELLED'
+                            ? isDarkMode
+                              ? 'bg-rose-950/80 border border-rose-800/60'
+                              : 'bg-rose-50 border border-rose-200'
+                            : isProcessing
+                            ? isDarkMode
+                              ? 'bg-blue-950/80 border border-blue-800/60'
+                              : 'bg-blue-50 border border-blue-200'
+                            : isDarkMode
+                            ? 'bg-emerald-950/80 border border-emerald-800/60'
+                            : 'bg-emerald-50 border border-emerald-200'
+                        }`}
+                      >
+                        <Ionicons
+                          name={
+                            order.isCancelPending
+                              ? 'hourglass-outline'
+                              : order.status === 'CANCELLED'
+                              ? 'close-circle'
+                              : isProcessing
+                              ? 'sync'
+                              : 'checkmark-circle'
+                          }
+                          size={12}
+                          color={statusAccentColor}
+                        />
+                        <Text
+                          className={`text-[11px] font-black ${
+                            order.isCancelPending
+                              ? isDarkMode
+                                ? 'text-amber-400'
+                                : 'text-amber-700'
+                              : order.status === 'CANCELLED'
+                              ? isDarkMode
+                                ? 'text-rose-400'
+                                : 'text-rose-700'
+                              : isProcessing
+                              ? isDarkMode
+                                ? 'text-blue-400'
+                                : 'text-blue-700'
+                              : isDarkMode
+                              ? 'text-emerald-400'
+                              : 'text-emerald-700'
+                          }`}
+                        >
+                          {isBangla ? order.statusTextBn : order.statusTextEn}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name="chevron-forward"
+                        size={15}
+                        color={isDarkMode ? '#64748B' : '#94A3B8'}
+                      />
+                    </View>
+                  </TouchableOpacity>
+
+                  {/* ORDER BODY */}
+                  <View className="p-3.5 gap-3">
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={() => handleOpenOrderDetails(order)}
+                      className="gap-2.5"
+                    >
+                      {/* COMPACT PRODUCT ITEMS LIST */}
+                      <View
+                        className={`rounded-2xl border px-3 py-1 ${
+                          isDarkMode
+                            ? 'bg-slate-900/60 border-slate-700/70'
+                            : 'bg-slate-50/70 border-slate-100'
+                        }`}
+                      >
+                        {order.items.map((prod, idx) => (
+                          <View
+                            key={prod.id}
+                            className={`flex-row items-center py-2.5 ${
+                              idx !== order.items.length - 1
+                                ? `border-b ${isDarkMode ? 'border-slate-800' : 'border-slate-200/70'}`
+                                : ''
+                            }`}
+                          >
+                            {/* Compact Thumbnail + Qty Badge */}
+                            <View className="relative">
+                              {Boolean(prod.image) ? (
+                                <Image
+                                  source={{ uri: prod.image }}
+                                  style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: '#FFFFFF' }}
+                                  resizeMode="cover"
+                                />
+                              ) : (
+                                <View
+                                  className={`w-[52px] h-[52px] rounded-xl items-center justify-center border ${
+                                    isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <Ionicons name="cart-outline" size={22} color={isDarkMode ? '#94A3B8' : '#64748B'} />
+                                </View>
+                              )}
+                              <View className="absolute -bottom-1 -right-1 bg-amber-500 rounded-md px-1.5 py-0.5 items-center justify-center">
+                                <Text className="text-[9px] font-black text-slate-950">
+                                  x{prod.quantity}
+                                </Text>
+                              </View>
+                            </View>
+
+                            {/* Title & Unit Price */}
+                            <View className="flex-1 ml-3 mr-2">
+                              <Text
+                                numberOfLines={2}
+                                className={`text-xs font-bold leading-snug ${
+                                  isDarkMode ? 'text-slate-100' : 'text-slate-800'
+                                }`}
+                              >
+                                {isBangla ? prod.nameBn : prod.name}
+                              </Text>
+                              <Text
+                                className={`text-[11px] font-semibold mt-0.5 ${
+                                  isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                                }`}
+                              >
+                                ৳{prod.price} × {prod.quantity}
+                              </Text>
+                            </View>
+
+                            {/* Line total */}
                             <Text
-                              className={`text-xs font-semibold ${
+                              className={`text-xs font-black ${
+                                isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                              }`}
+                            >
+                              ৳{prod.price * prod.quantity}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+
+                      {/* COMPACT ADDRESS, PAYMENT & GRAND TOTAL STRIP */}
+                      <View
+                        className={`px-3 py-2.5 rounded-2xl border ${
+                          isDarkMode ? 'bg-slate-900/50 border-slate-700/60' : 'bg-slate-50 border-slate-100'
+                        }`}
+                      >
+                        <View className="flex-row items-center gap-1.5 pb-2 border-b border-slate-200/50 dark:border-slate-800">
+                          <Ionicons name="location-outline" size={14} color="#F59E0B" />
+                          <Text
+                            numberOfLines={1}
+                            className={`text-xs flex-1 font-medium ${
+                              isDarkMode ? 'text-slate-300' : 'text-slate-600'
+                            }`}
+                          >
+                            {typeof order.deliveryAddress === 'string'
+                              ? order.deliveryAddress
+                              : parseDeliveryAddress(order.deliveryAddress)}
+                          </Text>
+                        </View>
+
+                        <View className="flex-row items-center justify-between pt-2">
+                          <View className="flex-row items-center gap-1.5">
+                            <Ionicons
+                              name="wallet-outline"
+                              size={13}
+                              color={isDarkMode ? '#94A3B8' : '#64748B'}
+                            />
+                            <Text
+                              className={`text-[11px] font-bold ${
+                                isDarkMode ? 'text-slate-300' : 'text-slate-600'
+                              }`}
+                            >
+                              {isBangla ? order.paymentMethodBn : order.paymentMethod}
+                            </Text>
+                          </View>
+                          <View className="flex-row items-baseline gap-1">
+                            <Text
+                              className={`text-[11px] font-semibold ${
                                 isDarkMode ? 'text-slate-400' : 'text-slate-500'
                               }`}
                             >
-                              ৳{prod.price} / {isBangla ? 'পিস' : 'item'}
+                              {isBangla ? 'মোট বিল:' : 'Total:'}
+                            </Text>
+                            <Text className="text-sm font-black text-amber-500">
+                              ৳{order.totalAmount}
                             </Text>
                           </View>
                         </View>
-
-                        {/* Line total */}
-                        <View className="items-end pl-1">
-                          <Text
-                            className={`text-sm font-black ${
-                              isDarkMode ? 'text-amber-400' : 'text-amber-600'
-                            }`}
-                          >
-                            ৳{prod.price * prod.quantity}
-                          </Text>
-                        </View>
                       </View>
-                    ))}
-
-                    {/* EXPECTED DELIVERY NOTICE IF PROCESSING */}
-                    {order.expectedDelivery && (
-                      <View
-                        className={`p-3 rounded-2xl flex-row items-center gap-2 mt-1 ${
-                          isDarkMode ? 'bg-amber-950/40 border border-amber-900/40' : 'bg-amber-50 border border-amber-100'
-                        }`}
-                      >
-                        <Ionicons name="time" size={16} color="#F59E0B" />
-                        <Text className="text-xs font-bold text-amber-600 flex-1">
-                          {isBangla ? 'সম্ভাব্য ডেলিভারি সময়:' : 'Estimated Delivery:'}{' '}
-                          {order.expectedDelivery}
-                        </Text>
-                      </View>
-                    )}
-
-                    {/* ADDRESS & PAYMENT INFO */}
-                    <View
-                      className={`p-3 rounded-2xl border ${
-                        isDarkMode ? 'bg-slate-900/50 border-slate-700/60' : 'bg-slate-50 border-slate-100'
-                      }`}
-                    >
-                      <View className="flex-row items-center gap-2 mb-1">
-                        <Ionicons name="location-outline" size={14} color="#F59E0B" />
-                        <Text
-                          numberOfLines={1}
-                          className={`text-xs flex-1 ${
-                            isDarkMode ? 'text-slate-300' : 'text-slate-600'
-                          }`}
-                        >
-                          {typeof order.deliveryAddress === 'string'
-                            ? order.deliveryAddress
-                            : parseDeliveryAddress(order.deliveryAddress)}
-                        </Text>
-                      </View>
-                      <View className="flex-row items-center justify-between mt-1 pt-1.5 border-t border-slate-200/40 dark:border-slate-800">
-                        <Text
-                          className={`text-[11px] font-semibold ${
-                            isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                          }`}
-                        >
-                          {isBangla ? 'পেমেন্ট পদ্ধতি:' : 'Payment Method:'}{' '}
-                          <Text
-                            className={`font-bold ${
-                              isDarkMode ? 'text-slate-200' : 'text-slate-800'
-                            }`}
-                          >
-                            {isBangla ? order.paymentMethodBn : order.paymentMethod}
-                          </Text>
-                        </Text>
-                        <Text className="text-xs font-black text-amber-500">
-                          {isBangla ? 'সর্বমোট:' : 'Grand Total:'} ৳{order.totalAmount}
-                        </Text>
-                      </View>
-                    </View>
+                    </TouchableOpacity>
 
                     {/* CARD FOOTER ACTION BUTTONS */}
-                    <View className="flex-row items-center gap-2 pt-1">
+                    <View className="flex-row items-center gap-2 pt-0.5">
                       {isProcessing ? (
                         <>
                           <TouchableOpacity
                             activeOpacity={0.8}
-                            onPress={() => {
-                              try {
-                                rootNavigate('OrderTrackingTab', {
-                                  orderId: order.id,
-                                  orderNumber: order.orderNumber,
-                                  status: order.rawStatus || order.status,
-                                  estimatedDelivery: order.expectedDelivery || (isBangla ? '৪৫ মিনিট' : '45 Minutes'),
-                                });
-                              } catch (e) {
-                                setSelectedTrackingOrder(order);
-                              }
-                            }}
+                            onPress={() => handleOpenOrderDetails(order)}
                             className="flex-1 bg-amber-500 py-3 rounded-2xl flex-row items-center justify-center gap-2 shadow-sm"
                           >
-                            <Ionicons name="navigate" size={16} color="#0F172A" />
+                            <Ionicons name="navigate" size={15} color="#0F172A" />
                             <Text className="text-xs font-black text-slate-900">
                               {isBangla ? 'অর্ডার ট্র্যাক করুন' : 'Track Live Order'}
                             </Text>
@@ -842,7 +911,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                               activeOpacity={0.8}
                               onPress={() => handleOpenCancelModal(order)}
                               className={`px-4 py-3 rounded-2xl border items-center justify-center ${
-                                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
+                                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-rose-50 border-rose-200'
                               }`}
                             >
                               <Text
@@ -860,26 +929,49 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                           <TouchableOpacity
                             activeOpacity={0.8}
                             onPress={() => handleReorder(order)}
-                            className="flex-1 bg-amber-500 py-3 rounded-2xl flex-row items-center justify-center gap-2 shadow-sm"
+                            className="flex-1 bg-amber-500 py-2.5 px-3 rounded-2xl flex-row items-center justify-center gap-1.5 shadow-sm"
                           >
-                            <Ionicons name="refresh" size={16} color="#0F172A" />
+                            <Ionicons name="refresh" size={15} color="#0F172A" />
                             <Text className="text-xs font-black text-slate-900">
-                              {isBangla ? 'পুনরায় অর্ডার করুন' : 'Re-order Items'}
+                              {isBangla ? 'পুনরায় অর্ডার' : 'Re-order'}
+                            </Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => handleOpenOrderDetails(order)}
+                            className={`px-3 py-2.5 rounded-2xl border flex-row items-center gap-1 ${
+                              isDarkMode
+                                ? 'bg-slate-900 border-slate-700'
+                                : 'bg-slate-100 border-slate-200'
+                            }`}
+                          >
+                            <Ionicons
+                              name="eye-outline"
+                              size={14}
+                              color={isDarkMode ? '#94A3B8' : '#475569'}
+                            />
+                            <Text
+                              className={`text-xs font-bold ${
+                                isDarkMode ? 'text-slate-200' : 'text-slate-700'
+                              }`}
+                            >
+                              {isBangla ? 'বিস্তারিত' : 'Details'}
                             </Text>
                           </TouchableOpacity>
 
                           <TouchableOpacity
                             activeOpacity={0.8}
                             onPress={() => handleViewInvoice(order)}
-                            className={`px-3.5 py-3 rounded-2xl border flex-row items-center gap-1.5 ${
+                            className={`px-3 py-2.5 rounded-2xl border flex-row items-center gap-1 ${
                               isDarkMode
-                                ? 'bg-slate-800 border-slate-700'
+                                ? 'bg-slate-900 border-slate-700'
                                 : 'bg-slate-100 border-slate-200'
                             }`}
                           >
                             <Ionicons
                               name="receipt-outline"
-                              size={15}
+                              size={14}
                               color={isDarkMode ? '#94A3B8' : '#475569'}
                             />
                             <Text
@@ -917,24 +1009,15 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                                 },
                               });
                             }}
-                            className={`px-3 py-3 rounded-2xl border flex-row items-center justify-center ${
+                            className={`px-2.5 py-2.5 rounded-2xl border flex-row items-center justify-center ${
                               isDarkMode
                                 ? 'bg-amber-500/10 border-amber-500/30'
                                 : 'bg-amber-50 border-amber-300'
                             }`}
                             accessibilityLabel={isBangla ? 'PDF ইনভয়েস ডাউনলোড' : 'Download PDF Invoice'}
                           >
-                            <Ionicons
-                              name="document-text"
-                              size={15}
-                              color="#F59E0B"
-                            />
-                            <Ionicons
-                              name="arrow-down-circle"
-                              size={13}
-                              color="#F59E0B"
-                              style={{ marginLeft: 2 }}
-                            />
+                            <Ionicons name="document-text" size={14} color="#F59E0B" />
+                            <Ionicons name="arrow-down-circle" size={12} color="#F59E0B" style={{ marginLeft: 2 }} />
                           </TouchableOpacity>
                         </>
                       )}

@@ -31,12 +31,16 @@ import {
   useGetOrdersQuery,
   useGetOrderByIdQuery,
   useGetOrderTrackingQuery,
+  useGetOrderCancellationStatusQuery,
+  useGetDeliveryQrStatusQuery,
+  useGenerateDeliveryQrMutation,
   useGetRiderByOrderQuery,
   useGetRiderLocationQuery,
   useGetRiderChatQuery,
   useSendRiderMessageMutation,
+  DeliveryVerificationPayload,
 } from '../../api/rtk/orderApi';
-import { resolveImageUrl, API_BASE_URL, API_SECRET_KEY } from '../../api/config';
+import { resolveImageUrl, extractItemImage, API_BASE_URL, API_SECRET_KEY } from '../../api/config';
 import { realtimeWs } from '../../api/websocketClient';
 import { storage } from '../../storage/storage';
 import { downloadOrderInvoicePdf } from '../../utils/invoiceDownload';
@@ -152,6 +156,14 @@ export const OrderTrackingScreen: React.FC = () => {
   // Selected Order ID state (allows switching if customer has multiple orders)
   const [selectedOrderId, setSelectedOrderId] = useState<string>(routeOrderId || routeOrderNumber || '');
 
+  // Keep selectedOrderId synced whenever navigating with new route params (active or completed order)
+  useEffect(() => {
+    const incomingId = routeOrderId || routeOrderNumber || '';
+    if (incomingId) {
+      setSelectedOrderId(String(incomingId));
+    }
+  }, [routeOrderId, routeOrderNumber]);
+
   // Resolve matching active order from API
   const activeOrder = useMemo(() => {
     if (!ordersList || ordersList.length === 0) return null;
@@ -189,7 +201,7 @@ export const OrderTrackingScreen: React.FC = () => {
   }, [ordersList, selectedOrderId, routeOrderId, routeOrderNumber]);
 
   // Target Order ID for sub-queries
-  const targetId = activeOrder?.id || activeOrder?._id || activeOrder?.saleNumber || activeOrder?.orderNumber || routeOrderId || '';
+  const targetId = activeOrder?.id || activeOrder?._id || activeOrder?.saleNumber || activeOrder?.orderNumber || selectedOrderId || routeOrderId || routeOrderNumber || '';
 
   // 2. Fetch specific live tracking telemetry for this target order
   const {
@@ -208,6 +220,21 @@ export const OrderTrackingScreen: React.FC = () => {
     skip: !targetId,
     pollingInterval: 30000,
   });
+
+  // 3b. Pre-check order direct cancellation eligibility (GET /api/ecommerce/orders/:id/cancel)
+  const {
+    data: cancelEligibilityData,
+    refetch: refetchCancelEligibility,
+  } = useGetOrderCancellationStatusQuery(
+    {
+      orderId: String(targetId),
+      saleNumber: activeOrder?.saleNumber || activeOrder?.orderNumber || routeOrderNumber || undefined,
+    },
+    {
+      skip: !targetId,
+      pollingInterval: 30000,
+    }
+  );
 
   // 4. Fetch rider details specifically
   const {
@@ -591,6 +618,7 @@ export const OrderTrackingScreen: React.FC = () => {
   }, [targetId, displayOrderNumber]);
 
   // Pull-to-refresh handler
+  const refetchQrStatusRef = useRef<(() => Promise<any>) | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -599,15 +627,17 @@ export const OrderTrackingScreen: React.FC = () => {
         refetchOrders(),
         targetId ? refetchTracking() : Promise.resolve(),
         targetId ? refetchOrderById() : Promise.resolve(),
+        targetId ? refetchCancelEligibility() : Promise.resolve(),
         targetId ? refetchRider() : Promise.resolve(),
         targetId ? refetchRiderLocation() : Promise.resolve(),
+        refetchQrStatusRef.current ? refetchQrStatusRef.current() : Promise.resolve(),
       ]);
     } catch (e) {
       // ignore
     } finally {
       setIsRefreshing(false);
     }
-  }, [refetchOrders, targetId, refetchTracking, refetchOrderById, refetchRider, refetchRiderLocation]);
+  }, [refetchOrders, targetId, refetchTracking, refetchOrderById, refetchCancelEligibility, refetchRider, refetchRiderLocation]);
 
   // ────────────────────────────────────────────────────────────
   // API DATA EXTRACTION
@@ -636,12 +666,8 @@ export const OrderTrackingScreen: React.FC = () => {
   const currentStep = useMemo<TimelineStep>(() => {
     if (!rawApiStatus) return 1;
 
-    // Step 5: DELIVERED
-    if (
-      rawApiStatus.includes('DELIVER') ||
-      rawApiStatus.includes('COMPLET') ||
-      rawApiStatus.includes('FINISH')
-    ) {
+    // Step 5: DELIVERED (check exact tokens so OUT_FOR_DELIVERY does not match prematurely)
+    if (/\b(DELIVERED|COMPLETED|FINISHED)\b/.test(rawApiStatus)) {
       return 5;
     }
 
@@ -731,6 +757,7 @@ export const OrderTrackingScreen: React.FC = () => {
         s === 'ORDER PLACED' ||
         s === 'PLACED' ||
         s === 'PENDING' ||
+        s === 'DRAFT' ||
         s === 'NEW' ||
         s === 'RECEIVED' ||
         s === 'SUBMITTED' ||
@@ -739,8 +766,11 @@ export const OrderTrackingScreen: React.FC = () => {
   }, [rawApiStatus, mergedOrder, currentStep]);
 
   const canCancel = useMemo(() => {
-    return isStrictlyOrderPlaced && !isCancelPending;
-  }, [isStrictlyOrderPlaced, isCancelPending]);
+    if (cancelEligibilityData?.canDirectCancel === false) return false;
+    if (mergedOrder?.canDirectCancel === false) return false;
+    if (cancelEligibilityData?.isCancellationPending) return false;
+    return (isStrictlyOrderPlaced || Boolean(cancelEligibilityData?.canDirectCancel && currentStep === 1)) && !isCancelPending;
+  }, [isStrictlyOrderPlaced, isCancelPending, cancelEligibilityData, mergedOrder, currentStep]);
 
   // Map & Rider info are strictly locked until the order reaches SHIPPED status (Step 4 or higher)
   const isShipped = useMemo<boolean>(() => {
@@ -817,15 +847,16 @@ export const OrderTrackingScreen: React.FC = () => {
     if (!mergedOrder) return [];
     const items = mergedOrder.items || mergedOrder.products || mergedOrder.orderItems || [];
     if (!Array.isArray(items)) return [];
-    return items.map((i: any) => ({
+    const fallbackItems = Array.isArray(activeOrder?.items) ? activeOrder.items : [];
+    return items.map((i: any, idx: number) => ({
       id: i.id || i.productId || i._id || String(Math.random()),
       name: i.name || i.title || i.productName || (isBangla ? 'পণ্য' : 'Item'),
       nameBn: i.nameBn || i.name || (isBangla ? 'পণ্য' : 'Item'),
       quantity: Number(i.quantity || i.qty || 1),
       price: Number(i.unitPrice !== undefined ? i.unitPrice : (i.price || 0)),
-      image: resolveImageUrl(i.image || i.imageUrl || i.thumbnail),
+      image: extractItemImage(i, mergedOrder) || extractItemImage(fallbackItems[idx]) || '',
     }));
-  }, [mergedOrder, isBangla]);
+  }, [mergedOrder, activeOrder, isBangla]);
 
   // Payment & Price breakdown from API
   const paymentMethodText = useMemo(() => {
@@ -849,10 +880,55 @@ export const OrderTrackingScreen: React.FC = () => {
     mergedOrder?.grandTotal || mergedOrder?.totalAmount || mergedOrder?.total || 0
   );
 
-  // Delivery OTP State & Actions
-  const [customOtp, setCustomOtp] = useState<string | null>(null);
-  const [isGeneratingOtp, setIsGeneratingOtp] = useState(false);
+  // Dynamic 30-Second Delivery OTP & QR Code State (Strictly from Backend API)
+  const [deliveryVerification, setDeliveryVerification] = useState<DeliveryVerificationPayload | null>(null);
+  const [qrExpiresAtMs, setQrExpiresAtMs] = useState<number>(0);
+  const [qrRemainingSeconds, setQrRemainingSeconds] = useState<number>(0);
+  const [qrErrorMsg, setQrErrorMsg] = useState<string | null>(null);
   const [isRiderChatOpen, setIsRiderChatOpen] = useState(false);
+
+  const {
+    data: qrStatusData,
+    refetch: refetchQrStatus,
+  } = useGetDeliveryQrStatusQuery(
+    {
+      orderId: String(targetId),
+      saleNumber: activeOrder?.saleNumber || activeOrder?.orderNumber || routeOrderNumber || undefined,
+    },
+    {
+      skip: !targetId || currentStep !== 4,
+    }
+  );
+
+  refetchQrStatusRef.current = currentStep === 4 ? refetchQrStatus : null;
+
+  const [generateDeliveryQrMutation, { isLoading: isGeneratingQr }] = useGenerateDeliveryQrMutation();
+
+  const applyServerVerification = useCallback((dv?: DeliveryVerificationPayload | null) => {
+    if (!dv || !dv.otp) {
+      setDeliveryVerification(null);
+      setQrExpiresAtMs(0);
+      setQrRemainingSeconds(0);
+      return;
+    }
+
+    const rem =
+      typeof dv.remainingSeconds === 'number'
+        ? Math.max(0, Math.floor(dv.remainingSeconds))
+        : dv.expiresAt
+        ? Math.max(0, Math.ceil((new Date(dv.expiresAt).getTime() - Date.now()) / 1000))
+        : 0;
+    const expired = Boolean(dv.isExpired) || rem <= 0;
+
+    setDeliveryVerification(dv);
+    if (expired) {
+      setQrExpiresAtMs(0);
+      setQrRemainingSeconds(0);
+    } else {
+      setQrExpiresAtMs(Date.now() + rem * 1000);
+      setQrRemainingSeconds(rem);
+    }
+  }, []);
 
   const handleDownloadInvoice = useCallback(() => {
     downloadOrderInvoicePdf(displayOrderNumber || targetId, isBangla, {
@@ -882,26 +958,52 @@ export const OrderTrackingScreen: React.FC = () => {
     });
   }, [displayOrderNumber, targetId, isBangla, mergedOrder, deliveryAddress, orderItems, subTotalAmount, deliveryFee, discountAmount, grandTotalAmount, paymentMethodText, currentStep]);
 
-  // Load persistent cross-platform storage on targetId change
+  // Reset local QR/OTP state when switching orders
   useEffect(() => {
-    if (!targetId) return;
-    storage.getItem(`delivery_otp_${targetId}`).then((saved) => {
-      if (saved && !customOtp) {
-        setCustomOtp(saved);
-      }
-    });
+    setDeliveryVerification(null);
+    setQrExpiresAtMs(0);
+    setQrRemainingSeconds(0);
+    setQrErrorMsg(null);
   }, [targetId]);
 
-  // Derived effective OTP:
-  // 1. Server database synced OTP (received from backend database)
-  // 2. Custom OTP in local/storage state
-  // 3. deliveryOtp from API order record
-  // 4. Fallback code
-  const currentOtp = useMemo(() => {
-    if (serverSyncedOtp) return serverSyncedOtp;
-    if (customOtp) return customOtp;
-    return deliveryOtp;
-  }, [serverSyncedOtp, customOtp, deliveryOtp]);
+  // Sync active QR/OTP status fetched from GET /orders/:id/generate-qr
+  useEffect(() => {
+    if (qrStatusData?.deliveryVerification) {
+      applyServerVerification(qrStatusData.deliveryVerification);
+    }
+  }, [qrStatusData, applyServerVerification]);
+
+  // Live 30-second countdown timer
+  useEffect(() => {
+    if (!qrExpiresAtMs) {
+      setQrRemainingSeconds(0);
+      return;
+    }
+
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((qrExpiresAtMs - Date.now()) / 1000));
+      setQrRemainingSeconds(left);
+      if (left <= 0) {
+        setQrExpiresAtMs(0);
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 500);
+    return () => clearInterval(interval);
+  }, [qrExpiresAtMs]);
+
+  // Fast status polling while 30s QR/OTP is active on SHIPPED orders
+  // so scanning QR or verifying OTP flips the screen to DELIVERED (Completed) immediately
+  useEffect(() => {
+    if (currentStep !== 4 || !targetId || qrRemainingSeconds <= 0) return;
+    const statusPoll = setInterval(() => {
+      refetchOrderById?.();
+      refetchTracking?.();
+      refetchOrders?.();
+    }, 4000);
+    return () => clearInterval(statusPoll);
+  }, [currentStep, targetId, qrRemainingSeconds, refetchOrderById, refetchTracking, refetchOrders]);
 
   // Back handler
   const handleBack = () => {
@@ -916,48 +1018,34 @@ export const OrderTrackingScreen: React.FC = () => {
     }
   };
 
-  // Generate New OTP Action (persists directly to server database so BOTH App and Web receive it)
-  const handleGenerateNewOtp = async () => {
-    if (isGeneratingOtp) return;
-    setIsGeneratingOtp(true);
+  // Generate 30s Dynamic Delivery OTP & QR Code strictly from API (POST /orders/:id/generate-qr)
+  const handleGenerateOtpAndQr = async () => {
+    if (isGeneratingQr || !targetId) return;
+    setQrErrorMsg(null);
     try {
-      // 1. Generate new unique 6-digit verification code
-      const newCode = String(Math.floor(100000 + Math.random() * 900000));
+      const res = await generateDeliveryQrMutation({
+        orderId: String(targetId),
+        saleNumber: displayOrderNumber || activeOrder?.saleNumber || activeOrder?.orderNumber || routeOrderNumber || undefined,
+      }).unwrap();
 
-      // 2. Save directly to server database via RTK Query mutation so server stores it for both App & Web
-      try {
-        await sendRiderMessageMutation({
-          orderId: String(targetId),
-          message: `OTP_SYNC:${newCode}`,
-        }).unwrap();
-      } catch (err) {
-        console.log('Server persist note:', err);
+      if (res?.deliveryVerification?.otp) {
+        applyServerVerification(res.deliveryVerification);
+      } else {
+        setQrErrorMsg(
+          res?.message ||
+            (isBangla ? 'কোড ও QR জেনারেট করা যায়নি।' : 'Failed to generate OTP & QR.')
+        );
       }
-
-      // 3. Save to local state and persistent storage
-      setCustomOtp(newCode);
-      await storage.setItem(`delivery_otp_${targetId}`, newCode);
-
-      // 4. Refetch chat, order, and tracking so all queries sync immediately
-      await Promise.all([
-        refetchChat?.().catch(() => null),
-        refetchOrderById?.().catch(() => null),
-        refetchTracking?.().catch(() => null),
-      ]);
-
-      Alert.alert(
-        isBangla ? 'নতুন ওটিপি কোড তৈরি হয়েছে' : 'New OTP Generated',
-        isBangla
-          ? `আপনার নতুন ডেলিভারি ওটিপি: ${newCode}\nএটি সার্ভারে সফলভাবে সেভ করা হয়েছে এবং অ্যাপ ও ওয়েব উভয়েই আপডেট হয়েছে।`
-          : `Your new delivery OTP is: ${newCode}\nSaved to server database and synced across App and Web.`
-      );
-    } catch (e) {
-      Alert.alert(
-        isBangla ? 'ত্রুটি' : 'Error',
-        isBangla ? 'নতুন ওটিপি তৈরি করা যায়নি।' : 'Failed to generate new OTP.'
-      );
-    } finally {
-      setIsGeneratingOtp(false);
+    } catch (err: any) {
+      console.warn('[OrderTrackingScreen] generateDeliveryQr error:', err);
+      const errMsg =
+        err?.data?.message ||
+        err?.data?.error ||
+        err?.message ||
+        (isBangla
+          ? 'কোড ও QR জেনারেট করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
+          : 'Failed to generate code & QR. Please try again.');
+      setQrErrorMsg(errMsg);
     }
   };
 
@@ -1011,74 +1099,265 @@ export const OrderTrackingScreen: React.FC = () => {
   const textSecondary = isDarkMode ? '#94A3B8' : '#64748B';
 
   // ────────────────────────────────────────────────────────────
-  // REDESIGNED WHITE MODE RESPONSIVE DELIVERY OTP CARD
+  // 30-SECOND DYNAMIC DELIVERY OTP & QR CODE CARD (SHIPPED ONLY)
   // ────────────────────────────────────────────────────────────
   const renderDeliveryOtpCard = () => {
-    const otpDigits = currentOtp ? String(currentOtp).split('') : ['1', '2', '3', '4'];
-    const isStepActive = currentStep >= 4;
+    const isDelivered = currentStep === 5;
+    const hasGenerated = Boolean(deliveryVerification?.otp);
+    const isActive = hasGenerated && qrRemainingSeconds > 0;
+    const isExpired = hasGenerated && qrRemainingSeconds <= 0;
+    const validityTotal = deliveryVerification?.validitySeconds || 30;
+    const progressPct = isActive ? Math.min(100, Math.max(0, (qrRemainingSeconds / validityTotal) * 100)) : 0;
+    const otpDigits = isActive && deliveryVerification?.otp
+      ? String(deliveryVerification.otp).split('')
+      : ['•', '•', '•', '•', '•', '•'];
+
+    if (isDelivered) {
+      return (
+        <View style={[styles.whiteOtpCard, isDarkMode && { backgroundColor: bgCard, borderColor: borderCard }]}>
+          <View style={styles.whiteOtpTitleGroup}>
+            <View style={[styles.whiteOtpIconBadge, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
+              <Ionicons name="checkmark-done-circle" size={22} color="#059669" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={[styles.whiteOtpCardTitle, isDarkMode && { color: textPrimary }]}>
+                  {isBangla ? 'ডেলিভারি ভেরিফিকেশন' : 'Delivery Verification'}
+                </Text>
+                <View style={[styles.whiteOtpStatusPill, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
+                  <Ionicons name="shield-checkmark" size={11} color="#059669" />
+                  <Text style={[styles.whiteOtpStatusText, { color: '#059669' }]}>
+                    {isBangla ? 'ভেরিফাইড' : 'Verified'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={[styles.whiteOtpCardSubtitle, isDarkMode && { color: textSecondary }]}>
+                {isBangla
+                  ? 'অর্ডারটি রাইডার দ্বারা সফলভাবে ভেরিফাই ও ডেলিভারি সম্পন্ন হয়েছে।'
+                  : 'Order has been verified and delivered by the rider.'}
+              </Text>
+            </View>
+          </View>
+        </View>
+      );
+    }
+
+    const statusBadgeBg = isActive
+      ? qrRemainingSeconds <= 10
+        ? '#FEF2F2'
+        : '#ECFDF5'
+      : isExpired
+      ? '#FFF1F2'
+      : '#FEF3C7';
+    const statusBadgeBorder = isActive
+      ? qrRemainingSeconds <= 10
+        ? '#FECACA'
+        : '#A7F3D0'
+      : isExpired
+      ? '#FECDD3'
+      : '#FDE68A';
+    const statusBadgeColor = isActive
+      ? qrRemainingSeconds <= 10
+        ? '#DC2626'
+        : '#059669'
+      : isExpired
+      ? '#E11D48'
+      : '#B45309';
 
     return (
-      <View style={styles.whiteOtpCard}>
+      <View style={[styles.whiteOtpCard, isDarkMode && { backgroundColor: bgCard, borderColor: borderCard }]}>
         {/* Top Header Row */}
         <View style={styles.whiteOtpHeaderRow}>
           <View style={styles.whiteOtpTitleGroup}>
             <View style={styles.whiteOtpIconBadge}>
-              <Ionicons name="keypad" size={20} color="#D97706" />
+              <Ionicons name="qr-code-outline" size={20} color="#D97706" />
             </View>
             <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text style={styles.whiteOtpCardTitle}>
-                  {isBangla ? 'ডেলিভারি ওটিপি (OTP)' : 'Delivery OTP Code'}
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <Text style={[styles.whiteOtpCardTitle, isDarkMode && { color: textPrimary }]}>
+                  {isBangla ? 'ডেলিভারি ওটিপি ও QR কোড' : 'Delivery OTP & QR Code'}
                 </Text>
                 <View
                   style={[
                     styles.whiteOtpStatusPill,
                     {
-                      backgroundColor: isStepActive ? '#ECFDF5' : '#FEF3C7',
-                      borderColor: isStepActive ? '#A7F3D0' : '#FDE68A',
+                      backgroundColor: statusBadgeBg,
+                      borderColor: statusBadgeBorder,
                     },
                   ]}
                 >
                   <Ionicons
-                    name={isStepActive ? 'shield-checkmark' : 'time-outline'}
-                    size={11}
-                    color={isStepActive ? '#059669' : '#D97706'}
+                    name={isActive ? 'timer-outline' : isExpired ? 'alert-circle-outline' : 'shield-outline'}
+                    size={12}
+                    color={statusBadgeColor}
                   />
-                  <Text
-                    style={[
-                      styles.whiteOtpStatusText,
-                      { color: isStepActive ? '#059669' : '#B45309' },
-                    ]}
-                  >
-                    {isStepActive
+                  <Text style={[styles.whiteOtpStatusText, { color: statusBadgeColor }]}>
+                    {isActive
                       ? isBangla
-                        ? 'সক্রিয় কোড'
-                        : 'Active Code'
+                        ? `${qrRemainingSeconds} সেকেন্ড বাকি`
+                        : `${qrRemainingSeconds}s left`
+                      : isExpired
+                      ? isBangla
+                        ? 'মেয়াদ শেষ'
+                        : 'Expired'
                       : isBangla
-                      ? 'অ্যাসাইনমেন্ট অপেক্ষা'
-                      : 'Pending Rider'}
+                      ? '৩০ সে. ডায়নামিক'
+                      : '30s Dynamic'}
                   </Text>
                 </View>
               </View>
-              <Text style={styles.whiteOtpCardSubtitle}>
-                {isBangla
-                  ? 'ডেলিভারি নিশ্চিত করতে রাইডারকে এই সিকিউর কোডটি দিন'
-                  : 'Share this security code with rider upon arrival'}
+              <Text style={[styles.whiteOtpCardSubtitle, isDarkMode && { color: textSecondary }]}>
+                {isActive
+                  ? isBangla
+                    ? 'রাইডারকে এই কোডটি বলুন অথবা QR কোডটি স্ক্যান করতে দিন (৩০ সেকেন্ড মেয়াদ)'
+                    : 'Share this OTP or let the rider scan the QR code (valid for 30s)'
+                  : isExpired
+                  ? isBangla
+                    ? '৩০ সেকেন্ডের মেয়াদ শেষ হয়েছে। নিচের বাটনে ক্লিক করে নতুন কোড ও QR নিন।'
+                    : 'This 30s code has expired. Tap below to generate a new OTP & QR.'
+                  : isBangla
+                  ? 'ডেলিভারি ভেরিফিকেশনের জন্য বাটনে ক্লিক করে ৩০ সেকেন্ডের OTP ও QR জেনারেট করুন।'
+                  : 'Tap Generate Code to get a 30-second Delivery OTP & QR Code.'}
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Responsive OTP Digits Container in White Mode */}
-        <View style={styles.whiteOtpDigitContainer}>
+        {/* Active 30s Progress Bar */}
+        {isActive && (
+          <View style={{ height: 5, borderRadius: 4, backgroundColor: isDarkMode ? '#1E293B' : '#E2E8F0', overflow: 'hidden', marginBottom: 10 }}>
+            <View
+              style={{
+                height: '100%',
+                width: `${progressPct}%`,
+                backgroundColor: qrRemainingSeconds <= 10 ? '#EF4444' : '#10B981',
+                borderRadius: 4,
+              }}
+            />
+          </View>
+        )}
+
+        {/* OTP Digits Box */}
+        <View
+          style={[
+            styles.whiteOtpDigitContainer,
+            isDarkMode && { backgroundColor: '#1E293B', borderColor: '#334155' },
+            isExpired && { opacity: 0.55 },
+          ]}
+        >
           <View style={styles.whiteOtpDigitsRow}>
             {otpDigits.map((digit, i) => (
-              <View key={i} style={styles.whiteOtpDigitBox}>
-                <Text style={styles.whiteOtpDigitText}>{digit}</Text>
+              <View
+                key={i}
+                style={[
+                  styles.whiteOtpDigitBox,
+                  isDarkMode && { backgroundColor: '#0F172A', borderColor: '#475569' },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.whiteOtpDigitText,
+                    isDarkMode && { color: '#F8FAFC' },
+                    !isActive && { color: '#94A3B8' },
+                  ]}
+                >
+                  {digit}
+                </Text>
               </View>
             ))}
           </View>
         </View>
+
+        {/* QR Code Display (Always shown when generated from API) */}
+        {hasGenerated && deliveryVerification?.qrCode ? (
+          <View
+            style={{
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginTop: 8,
+              marginBottom: 12,
+              padding: 16,
+              borderRadius: 18,
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1.5,
+              borderColor: isExpired ? '#FECDD3' : '#E2E8F0',
+              position: 'relative',
+            }}
+          >
+            <Image
+              source={{ uri: deliveryVerification.qrCode }}
+              style={{ width: 236, height: 236, opacity: isExpired ? 0.18 : 1 }}
+              resizeMode="contain"
+            />
+            {isExpired && (
+              <View
+                style={{
+                  position: 'absolute',
+                  backgroundColor: '#FFF1F2',
+                  borderColor: '#FECDD3',
+                  borderWidth: 1,
+                  paddingHorizontal: 14,
+                  paddingVertical: 6,
+                  borderRadius: 12,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '900', color: '#E11D48' }}>
+                  {isBangla ? 'QR মেয়াদ শেষ (৩০ সে.)' : 'QR Expired (30s)'}
+                </Text>
+              </View>
+            )}
+          </View>
+        ) : null}
+
+        {/* API Error Notice */}
+        {qrErrorMsg ? (
+          <View
+            style={{
+              marginBottom: 8,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 10,
+              backgroundColor: isDarkMode ? '#450A0A' : '#FFF1F2',
+              borderWidth: 1,
+              borderColor: isDarkMode ? '#991B1B' : '#FECDD3',
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#E11D48', textAlign: 'center' }}>
+              {qrErrorMsg}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Generate Code & QR Button */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handleGenerateOtpAndQr}
+          disabled={isGeneratingQr}
+          style={[
+            styles.whiteOtpGenerateBtn,
+            isExpired && { backgroundColor: '#E11D48', shadowColor: '#E11D48' },
+            isGeneratingQr && { opacity: 0.7 },
+          ]}
+        >
+          {isGeneratingQr ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Ionicons name={hasGenerated ? 'refresh' : 'qr-code'} size={17} color="#FFFFFF" />
+          )}
+          <Text style={styles.whiteOtpGenerateBtnText}>
+            {isGeneratingQr
+              ? isBangla
+                ? 'তৈরি হচ্ছে...'
+                : 'Generating...'
+              : hasGenerated
+              ? isBangla
+                ? 'নতুন কোড ও QR জেনারেট করুন'
+                : 'Generate New Code & QR'
+              : isBangla
+              ? 'Generate Code (কোড ও QR তৈরি করুন)'
+              : 'Generate Code'}
+          </Text>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -1329,8 +1608,9 @@ export const OrderTrackingScreen: React.FC = () => {
 
                 <View style={styles.timelineList}>
                   {TIMELINE_STEPS.map((item, idx) => {
-                    const isCompleted = item.step < currentStep;
-                    const isCurrent = item.step === currentStep;
+                    const isOrderDelivered = currentStep === 5;
+                    const isCompleted = isOrderDelivered ? item.step <= 5 : item.step < currentStep;
+                    const isCurrent = isOrderDelivered ? false : item.step === currentStep;
                     const isLast = idx === TIMELINE_STEPS.length - 1;
 
                     return (
@@ -1391,6 +1671,8 @@ export const OrderTrackingScreen: React.FC = () => {
                                 {
                                   color: isCurrent
                                     ? '#F59E0B'
+                                    : isOrderDelivered && isLast
+                                    ? '#10B981'
                                     : isCompleted
                                     ? textPrimary
                                     : textSecondary,
@@ -1403,6 +1685,21 @@ export const OrderTrackingScreen: React.FC = () => {
                               <View style={styles.currentStepPill}>
                                 <Text style={styles.currentStepPillText}>
                                   {isBangla ? 'বর্তমান' : 'Active'}
+                                </Text>
+                              </View>
+                            )}
+                            {isOrderDelivered && isLast && (
+                              <View
+                                style={[
+                                  styles.currentStepPill,
+                                  {
+                                    backgroundColor: '#10B98120',
+                                    borderColor: '#10B98150',
+                                  },
+                                ]}
+                              >
+                                <Text style={[styles.currentStepPillText, { color: '#10B981' }]}>
+                                  {isBangla ? 'সম্পন্ন' : 'Completed'}
                                 </Text>
                               </View>
                             )}
@@ -1440,7 +1737,9 @@ export const OrderTrackingScreen: React.FC = () => {
 
             {/* ──────────────────────────────────────────────────────────
                 রাইডার ও সাপোর্ট সেকশন (SHIPPED স্ট্যাটাসের ওপর নির্ভর করে)
-                SHIPPED না হওয়া পর্যন্ত ম্যাপ ও রাইডার লুকানো থাকবে
+                • ধাপ ১-৩ (!isShipped): ইন-অ্যাপ কাস্টমার সাপোর্ট কার্ড
+                • ধাপ ৪ (SHIPPED): লাইভ ম্যাপ ও রাইডার ডিটেইলস
+                • ধাপ ৫ (DELIVERED): ডেলিভারি সম্পন্ন হলে ম্যাপ ও রাইডার ডিটেইলস হাইড থাকবে
                ────────────────────────────────────────────────────────── */}
             {!isShipped ? (
               /* ========================================================
@@ -1534,11 +1833,12 @@ export const OrderTrackingScreen: React.FC = () => {
                   )}
                 </View>
               </View>
-            ) : (
+            ) : currentStep === 4 ? (
               /* ========================================================
-                 ▶ অ্যাডমিন রাইডার অ্যাসাইন করলে:
+                 ▶ অর্ডার SHIPPED হলে (ধাপ ৪) এবং ডেলিভারি সম্পন্ন হওয়ার আগ পর্যন্ত:
                    • লাইভ ডার্ক গ্রিড জিপিএস রুট ম্যাপ
                    • রাইডার কার্ড: ছবি, নাম ও [কল] / [চ্যাট] বাটন
+                 (ডেলিভারি সম্পন্ন হলে অর্থাৎ Step 5-এ এগুলো হাইড হয়ে যাবে)
                  ======================================================== */
               <View style={styles.sectionWrapper}>
                 <View style={{ gap: 14 }}>
@@ -1663,7 +1963,7 @@ export const OrderTrackingScreen: React.FC = () => {
                   </View>
                 </View>
               </View>
-            )}
+            ) : null}
 
             {/* ──────────────────────────────────────────────────────────
                 6. অর্ডার সারাংশ কার্ড (Order Summary from API)
@@ -1853,6 +2153,7 @@ export const OrderTrackingScreen: React.FC = () => {
         onClose={() => setIsCancelModalOpen(false)}
         onSuccess={() => {
           refetchOrderById?.();
+          refetchCancelEligibility?.();
           refetchTracking?.();
           refetchOrders?.();
         }}

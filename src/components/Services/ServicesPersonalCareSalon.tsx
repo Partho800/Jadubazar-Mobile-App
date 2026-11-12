@@ -49,7 +49,7 @@ export const ServicesPersonalCareSalon: React.FC<ServicesPersonalCareSalonProps>
   const { isDarkMode } = useTheme();
   const { isBangla, t } = useLanguage();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const scrollX = useRef<number>(0);
 
   const displayList = (Array.isArray(items) && items.length > 0)

@@ -35,7 +35,7 @@ export const PharmacyHero: React.FC<PharmacyHeroProps> = ({
   const { width } = useWindowDimensions();
 
   const [activeIndex, setActiveIndex] = useState(0);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const autoScrollTimer = useRef<any>(null);
 
   const bannerWidth = Math.min(width - 24, 1200);

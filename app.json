@@ -1,21 +1,12 @@
 {
   "expo": {
-    "name": "Jadubazar",
+    "name": "JaduBazar",
     "slug": "Jadubazar",
     "scheme": "jadubazar",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "platforms": [
-      "ios",
-      "android"
-    ],
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FFBE00"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.jadubazar.app",
@@ -30,6 +21,7 @@
     },
     "android": {
       "package": "com.jadubazar.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FFBE00",
         "foregroundImage": "./assets/icon.png"
@@ -40,10 +32,6 @@
         "ACCESS_COARSE_LOCATION",
         "CAMERA",
         "RECORD_AUDIO",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE",
-        "CALL_PHONE",
-        "READ_CONTACTS",
         "POST_NOTIFICATIONS"
       ]
     },
@@ -65,7 +53,23 @@
       "expo-font",
       "expo-status-bar",
       "expo-sharing",
-      "@react-native-google-signin/google-signin"
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow JaduBazar to access your photos to upload prescriptions and profile pictures.",
+          "cameraPermission": "Allow JaduBazar to use your camera to capture prescription photos."
+        }
+      ],
+      "@react-native-google-signin/google-signin",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#FFBE00"
+        }
+      ]
     ]
   }
 }

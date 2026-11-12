@@ -7,19 +7,13 @@ import { requestPushNotificationPermission } from '../services/pushNotificationS
  * Handles Android runtime permission popups and iOS/Web permission dialogs.
  */
 export const requestAppStartupPermissions = async (): Promise<boolean> => {
-  // Run safely in background without blocking the UI thread or Expo Go event loop
+  // Run safely in background without blocking the UI thread or Expo Go event loop.
+  // Note: Location permission is NOT requested on cold startup (requested contextually on Checkout/Address detection)
+  // to comply with Google Play UX & privacy best practices.
   try {
     // 1. Notification Permission (for Heads-up Push Banners)
-    requestPushNotificationPermission().catch(() => {});
-
-    // 2. Location Permission
-    const { status } = await Location.getForegroundPermissionsAsync();
-    if (status !== Location.PermissionStatus.GRANTED) {
-      // Non-blocking request only if not already determined
-      const req = await Location.requestForegroundPermissionsAsync();
-      return req.status === Location.PermissionStatus.GRANTED;
-    }
-    return true;
+    const granted = await requestPushNotificationPermission().catch(() => false);
+    return granted;
   } catch (err) {
     // Silently ignore startup permission check in Expo Go
     return false;
@@ -50,24 +44,24 @@ export const requestLocationPermission = async (isBangla: boolean = false): Prom
 };
 
 /**
- * Specifically requests Phone Call permission for calling support or delivery rider.
+ * Specifically requests Microphone permission for in-app app-to-app voice calls with support or delivery rider.
  */
-export const requestCallPermission = async (isBangla: boolean = false): Promise<boolean> => {
+export const requestMicrophonePermission = async (isBangla: boolean = false): Promise<boolean> => {
   if (Platform.OS === 'android') {
     try {
       const granted = await PermissionsAndroid.request(
-        PermissionsAndroid.PERMISSIONS.CALL_PHONE,
+        PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
         {
-          title: isBangla ? 'ফোন কল পারমিশন প্রয়োজন' : 'Phone Call Permission',
+          title: isBangla ? 'মাইক্রোফোন পারমিশন প্রয়োজন' : 'Microphone Permission',
           message: isBangla
-            ? 'রাইডার বা হেল্পডেস্কে সরাসরি কল করতে ফোন কল অনুমতি দিন।'
-            : 'JaduBazar needs Phone Call permission to connect you with delivery riders and support.',
+            ? 'রাইডার বা হেল্পডেস্কের সাথে অ্যাপ-টু-অ্যাপ ভয়েস কল করতে মাইক্রোফোন অনুমতি দিন।'
+            : 'JaduBazar needs Microphone permission for in-app voice calls with delivery riders and support.',
           buttonPositive: isBangla ? 'অনুমতি দিন' : 'OK',
         }
       );
       return granted === PermissionsAndroid.RESULTS.GRANTED;
     } catch (err) {
-      console.warn('Call permission error:', err);
+      console.warn('Microphone permission error:', err);
       return false;
     }
   }

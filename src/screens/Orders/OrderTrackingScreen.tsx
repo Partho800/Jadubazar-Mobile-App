@@ -819,7 +819,7 @@ export const OrderTrackingScreen: React.FC = () => {
       {};
 
     const name = rawRider.name || rawRider.riderName || rawRider.fullName || (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider');
-    const phone = rawRider.phone || rawRider.mobile || rawRider.contactNumber || '01700000000';
+    const phone = rawRider.phone || rawRider.mobile || rawRider.contactNumber || '';
     const avatar = resolveImageUrl(rawRider.avatar || rawRider.image || rawRider.photo);
     const bikeModel = rawRider.vehicle || rawRider.bikeModel || (isBangla ? 'হোন্ডা মোটরসাইকেল' : 'Motorcycle Express');
     const rating = rawRider.rating ? String(rawRider.rating) : '4.9';

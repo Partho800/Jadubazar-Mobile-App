@@ -34,7 +34,7 @@ export const GroceryShopByCategory: React.FC<GroceryShopByCategoryProps> = ({
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const scrollX = useRef<number>(0);
 
   const isBengali = isBangla;

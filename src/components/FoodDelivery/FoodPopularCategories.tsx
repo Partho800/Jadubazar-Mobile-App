@@ -35,7 +35,7 @@ export const FoodPopularCategories: React.FC<FoodPopularCategoriesProps> = ({
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const scrollX = useRef<number>(0);
 
   const cardStep = width >= 640 ? 180 : 140;

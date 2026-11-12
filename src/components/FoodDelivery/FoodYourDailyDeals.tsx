@@ -53,7 +53,7 @@ export const FoodYourDailyDeals: React.FC<FoodYourDailyDealsProps> = ({
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const scrollX = useRef<number>(0);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 

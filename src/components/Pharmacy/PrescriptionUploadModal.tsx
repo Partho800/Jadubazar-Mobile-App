@@ -364,7 +364,7 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
               activeTab === 'tracking' ? (
                 <RefreshControl
                   refreshing={isListFetching}
-                  onRefresh={refetchPrescriptions}
+                  onRefresh={() => { refetchPrescriptions(); }}
                   tintColor="#0D9488"
                 />
               ) : undefined

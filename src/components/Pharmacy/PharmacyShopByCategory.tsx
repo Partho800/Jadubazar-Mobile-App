@@ -194,7 +194,7 @@ export const PharmacyShopByCategory: React.FC<PharmacyShopByCategoryProps> = ({
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const scrollX = useRef<number>(0);
 
   // Map API categories or therapeutic groups if available, otherwise fallback

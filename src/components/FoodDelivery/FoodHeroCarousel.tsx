@@ -16,7 +16,7 @@ interface FoodHeroCarouselProps {
 export const FoodHeroCarousel: React.FC<FoodHeroCarouselProps> = ({ heroData }) => {
   const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const autoScrollTimer = useRef<any>(null);
 
   // Responsive width and height for image carousel

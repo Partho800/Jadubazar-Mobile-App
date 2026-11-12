@@ -308,6 +308,15 @@ export const authApi = baseApi.injectEndpoints({
         } catch (e) {}
       },
     }),
+
+    deleteAccount: builder.mutation<{ success: boolean; message?: string; error?: string }, { reason?: string } | void>({
+      query: (body) => ({
+        url: API_ENDPOINTS.AUTH.DELETE_ACCOUNT,
+        method: 'DELETE',
+        body: body || { reason: 'In-app user account deletion request' },
+      }),
+      invalidatesTags: ['User'],
+    }),
   }),
 });
 
@@ -320,6 +329,7 @@ export const {
   useLazyGetMeQuery,
   useUpdateProfileMutation,
   useLogoutMutation,
+  useDeleteAccountMutation,
   useChangePasswordMutation,
   useForgotPasswordMutation,
   useResetPasswordMutation,

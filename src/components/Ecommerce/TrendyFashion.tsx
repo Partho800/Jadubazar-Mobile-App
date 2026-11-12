@@ -65,7 +65,7 @@ export const TrendyFashion: React.FC<TrendyFashionProps> = ({
     } catch (e) { }
   };
 
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<any>(null);
   const cardWidth = Math.min((width - 48) / 2, 210);
   const itemFullWidth = cardWidth + 14;
 

@@ -61,7 +61,7 @@ export const FoodPopularSpecials: React.FC<FoodPopularSpecialsProps> = ({
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const scrollX = useRef<number>(0);
   const [activeFilter, setActiveFilter] = useState('f1');
 

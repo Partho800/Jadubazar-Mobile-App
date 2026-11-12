@@ -532,7 +532,7 @@ export const CheckoutScreen: React.FC = () => {
         ? detectedAddress
         : customAddress;
 
-    const finalCustomerPhone = phoneNumber.trim() || user?.phone || '01700000000';
+    const finalCustomerPhone = phoneNumber.trim() || user?.phone || '';
     const finalCustomerName = fullName.trim() || user?.name || 'Customer';
 
     const structuredAddress = {
@@ -619,7 +619,7 @@ export const CheckoutScreen: React.FC = () => {
       const initRes = await initiatePaymentMutation({
         orderId: newOrderId,
         amount: finalAmount,
-        paymentMethod: paymentMethod.toUpperCase(),
+        paymentMethod: paymentMethod as 'bkash' | 'nagad' | 'card' | 'sslcommerz',
         customer: {
           name: finalCustomerName,
           email: emailAddress.trim() || user?.email,
@@ -656,7 +656,7 @@ export const CheckoutScreen: React.FC = () => {
         ? detectedAddress
         : customAddress;
 
-    const finalCustomerPhone = phoneNumber.trim() || user?.phone || '01700000000';
+    const finalCustomerPhone = phoneNumber.trim() || user?.phone || '';
     const finalCustomerName = fullName.trim() || user?.name || 'Customer';
 
     const structuredAddress = {

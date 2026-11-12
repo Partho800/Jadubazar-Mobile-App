@@ -62,7 +62,7 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const scrollX = useRef<number>(0);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
 

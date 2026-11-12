@@ -301,6 +301,7 @@ export const pharmacyService = {
    */
   async getPharmacyHome(): Promise<{
     banner?: PharmacyHeroData;
+    hero?: PharmacyHeroData;
     prescriptionBanner?: PrescriptionBannerData;
     categories?: PharmacyCategory[];
     everydayMedicines?: PharmacyProduct[];

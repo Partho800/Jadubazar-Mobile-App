@@ -31,10 +31,8 @@ JaduBazar অ্যাপের কোডবেজ এবং ডিপেনড�
    - **সমস্যা:** অ্যাপের `app.json` এবং `AndroidManifest.xml`-এ এই পারমিশন দুটি দেওয়া আছে।
    - **বাস্তবতা:** কোডবেজ চেক করে দেখা গেছে অ্যাপ কোথাও ইউজারের কন্টাক্ট বুক পড়ে না, এবং ফোন কলের জন্য অলরেডি `Linking.openURL('tel:...')` ব্যবহার করা হয়েছে।
    - **সিদ্ধান্ত:** গুগল প্লে স্টোর সাধারণ গ্রোসারি/ই-কমার্স অ্যাপে এই সংবেদনশীল পারমিশন অনুমোদন দেয় না। এগুলো **অবিলম্বে বাদ দিতে হবে**।
-2. **`RECORD_AUDIO`:**
-   - **সমস্যা:** ম্যানিফেস্টে `RECORD_AUDIO` পারমিশন রয়েছে।
-   - **বাস্তবতা:** কোডে কোনো অডিও রেকর্ডিং বা ভয়েস নোট ফিচার ব্যবহৃত হচ্ছে না।
-   - **সিদ্ধান্ত:** মাইক্রোফোন পারমিশন অপ্রয়োজনীয় হওয়ায় এটি বাদ দিতে হবে।
+2. **`RECORD_AUDIO` (App-to-App Calling):**
+   - **বাস্তবতা:** যেহেতু অ্যাপে **App-to-App ভয়েস কলিং** (রাইডার ও সাপোর্টের সাথে ইন-অ্যাপ কল) রয়েছে, তাই মাইক্রোফোনের জন্য `RECORD_AUDIO` পারমিশন রাখা হয়েছে। এটি সম্পূর্ণ বৈধ। তবে `CALL_PHONE` ও `READ_CONTACTS` (নম্বর ডায়াল ও কন্টাক্ট) সম্পূর্ণরূপে বাদ দেওয়া হয়েছে।
 3. **`CAMERA`:**
    - এটি বৈধ (Legitimate), কারণ প্রেসক্রিপশন ছবি তোলা এবং প্রোফাইল পিকচার তোলার জন্য এটি সরাসরি প্রয়োজন।
 
@@ -67,12 +65,10 @@ JaduBazar অ্যাপের কোডবেজ এবং ডিপেনড�
   - **Fixed OTP:** `123456`
   - এই ক্রেডেনশিয়ালটি প্লে কনসোলের **App Access** সেকশনে দিতে হবে।
 
-### ৪. লাইভ ওয়েব পেজসমূহ (ডোমেইন সামঞ্জস্যতা)
-গুগল পলিসি অনুযায়ী দুটি পাবলিক HTTPS লিঙ্ক প্রস্তুত থাকতে হবে:
-- **Privacy Policy URL:** `https://jadubazar.com/privacy-policy`
-- **Account Deletion Request URL:** `https://jadubazar.com/delete-account`
-> [!TIP]
-> ব্যাকএন্ড API ডোমেইন (`jaduerp.aamardokan.online`) এবং পলিসি সাইটের ডোমেইন যদি মূল ব্র্যান্ড `jadubazar.com`-এর সাথে মিল রেখে সাজানো যায় (যেমন: `api.jadubazar.com`), তবে রিভিউয়ারদের কাছে বিশ্বাসযোগ্যতা অনেক বৃদ্ধি পায়।
+### ৪. লাইভ ওয়েব পেজসমূহ (Google Play Console Submission URLs)
+গুগল পলিসি অনুযায়ী দুটি পাবলিক HTTPS লিঙ্ক প্লে কনসোলে প্রদান করতে হবে (ব্যাকএন্ডে লাইভ প্রস্তুত):
+- **Privacy Policy URL:** `https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer`
+- **Account Deletion Request URL:** `https://jaduerp.aamardokan.online/api/ecommerce/auth/account-deletion-request`
 
 ---
 
@@ -164,8 +160,7 @@ npx expo install expo-build-properties
 ### ১. মেটাডাটা (Title & Description)
 
 - **App Name (সর্বোচ্চ ৩০ অক্ষর):**
-  - ❌ `JaduBazar: Online Grocery & Pharmacy` (৩৬ অক্ষর – রিজেক্ট হবে)
-  - ✅ **সঠিক:** `JaduBazar: Grocery & Pharmacy` (২৯ অক্ষর – পারফেক্ট)
+  - ✅ **চূড়ান্ত নাম:** `JaduBazar` (৯ অক্ষর – পারফেক্ট)
 - **Short Description (সর্বোচ্চ ৮০ অক্ষর):**
   - `Order fresh groceries, daily essentials, and medicines fast at JaduBazar.` (৭৩ অক্ষর)
 - **Full Description (সর্বোচ্চ ৪০০০ অক্ষর):**
@@ -249,7 +244,7 @@ cd android
 ## 6. ফেজ ৪: Google Play Console সেটআপ ও পলিসি ডিক্লারেশন
 
 [Google Play Console](https://play.google.com/console)-এ লগইন করে **Create App** চাপুন:
-- **App Name:** `JaduBazar: Grocery & Pharmacy`
+- **App Name:** `JaduBazar`
 - **Default Language:** English (United States)
 - **App or Game:** App
 - **Free or Paid:** Free

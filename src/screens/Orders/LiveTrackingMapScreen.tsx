@@ -241,7 +241,7 @@ export const LiveTrackingMapScreen: React.FC = () => {
       rawRider.riderName ||
       rawRider.fullName ||
       (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Partner');
-    const phone = rawRider.phone || rawRider.mobile || rawRider.contactNumber || '01700000000';
+    const phone = rawRider.phone || rawRider.mobile || rawRider.contactNumber || '';
     const avatar = resolveImageUrl(rawRider.avatar || rawRider.image || rawRider.photo);
     const bikeModel =
       rawRider.vehicle ||

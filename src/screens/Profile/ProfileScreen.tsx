@@ -24,13 +24,15 @@ import { useCategory } from '../../context/CategoryContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
 import { RiderChatModal } from '../../components/order/RiderChatModal';
+import { startGlobalSupportCall } from '../../components/common/SupportChatFloatingButton';
+import { requestMicrophonePermission } from '../../utils/permissionHelper';
 import { reviewService, formatReviewDate } from '../../api/services/review.service';
 import { DefaultUserAvatar } from '../../components/common/DefaultUserAvatar';
 import { resolveImageUrl } from '../../api/config';
 import { storage } from '../../storage/storage';
 import { authService } from '../../api/services/auth.service';
 import { addressService } from '../../api/services/address.service';
-import { useChangePasswordMutation } from '../../api/rtk/authApi';
+import { useChangePasswordMutation, useDeleteAccountMutation } from '../../api/rtk/authApi';
 import { useGetRidersQuery, useGetOrdersQuery } from '../../api/rtk/orderApi';
 import { useGetWishlistQuery } from '../../api/rtk/wishlistApi';
 import { wishlistStore } from '../../store/wishlistStore';
@@ -118,7 +120,7 @@ export const ProfileScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { openMenuDrawer, openAccountSideDrawer } = useMenuDrawer();
-  const { user, updateUser, saveProfileToServer, refreshUserProfile, isLoggedIn } = useUser();
+  const { user, updateUser, saveProfileToServer, refreshUserProfile, logoutUser, isLoggedIn } = useUser();
   const { activeCategoryColor } = useCategory();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
@@ -242,6 +244,7 @@ export const ProfileScreen: React.FC = () => {
 
   // RTK Query Hooks for Auth & Addresses
   const [changePasswordMutation, { isLoading: isRtkChangingPassword }] = useChangePasswordMutation();
+  const [deleteAccountMutation, { isLoading: isDeletingAccount }] = useDeleteAccountMutation();
   const { data: rtkAddresses, isLoading: isRtkAddressesLoading, refetch: refetchAddresses } = useGetAddressesQuery();
 
   const savedAddressesCount = useMemo(() => {
@@ -704,8 +707,13 @@ export const ProfileScreen: React.FC = () => {
     setIsChatModalVisible(true);
   };
 
-  const handleCallRider = (phoneNum: string = '+8801712345678') => {
-    Linking.openURL(`tel:${phoneNum}`).catch((err) => console.log('Call error', err));
+  const handleCallRider = async (orderId: string, riderName?: string) => {
+    await requestMicrophonePermission(isBangla);
+    startGlobalSupportCall(
+      orderId,
+      riderName || (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider'),
+      isBangla ? 'অ্যাসাইনড রাইডার' : 'Assigned Rider'
+    );
   };
 
   const handleSetDefaultAddress = async (id: string) => {
@@ -1619,6 +1627,87 @@ export const ProfileScreen: React.FC = () => {
                   {isBangla ? 'পাসওয়ার্ড পরিবর্তন করুন' : 'Change Password'}
                 </Text>
               </TouchableOpacity>
+
+              {/* Privacy Policy & Account Deletion (Play Store Mandatory) */}
+              <View className="pt-3 mt-2 border-t border-slate-200/70 dark:border-slate-800 gap-2.5">
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    Linking.openURL('https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer').catch(() => {
+                      Alert.alert(
+                        isBangla ? 'প্রাইভেসি পলিসি' : 'Privacy Policy',
+                        isBangla
+                          ? 'বিস্তারিত জানতে ভিজিট করুন: https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer'
+                          : 'Visit https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer to view our Privacy Policy.'
+                      );
+                    });
+                  }}
+                  className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 border ${
+                    isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <Ionicons name="shield-checkmark-outline" size={16} color={isDarkMode ? '#38BDF8' : '#0284C7'} />
+                  <Text className={`text-sm font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+                    {isBangla ? 'প্রাইভেসি পলিসি ও শর্তাবলী' : 'Privacy Policy & Terms'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isDeletingAccount}
+                  onPress={() => {
+                    Alert.alert(
+                      isBangla ? 'অ্যাকাউন্ট ডিলিট করুন' : 'Delete Account',
+                      isBangla
+                        ? 'আপনি কি নিশ্চিত যে আপনি আপনার JaduBazar অ্যাকাউন্ট এবং ব্যক্তিগত তথ্য স্থায়ীভাবে মুছে ফেলতে চান? এই কাজটি পূর্বাবস্থায় ফেরানো যাবে না।'
+                        : 'Are you sure you want to permanently delete your JaduBazar account and personal data? This action cannot be undone.',
+                      [
+                        { text: isBangla ? 'বাতিল' : 'Cancel', style: 'cancel' },
+                        {
+                          text: isBangla ? 'হ্যাঁ, ডিলিট করুন' : 'Yes, Delete Account',
+                          style: 'destructive',
+                          onPress: async () => {
+                            try {
+                              const res = await deleteAccountMutation({ reason: 'Customer requested account deletion from mobile app' }).unwrap();
+                              if (res?.success) {
+                                await logoutUser();
+                                Alert.alert(
+                                  isBangla ? 'অ্যাকাউন্ট মুছে ফেলা হয়েছে' : 'Account Deleted',
+                                  res.message || (isBangla
+                                    ? 'আপনার অ্যাকাউন্ট ও ব্যক্তিগত তথ্য সফলভাবে মুছে ফেলা হয়েছে।'
+                                    : 'Your account and personal data have been successfully deleted.')
+                                );
+                              } else {
+                                Alert.alert(
+                                  isBangla ? 'অনুরোধ ব্যর্থ হয়েছে' : 'Request Failed',
+                                  res?.message || (isBangla ? 'অ্যাকাউন্ট ডিলিট করা সম্ভব হয়নি।' : 'Could not delete account.')
+                                );
+                              }
+                            } catch (err: any) {
+                              const errMsg = err?.data?.message || err?.message || (isBangla ? 'অ্যাকাউন্ট মুছতে সমস্যা হয়েছে।' : 'Failed to delete account.');
+                              Alert.alert(isBangla ? 'সতর্কতা' : 'Notice', errMsg);
+                            }
+                          },
+                        },
+                      ]
+                    );
+                  }}
+                  className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 border ${
+                    isDarkMode ? 'bg-rose-950/30 border-rose-900/60' : 'bg-rose-50 border-rose-200'
+                  }`}
+                >
+                  {isDeletingAccount ? (
+                    <ActivityIndicator size="small" color="#FB7185" />
+                  ) : (
+                    <Ionicons name="trash-outline" size={16} color={isDarkMode ? '#FB7185' : '#E11D48'} />
+                  )}
+                  <Text className={`text-sm font-bold ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`}>
+                    {isDeletingAccount
+                      ? (isBangla ? 'মুছে ফেলা হচ্ছে...' : 'Deleting Account...')
+                      : (isBangla ? 'অ্যাকাউন্ট ডিলিট করুন' : 'Delete Account')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         )}
@@ -2688,7 +2777,7 @@ export const ProfileScreen: React.FC = () => {
                         <View className="flex-row items-center gap-2.5">
                           <TouchableOpacity
                             activeOpacity={0.85}
-                            onPress={() => handleCallRider(order.rider?.phone)}
+                            onPress={() => handleCallRider(order.id, order.rider?.name)}
                             className="flex-1 py-3 rounded-xl bg-[#10B981] active:bg-emerald-600 flex-row items-center justify-center gap-1.5 shadow-sm shadow-emerald-500/20"
                           >
                             <Ionicons name="call" size={16} color="#FFFFFF" />

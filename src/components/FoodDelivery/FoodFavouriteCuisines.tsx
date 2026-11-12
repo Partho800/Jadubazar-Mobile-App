@@ -37,7 +37,7 @@ export const FoodFavouriteCuisines: React.FC<FoodFavouriteCuisinesProps> = ({
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const scrollX = useRef<number>(0);
 
   const displayCuisines = categories && categories.length > 0 ? categories : [];

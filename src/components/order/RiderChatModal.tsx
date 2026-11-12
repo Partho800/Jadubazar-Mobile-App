@@ -6,7 +6,7 @@ import {
   TextInput,
   Image,
   Modal,
-  Linking,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   TouchableWithoutFeedback,
@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
-import { requestCallPermission } from '../../utils/permissionHelper';
+import { requestMicrophonePermission } from '../../utils/permissionHelper';
 import { AppText as Text } from '../common/AppText';
 import { DefaultUserAvatar } from '../common/DefaultUserAvatar';
 import { useSendRiderMessageMutation, useGetRiderChatQuery } from '../../api/rtk/orderApi';
@@ -139,6 +139,7 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
 
   const handleCallRider = async () => {
     try {
+      await requestMicrophonePermission(isBangla);
       onClose();
       startGlobalSupportCall(
         String(orderId),
@@ -146,9 +147,12 @@ export const RiderChatModal: React.FC<RiderChatModalProps> = ({
         isBangla ? 'অ্যাসাইনড রাইডার' : 'Assigned Rider'
       );
     } catch (e) {
-      if (activeRiderPhone) {
-        Linking.openURL(`tel:${activeRiderPhone}`).catch((err: any) => console.log('Call error', err));
-      }
+      Alert.alert(
+        isBangla ? 'কল ব্যর্থ হয়েছে' : 'Call Unavailable',
+        isBangla
+          ? 'অ্যাপ-টু-অ্যাপ ভয়েস কল শুরু করা যায়নি। অনুগ্রহ করে ইন-অ্যাপ মেসেজ ব্যবহার করুন।'
+          : 'Could not start in-app voice call. Please use in-app messaging.'
+      );
     }
   };
 

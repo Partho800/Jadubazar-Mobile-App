@@ -15,6 +15,7 @@ export const API_ENDPOINTS = {
     ME: '/auth/me',
     LOGOUT: '/auth/logout',
     CHANGE_PASSWORD: '/auth/change-password',
+    DELETE_ACCOUNT: '/auth/delete-account',
     FORGOT_PASSWORD: '/auth/forgetpassword',
     RESET_PASSWORD: '/auth/resetpassword',
     OTP_SEND: '/auth/otp/send',

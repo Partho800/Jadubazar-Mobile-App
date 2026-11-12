@@ -55,7 +55,7 @@ export const FoodBannerCarousel: React.FC<FoodBannerCarouselProps> = ({
   const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<any>(null);
   const autoScrollTimer = useRef<any>(null);
 
   // Dynamic image aspect-ratio height calculation

@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.jadubazar.app",
+      "bundleIdentifier": "com.jadubazar.customer",
       "icon": "./assets/icon.png",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "JaduBazar needs access to your location to accurately detect your delivery address for order checkout and live rider tracking.",
@@ -20,7 +20,7 @@
       }
     },
     "android": {
-      "package": "com.jadubazar.app",
+      "package": "com.jadubazar.customer",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FFBE00",

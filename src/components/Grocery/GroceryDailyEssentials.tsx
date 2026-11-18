@@ -1,17 +1,17 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   View,
   TouchableOpacity,
   Image,
-  ScrollView,
   useWindowDimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useProduct } from '../../context/ProductContext';
+import { useScrollNotifier } from '../../context/ScrollContext';
+import { useFlyToCart } from '../../context/FlyToCartContext';
 import { cartStore } from '../../store/cartStore';
 import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
@@ -51,37 +51,53 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
   const { isDarkMode } = useTheme();
   const { t } = useLanguage();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<any>(null);
-  const scrollX = useRef<number>(0);
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
+  const { triggerFlyToCart } = useFlyToCart();
+  const { registerListener } = useScrollNotifier();
+
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
+  const [visibleCount, setVisibleCount] = useState<number>(4);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const sectionLayoutRef = useRef<{ y: number; height: number }>({ y: 0, height: 0 });
 
-  const productList: DailyEssentialsProduct[] =
-    Array.isArray(products) ? products : [];
+  const productList: DailyEssentialsProduct[] = Array.isArray(products) ? products : [];
+
+  useEffect(() => {
+    const unregister = registerListener((scrollY, viewportHeight) => {
+      if (visibleCount >= productList.length || isLoadingMore) return;
+      const { y, height } = sectionLayoutRef.current;
+      if (y === 0) return;
+
+      if (scrollY + viewportHeight >= y + height - 200) {
+        setIsLoadingMore(true);
+        setTimeout(() => {
+          setVisibleCount((prev) => Math.min(prev + 4, productList.length));
+          setIsLoadingMore(false);
+        }, 250);
+      }
+    });
+
+    return unregister;
+  }, [productList.length, visibleCount, isLoadingMore, registerListener]);
 
   if (productList.length === 0) {
     return null;
   }
 
-  const cardStep = width >= 640 ? 246 : 168;
-
-  const handleScrollPrev = () => {
-    const targetX = Math.max(0, scrollX.current - cardStep);
-    scrollRef.current?.scrollTo({ x: targetX, animated: true });
-  };
-
-  const handleScrollNext = () => {
-    scrollRef.current?.scrollTo({ x: scrollX.current + cardStep, animated: true });
-  };
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollX.current = event.nativeEvent.contentOffset.x;
-  };
+  const displayedItems = productList.slice(0, visibleCount);
 
   return (
-    <View className="my-6 w-full relative">
+    <View
+      onLayout={(e) => {
+        sectionLayoutRef.current = {
+          y: e.nativeEvent.layout.y,
+          height: e.nativeEvent.layout.height,
+        };
+      }}
+      className="my-6 w-full relative"
+    >
       {/* Backdrop Overlay to Close Dropdown on Outside Tap */}
       {openDropdownId ? (
         <TouchableOpacity
@@ -115,11 +131,6 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
             >
               {t('dailyEssentialsTitle')}
             </Text>
-            <View className="bg-amber-100 dark:bg-amber-950 px-2.5 py-0.5 rounded-full shrink-0">
-              <Text className="text-amber-700 dark:text-amber-400 text-[11px] font-extrabold">
-                {t('dailyEssentialsCount')}
-              </Text>
-            </View>
           </View>
           <Text
             numberOfLines={1}
@@ -155,16 +166,9 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
         </View>
       </View>
 
-      {/* 2. Product Cards Carousel */}
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingTop: 10 }}
-      >
-        {productList.map((item) => {
+      {/* 2. 2-Column Vertical Grid of Cards (necha nech) */}
+      <View className="mx-4 flex-row flex-wrap justify-between gap-y-3.5">
+        {displayedItems.map((item) => {
           const currentVariant = selectedVariants[item.id] || {
             weight: item.weight,
             price: item.price,
@@ -196,18 +200,18 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
                   weight: currentVariant.weight,
                 })
               }
-              style={{ borderRadius: 12 }}
-              className={`w-[158px] sm:w-[210px] md:w-[230px] rounded-xl border overflow-hidden shadow-xs relative ${
+              style={{ width: '48.5%', borderRadius: 14 }}
+              className={`border overflow-hidden shadow-xs justify-between relative ${
                 isDarkMode
                   ? 'bg-slate-950 border-slate-800'
                   : 'bg-white border-slate-200/90'
               }`}
             >
               {/* Product Image Box */}
-              <View className="w-full h-[165px] sm:h-[185px] bg-slate-50 dark:bg-slate-900 relative items-center justify-center overflow-hidden">
-                {/* Discount Ribbon Badge */}
+              <View className="w-full h-[155px] bg-slate-50 dark:bg-slate-900 relative items-center justify-center overflow-hidden">
+                {/* Optional Discount Ribbon Badge */}
                 {activeDiscountText ? (
-                  <View className="absolute top-0 left-3 z-10">
+                  <View className="absolute top-0 left-2.5 z-10">
                     <DiscountRibbonBadge discountText={activeDiscountText} />
                   </View>
                 ) : null}
@@ -223,7 +227,7 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
                       image: item.imageUrl,
                     })
                   }
-                  className={`absolute top-2.5 right-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center z-10 shadow-sm border ${
+                  className={`absolute top-2 right-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center z-10 shadow-xs border ${
                     isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
                   }`}
                 >
@@ -234,7 +238,7 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
                   />
                 </TouchableOpacity>
 
-                {/* Full Bleed Image */}
+                {/* Image */}
                 <Image
                   source={{ uri: item.imageUrl }}
                   className="w-full h-full"
@@ -312,6 +316,7 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
                   <Text className="text-[10px] font-extrabold text-slate-400 tracking-wider uppercase mb-0.5">
                     {item.brand}
                   </Text>
+
                   <Text
                     numberOfLines={2}
                     className={`text-xs sm:text-sm font-extrabold leading-4 mb-1.5 ${
@@ -322,7 +327,7 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
                   </Text>
 
                   <View className="flex-row items-center gap-1 mb-2">
-                    <Ionicons name="star" size={13} color="#F59E0B" />
+                    <Ionicons name="star" size={12} color="#F59E0B" />
                     <Text className="text-xs font-black text-slate-700 dark:text-slate-300">
                       {item.rating}
                     </Text>
@@ -332,9 +337,9 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
                   </View>
                 </View>
 
-                {/* Price & + Add Button Row */}
+                {/* Price & Add Button Row */}
                 <View className="flex-row items-center justify-between pt-1">
-                  <View>
+                  <View className="justify-center">
                     {currentVariant.oldPrice ? (
                       <Text className="text-[10px] sm:text-xs font-semibold text-slate-400 line-through">
                         ৳{currentVariant.oldPrice}
@@ -349,20 +354,30 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
                     </Text>
                   </View>
 
-                  {/* + Add Button */}
+                  {/* Add to Cart Button with Fly Animation - keeping Grocery Emerald Color */}
                   <TouchableOpacity
                     activeOpacity={0.8}
-                    onPress={() => {
-                      cartStore.addItem({
-                        id: item.id,
-                        name: item.title,
-                        price: currentVariant.price,
-                        image: item.imageUrl,
+                    onPress={(e) => {
+                      const pageX = e.nativeEvent.pageX || 100;
+                      const pageY = e.nativeEvent.pageY || 200;
+                      triggerFlyToCart({
+                        startX: pageX - 18,
+                        startY: pageY - 18,
+                        imageUrl: item.imageUrl,
+                        onComplete: () => {
+                          cartStore.addItem({
+                            id: item.id,
+                            name: item.title,
+                            price: currentVariant.price,
+                            image: item.imageUrl,
+                          });
+                          onAddToCart?.(item);
+                        },
                       });
-                      onAddToCart?.(item);
                     }}
-                    className="bg-[#059669] active:bg-emerald-700 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl flex-row items-center justify-center shadow-xs"
+                    className="bg-[#059669] active:bg-emerald-700 px-2.5 sm:px-3 py-1.5 rounded-xl flex-row items-center justify-center shadow-xs"
                   >
+                    <Ionicons name="cart-outline" size={13} color="#FFFFFF" style={{ marginRight: 3 }} />
                     <Text className="text-white text-[11px] sm:text-xs font-black">
                       {t('addBtnText')}
                     </Text>
@@ -372,7 +387,14 @@ export const GroceryDailyEssentials: React.FC<GroceryDailyEssentialsProps> = ({
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
+
+      {/* Loading Spinner for Infinite Scroll */}
+      {isLoadingMore && (
+        <View className="py-4 items-center justify-center w-full">
+          <ActivityIndicator size="small" color="#059669" />
+        </View>
+      )}
     </View>
   );
 };

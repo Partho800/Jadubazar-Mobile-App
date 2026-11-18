@@ -1,16 +1,14 @@
-import React, { useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   TouchableOpacity,
   Image,
-  ScrollView,
-  useWindowDimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useScrollNotifier } from '../../context/ScrollContext';
 import { AppText as Text } from '../common/AppText';
 import { resolveImageUrl } from '../../api/config';
 import { servicesData } from '../../data/productsData';
@@ -48,35 +46,46 @@ export const ServicesElectricalWiring: React.FC<ServicesElectricalWiringProps> =
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla, t } = useLanguage();
-  const { width } = useWindowDimensions();
-  const scrollRef = useRef<any>(null);
-  const scrollX = useRef<number>(0);
+
+  const [visibleCount, setVisibleCount] = useState<number>(4);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const sectionLayoutRef = useRef<{ y: number; height: number }>({ y: 0, height: 0 });
+  const { registerListener } = useScrollNotifier();
 
   const displayList = (Array.isArray(items) && items.length > 0)
     ? items
     : FALLBACK_ELECTRICAL_SERVICES;
 
-  const cardWidth = width >= 640 ? 276 : 246;
+  useEffect(() => {
+    const unregister = registerListener((scrollY, viewportHeight) => {
+      if (visibleCount >= displayList.length || isLoadingMore) return;
+      const { y, height } = sectionLayoutRef.current;
+      if (y === 0) return;
 
-  const handleScrollPrev = () => {
-    const targetX = Math.max(0, scrollX.current - cardWidth);
-    scrollX.current = targetX;
-    scrollRef.current?.scrollTo({ x: targetX, animated: true });
-  };
+      if (scrollY + viewportHeight >= y + height - 200) {
+        setIsLoadingMore(true);
+        setTimeout(() => {
+          setVisibleCount((prev) => Math.min(prev + 4, displayList.length));
+          setIsLoadingMore(false);
+        }, 250);
+      }
+    });
 
-  const handleScrollNext = () => {
-    const maxScroll = Math.max(0, (displayList.length - 1) * cardWidth);
-    const targetX = Math.min(maxScroll, scrollX.current + cardWidth);
-    scrollX.current = targetX;
-    scrollRef.current?.scrollTo({ x: targetX, animated: true });
-  };
+    return unregister;
+  }, [displayList.length, visibleCount, isLoadingMore, registerListener]);
 
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollX.current = event.nativeEvent.contentOffset.x;
-  };
+  const displayedItems = displayList.slice(0, visibleCount);
 
   return (
-    <View className="my-8 w-full max-w-[1100px] self-center">
+    <View
+      onLayout={(e) => {
+        sectionLayoutRef.current = {
+          y: e.nativeEvent.layout.y,
+          height: e.nativeEvent.layout.height,
+        };
+      }}
+      className="my-8 w-full max-w-[1100px] self-center"
+    >
       {/* 1. Header Area */}
       <View className="px-4 mb-5">
         <Text
@@ -90,16 +99,9 @@ export const ServicesElectricalWiring: React.FC<ServicesElectricalWiringProps> =
         </Text>
       </View>
 
-      {/* 2. Carousel ScrollView */}
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        contentContainerClassName="px-4 gap-4"
-      >
-        {displayList.map((item: any) => {
+      {/* 2. 2 Cards Per Row Vertical Grid */}
+      <View className="px-4 flex-row flex-wrap justify-between gap-y-4">
+        {displayedItems.map((item: any) => {
           const title = isBangla
             ? (item.titleBn || item.title || (item.titleKey && t(item.titleKey) !== item.titleKey ? t(item.titleKey) : item.defaultTitle))
             : (item.title || item.titleBn || (item.titleKey && t(item.titleKey) !== item.titleKey ? t(item.titleKey) : item.defaultTitle));
@@ -119,14 +121,15 @@ export const ServicesElectricalWiring: React.FC<ServicesElectricalWiringProps> =
               key={item.id}
               activeOpacity={0.92}
               onPress={() => onServicePress?.(item)}
-              className={`w-[230px] sm:w-[260px] rounded-3xl overflow-hidden border shadow-md ${
+              style={{ width: '48.5%' }}
+              className={`rounded-3xl overflow-hidden border shadow-md ${
                 isDarkMode
                   ? 'bg-slate-900 border-slate-800 shadow-none'
                   : 'bg-white border-slate-100 shadow-slate-200/40'
               }`}
             >
               {/* Top Image Container */}
-              <View className="w-full h-[180px] sm:h-[200px] bg-slate-100 dark:bg-slate-950 relative overflow-hidden">
+              <View className="w-full h-[150px] sm:h-[190px] bg-slate-100 dark:bg-slate-950 relative overflow-hidden">
                 <Image
                   source={{ uri: imageUri }}
                   className="w-full h-full"
@@ -134,19 +137,19 @@ export const ServicesElectricalWiring: React.FC<ServicesElectricalWiringProps> =
                 />
 
                 {/* Top-Left Category Pill Tag */}
-                <View className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/20">
-                  <Text className="text-white font-black text-[10px] uppercase tracking-wider">
+                <View className="absolute top-2.5 left-2.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20">
+                  <Text className="text-white font-black text-[9px] sm:text-[10px] uppercase tracking-wider">
                     {categoryName}
                   </Text>
                 </View>
               </View>
 
               {/* Content Details Area */}
-              <View className="p-4 sm:p-5">
+              <View className="p-3.5 sm:p-4">
                 {/* Title */}
                 <Text
                   numberOfLines={2}
-                  className={`text-sm sm:text-base font-extrabold leading-snug mb-2 min-h-[40px] ${
+                  className={`text-xs sm:text-sm font-extrabold leading-snug mb-1.5 min-h-[36px] ${
                     isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
                   }`}
                 >
@@ -156,7 +159,7 @@ export const ServicesElectricalWiring: React.FC<ServicesElectricalWiringProps> =
                 {/* Subtitle / Description */}
                 <Text
                   numberOfLines={2}
-                  className={`text-xs font-medium leading-relaxed mb-3 min-h-[32px] ${
+                  className={`text-[11px] sm:text-xs font-medium leading-relaxed mb-2.5 min-h-[30px] ${
                     isDarkMode ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
@@ -164,8 +167,8 @@ export const ServicesElectricalWiring: React.FC<ServicesElectricalWiringProps> =
                 </Text>
 
                 {/* Rating & Duration Row */}
-                <View className="flex-row items-center gap-1.5 mb-4">
-                  <Ionicons name="star" size={14} color="#EAB308" />
+                <View className="flex-row items-center gap-1.5 mb-3">
+                  <Ionicons name="star" size={13} color="#EAB308" />
                   <Text
                     className={`text-xs font-black ${
                       isDarkMode ? 'text-slate-100' : 'text-slate-900'
@@ -175,7 +178,7 @@ export const ServicesElectricalWiring: React.FC<ServicesElectricalWiringProps> =
                   </Text>
                   <Text className="text-xs font-black text-slate-400">•</Text>
                   <Text
-                    className={`text-xs font-extrabold ${
+                    className={`text-[11px] font-extrabold ${
                       isDarkMode ? 'text-slate-300' : 'text-slate-600'
                     }`}
                   >
@@ -184,15 +187,15 @@ export const ServicesElectricalWiring: React.FC<ServicesElectricalWiringProps> =
                 </View>
 
                 {/* Divider Line & Price Row */}
-                <View className="pt-3 border-t border-slate-100 dark:border-slate-800 flex-row items-center justify-between">
+                <View className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex-row items-center justify-between">
                   <View>
-                    <Text className="text-[10px] font-black tracking-wider uppercase text-slate-400">
+                    <Text className="text-[9px] font-black tracking-wider uppercase text-slate-400">
                       {t('startingAt') !== 'startingAt'
                         ? t('startingAt')
                         : 'STARTING AT'}
                     </Text>
                     <Text
-                      className={`text-lg sm:text-xl font-black ${
+                      className={`text-base sm:text-lg font-black ${
                         isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
                       }`}
                     >
@@ -201,13 +204,46 @@ export const ServicesElectricalWiring: React.FC<ServicesElectricalWiringProps> =
                   </View>
 
                   {/* Right Arrow Icon */}
-                  <Ionicons name="arrow-forward" size={18} color="#5B50E6" />
+                  <Ionicons name="arrow-forward" size={16} color="#5B50E6" />
                 </View>
               </View>
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
+
+      {/* Auto-Load Spinner or View More Trigger */}
+      {visibleCount < displayList.length && (
+        <View className="mt-4 px-4 items-center justify-center">
+          {isLoadingMore ? (
+            <View className="py-2 flex-row items-center gap-2">
+              <ActivityIndicator size="small" color="#5B50E6" />
+              <Text className="text-xs font-semibold text-slate-400">
+                {isBangla ? 'আরও সেবা লোড হচ্ছে...' : 'Loading more services...'}
+              </Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                setIsLoadingMore(true);
+                setTimeout(() => {
+                  setVisibleCount((prev) => Math.min(prev + 4, displayList.length));
+                  setIsLoadingMore(false);
+                }, 250);
+              }}
+              className={`py-2 px-5 rounded-full border shadow-xs flex-row items-center gap-1.5 ${
+                isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+              }`}
+            >
+              <Text className={`text-xs font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                {isBangla ? 'আরও দেখুন' : 'View More'}
+              </Text>
+              <Ionicons name="chevron-down" size={14} color={isDarkMode ? '#CBD5E1' : '#475569'} />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
     </View>
   );
 };

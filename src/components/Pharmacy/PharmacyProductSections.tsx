@@ -1,12 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   View,
   TouchableOpacity,
   Image,
-  ScrollView,
   useWindowDimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { rootNavigate } from '../../navigation/navigationRef';
@@ -14,6 +12,8 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useProduct } from '../../context/ProductContext';
 import { useCategory } from '../../context/CategoryContext';
+import { useScrollNotifier } from '../../context/ScrollContext';
+import { useFlyToCart } from '../../context/FlyToCartContext';
 import { cartStore } from '../../store/cartStore';
 import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
@@ -61,10 +61,33 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
   const { t, isBangla } = useLanguage();
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
-  const { width } = useWindowDimensions();
-  const scrollRef = useRef<any>(null);
-  const scrollX = useRef<number>(0);
+  const { triggerFlyToCart } = useFlyToCart();
+  const { registerListener } = useScrollNotifier();
+
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
+  const [visibleCount, setVisibleCount] = useState<number>(4);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const sectionLayoutRef = useRef<{ y: number; height: number }>({ y: 0, height: 0 });
+
+  const productList = Array.isArray(section.products) ? section.products : [];
+
+  useEffect(() => {
+    const unregister = registerListener((scrollY, viewportHeight) => {
+      if (visibleCount >= productList.length || isLoadingMore) return;
+      const { y, height } = sectionLayoutRef.current;
+      if (y === 0) return;
+
+      if (scrollY + viewportHeight >= y + height - 200) {
+        setIsLoadingMore(true);
+        setTimeout(() => {
+          setVisibleCount((prev) => Math.min(prev + 4, productList.length));
+          setIsLoadingMore(false);
+        }, 250);
+      }
+    });
+
+    return unregister;
+  }, [productList.length, visibleCount, isLoadingMore, registerListener]);
 
   const handleViewAll = (secId: string) => {
     setActiveCategory('pharmacy');
@@ -77,22 +100,6 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
     try {
       rootNavigate('CategoriesTab');
     } catch (e) {}
-  };
-
-  const cardWidth = width >= 640 ? 276 : 246;
-
-  const handleScrollPrev = () => {
-    const nextX = Math.max(0, scrollX.current - cardWidth * 2);
-    scrollRef.current?.scrollTo({ x: nextX, animated: true });
-  };
-
-  const handleScrollNext = () => {
-    const nextX = scrollX.current + cardWidth * 2;
-    scrollRef.current?.scrollTo({ x: nextX, animated: true });
-  };
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollX.current = event.nativeEvent.contentOffset.x;
   };
 
   const handleAddToCart = (prod: PharmacyProductItem) => {
@@ -140,14 +147,22 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
     ? section.subBn || (section.subKey && t(section.subKey) !== section.subKey ? t(section.subKey) : section.defaultSub)
     : (section.subKey && t(section.subKey) !== section.subKey ? t(section.subKey) : section.defaultSub);
 
-  const productList = Array.isArray(section.products) ? section.products : [];
-
   if (productList.length === 0) {
     return null;
   }
 
+  const displayedItems = productList.slice(0, visibleCount);
+
   return (
-    <View className="mb-10 w-full max-w-[1100px] self-center">
+    <View
+      onLayout={(e) => {
+        sectionLayoutRef.current = {
+          y: e.nativeEvent.layout.y,
+          height: e.nativeEvent.layout.height,
+        };
+      }}
+      className="mb-10 w-full max-w-[1100px] self-center"
+    >
       {/* 1. Header Area */}
       <View className="px-4 mb-4">
         {/* Title & Badge Row */}
@@ -175,23 +190,6 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
           >
             {sectionTitle}
           </Text>
-
-          {/* Items Count Badge */}
-          <View
-            className={`px-2.5 py-0.5 rounded-full border ${
-              isDarkMode
-                ? 'bg-teal-950 border-teal-800'
-                : 'bg-teal-50 border-teal-200/60'
-            }`}
-          >
-            <Text
-              className={`text-xs font-bold ${
-                isDarkMode ? 'text-teal-400' : 'text-[#0D9488]'
-              }`}
-            >
-              {section.itemsCount}
-            </Text>
-          </View>
         </View>
 
         {/* Subtitle Description */}
@@ -230,16 +228,9 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
         </View>
       </View>
 
-      {/* 2. Cards Horizontal ScrollView */}
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        contentContainerClassName="px-4 gap-4"
-      >
-        {productList.map((prod) => {
+      {/* 2. 2-Column Vertical Grid of Cards (necha nech) */}
+      <View className="px-4 flex-row flex-wrap justify-between gap-y-3.5">
+        {displayedItems.map((prod) => {
           const isAdded = addedIds[prod.id];
           const isLiked = isWishlisted(prod.id);
           const title = isBangla ? prod.nameBn || prod.defaultTitle : prod.defaultTitle;
@@ -258,16 +249,18 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
                   category: prod.categoryName,
                   rating: prod.rating,
                   reviewsCount: prod.reviewsCount,
+                  discountBadge: prod.discountBadge,
                 })
               }
-              className={`w-[230px] sm:w-[260px] rounded-xl border overflow-hidden shadow-md ${
+              style={{ width: '48.5%', borderRadius: 16 }}
+              className={`border overflow-hidden shadow-xs justify-between relative ${
                 isDarkMode
-                  ? 'bg-slate-900 border-slate-800 shadow-none'
-                  : 'bg-white border-slate-100 shadow-slate-200/50'
+                  ? 'bg-slate-900 border-slate-800'
+                  : 'bg-white border-slate-200/90'
               }`}
             >
               {/* Product Top Image Area */}
-              <View className="w-full h-[200px] sm:h-[220px] bg-slate-50 dark:bg-slate-950 relative justify-center items-center">
+              <View className="w-full h-[155px] sm:h-[175px] bg-slate-50 dark:bg-slate-950 relative justify-center items-center overflow-hidden">
                 {prod.imageUrl ? (
                   <Image
                     source={{ uri: prod.imageUrl }}
@@ -276,13 +269,13 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
                   />
                 ) : (
                   <View className="w-full h-full items-center justify-center bg-teal-500/10">
-                    <Ionicons name="medkit-outline" size={44} color="#0D9488" />
+                    <Ionicons name="medkit-outline" size={38} color="#0D9488" />
                   </View>
                 )}
 
                 {/* Top-Left Discount Ribbon Badge */}
                 {prod.discountBadge ? (
-                  <View className="absolute top-0 left-3 z-10 bg-red-600 px-2 py-1 rounded-b-lg shadow-sm">
+                  <View className="absolute top-0 left-2.5 z-10 bg-red-600 px-2 py-0.5 rounded-b-md shadow-xs">
                     <Text className="text-white text-[10px] font-black uppercase tracking-wide">
                       {prod.discountBadge}
                     </Text>
@@ -293,71 +286,72 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={() => handleToggleWishlist(prod)}
-                  className={`absolute top-3 right-3 w-8 h-8 rounded-full items-center justify-center z-10 shadow-sm border ${
+                  className={`absolute top-2.5 right-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center z-10 shadow-xs border ${
                     isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
                   }`}
                 >
                   <Ionicons
                     name={isLiked ? 'heart' : 'heart-outline'}
-                    size={18}
+                    size={16}
                     color={isLiked ? '#EF4444' : isDarkMode ? '#F8FAFC' : '#334155'}
                   />
                 </TouchableOpacity>
 
                 {/* Bottom Spec Badge (e.g. 20 TABLETS) */}
                 {prod.specBadge ? (
-                  <View className="absolute bottom-2.5 right-2.5 bg-slate-900/85 dark:bg-slate-800/90 px-3 py-1 rounded-full flex-row items-center gap-1">
-                    <Text className="text-white text-[10px] font-black tracking-wider uppercase">
+                  <View className="absolute bottom-2 right-2 bg-slate-900/85 dark:bg-slate-800/90 px-2.5 py-0.5 rounded-full flex-row items-center gap-0.5 shadow-xs">
+                    <Text className="text-white text-[9px] font-black tracking-wider uppercase">
                       {prod.specBadge}
                     </Text>
-                    <Ionicons name="chevron-down" size={10} color="#FFFFFF" />
+                    <Ionicons name="chevron-down" size={9} color="#FFFFFF" />
                   </View>
                 ) : null}
               </View>
 
               {/* Product Info Area */}
-              <View className="p-4">
-                {/* Brand Name */}
-                <Text className="text-[11px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                  {prod.brand}
-                </Text>
+              <View className="p-3 pt-2.5 pb-3 justify-between flex-1">
+                <View>
+                  {/* Brand Name */}
+                  <Text className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-0.5">
+                    {prod.brand}
+                  </Text>
 
-                {/* Product Title (2 lines max) */}
-                <Text
-                  numberOfLines={2}
-                  className={`text-xs sm:text-sm font-extrabold leading-snug mb-2 min-h-[36px] ${
-                    isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
-                  }`}
-                >
-                  {title}
-                </Text>
-
-                {/* Rating Row */}
-                <View className="flex-row items-center gap-1 mb-3">
-                  <Ionicons name="star" size={13} color="#EAB308" />
+                  {/* Product Title */}
                   <Text
-                    className={`text-xs font-black ${
-                      isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                    numberOfLines={2}
+                    className={`text-xs sm:text-sm font-extrabold leading-4 mb-1.5 ${
+                      isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
                     }`}
                   >
-                    {prod.rating}
+                    {title}
                   </Text>
-                  <Text className="text-[11px] font-medium text-slate-400">
-                    ({prod.reviewsCount})
-                  </Text>
+
+                  {/* Rating Row */}
+                  <View className="flex-row items-center gap-1 mb-2">
+                    <Ionicons name="star" size={12} color="#EAB308" />
+                    <Text
+                      className={`text-xs font-black ${
+                        isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                      }`}
+                    >
+                      {prod.rating}
+                    </Text>
+                    <Text className="text-[11px] font-medium text-slate-400">
+                      ({prod.reviewsCount})
+                    </Text>
+                  </View>
                 </View>
 
-                {/* Price & Add to Cart Button Row */}
-                <View className="flex-row items-center justify-between pt-1">
-                  {/* Price Column */}
-                  <View>
+                {/* Price & Add to Cart Button Row with Fly Animation */}
+                <View className="flex-row items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <View className="justify-center">
                     {prod.oldPrice ? (
-                      <Text className="text-xs text-slate-400 line-through">
+                      <Text className="text-[10px] sm:text-xs text-slate-400 line-through">
                         ৳{prod.oldPrice}
                       </Text>
                     ) : null}
                     <Text
-                      className={`text-base sm:text-lg font-black ${
+                      className={`text-sm sm:text-base font-black ${
                         isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
                       }`}
                     >
@@ -365,20 +359,31 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
                     </Text>
                   </View>
 
-                  {/* Add to Cart Button */}
+                  {/* Add to Cart Button with Fly Animation */}
                   <TouchableOpacity
                     activeOpacity={0.85}
-                    onPress={() => handleAddToCart(prod)}
-                    className={`flex-row items-center justify-center px-4 py-2.5 rounded-xl shadow-sm gap-1 ${
-                      isAdded ? 'bg-emerald-600' : 'bg-[#009688]'
+                    onPress={(e) => {
+                      const pageX = e.nativeEvent.pageX || 100;
+                      const pageY = e.nativeEvent.pageY || 200;
+                      triggerFlyToCart({
+                        startX: pageX - 18,
+                        startY: pageY - 18,
+                        imageUrl: prod.imageUrl,
+                        onComplete: () => {
+                          handleAddToCart(prod);
+                        },
+                      });
+                    }}
+                    className={`flex-row items-center justify-center px-3 py-1.5 rounded-xl shadow-xs gap-1 ${
+                      isAdded ? 'bg-emerald-600' : 'bg-[#009688] active:bg-teal-700'
                     }`}
                   >
                     <Ionicons
-                      name={isAdded ? 'checkmark' : 'add'}
-                      size={16}
+                      name={isAdded ? 'checkmark' : 'cart-outline'}
+                      size={14}
                       color="#FFFFFF"
                     />
-                    <Text className="text-white font-black text-xs sm:text-sm">
+                    <Text className="text-white font-black text-[11px] sm:text-xs">
                       {isAdded ? (isBangla ? 'যুক্ত হয়েছে' : 'Added') : (isBangla ? 'যোগ করুন' : 'Add')}
                     </Text>
                   </TouchableOpacity>
@@ -387,7 +392,14 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
+
+      {/* Loading Spinner for Infinite Scroll */}
+      {isLoadingMore && (
+        <View className="py-4 items-center justify-center w-full">
+          <ActivityIndicator size="small" color="#0D9488" />
+        </View>
+      )}
     </View>
   );
 };
@@ -521,7 +533,6 @@ export const PharmacyProductSections: React.FC<PharmacyProductSectionsProps> = (
     });
   }
 
-  // If no products exist in API, cleanly render nothing
   if (rawSections.length === 0) {
     return null;
   }

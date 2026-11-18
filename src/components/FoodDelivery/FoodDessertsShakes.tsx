@@ -1,16 +1,17 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   View,
   TouchableOpacity,
   Image,
-  ScrollView,
   useWindowDimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useProduct } from '../../context/ProductContext';
+import { useScrollNotifier } from '../../context/ScrollContext';
+import { useFlyToCart } from '../../context/FlyToCartContext';
 import { cartStore } from '../../store/cartStore';
 import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
@@ -26,14 +27,14 @@ export interface DessertDishItem {
   rating: number;
   reviewsCount: number;
   imageUrl: string;
+  discountBadge?: string;
+  isHot?: boolean;
   isOutOfStock?: boolean;
   timeTag?: string;
   prepTime?: string;
 }
 
-import { useLanguage } from '../../context/LanguageContext';
-
-const DESSERT_DISHES: DessertDishItem[] = (foodData.dessertDishes as DessertDishItem[]) || [];
+const DESSERT_ITEMS: DessertDishItem[] = ((foodData as any).dessertItems || foodData.dessertDishes || []) as DessertDishItem[];
 
 interface FoodDessertsShakesProps {
   items?: DessertDishItem[];
@@ -48,41 +49,57 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
-  const { width } = useWindowDimensions();
-  const scrollRef = useRef<any>(null);
-  const scrollX = useRef<number>(0);
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { openProductDetails } = useProduct();
+  const { triggerFlyToCart } = useFlyToCart();
+  const { registerListener } = useScrollNotifier();
+  const [visibleCount, setVisibleCount] = useState<number>(4);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const sectionLayoutRef = useRef<{ y: number; height: number }>({ y: 0, height: 0 });
 
-  const displayItems = items && items.length > 0 ? items : DESSERT_DISHES;
+  const displayItems = items && items.length > 0 ? items : DESSERT_ITEMS;
+
+  useEffect(() => {
+    const unregister = registerListener((scrollY, viewportHeight) => {
+      if (visibleCount >= displayItems.length || isLoadingMore) return;
+      const { y, height } = sectionLayoutRef.current;
+      if (y === 0) return;
+
+      if (scrollY + viewportHeight >= y + height - 200) {
+        setIsLoadingMore(true);
+        setTimeout(() => {
+          setVisibleCount((prev) => Math.min(prev + 4, displayItems.length));
+          setIsLoadingMore(false);
+        }, 250);
+      }
+    });
+
+    return unregister;
+  }, [displayItems.length, visibleCount, isLoadingMore, registerListener]);
+
   if (displayItems.length === 0) {
     return null;
   }
-  const cardWidth = width >= 640 ? 260 : 225;
-  const cardStep = cardWidth + 16;
 
-  const handleScrollPrev = () => {
-    const targetX = Math.max(0, scrollX.current - cardStep);
-    scrollRef.current?.scrollTo({ x: targetX, animated: true });
-  };
-
-  const handleScrollNext = () => {
-    scrollRef.current?.scrollTo({ x: scrollX.current + cardStep, animated: true });
-  };
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollX.current = event.nativeEvent.contentOffset.x;
-  };
+  const displayedItems = displayItems.slice(0, visibleCount);
 
   return (
-    <View className="my-5 w-full relative mb-12">
-      {/* Header Row */}
-      <View className="flex-row items-center justify-between px-4 mb-3.5 gap-2 w-full">
-        <View className="flex-row items-center gap-2 flex-1 min-w-0 shrink">
-          <Ionicons name="ice-cream" size={24} color="#FF6B00" />
+    <View
+      onLayout={(e) => {
+        sectionLayoutRef.current = {
+          y: e.nativeEvent.layout.y,
+          height: e.nativeEvent.layout.height,
+        };
+      }}
+      className="my-5 w-full relative"
+    >
+      {/* 1. Header Row */}
+      <View className="flex-row items-center justify-between px-4 mb-3.5 w-full">
+        <View className="flex-row items-center flex-1 min-w-0 pr-2">
+          <Ionicons name="ice-cream" size={24} color="#EC4899" style={{ marginRight: 8 }} />
           <Text
             numberOfLines={2}
-            className={`text-xl sm:text-2xl font-black tracking-tight shrink min-w-0 ${
+            className={`text-lg sm:text-2xl font-black tracking-tight flex-1 ${
               isDarkMode ? 'text-slate-50' : 'text-slate-900'
             }`}
           >
@@ -94,32 +111,19 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={onViewAllPress}
-            className="flex-row items-center px-2 py-1 gap-1"
+            className="flex-row items-center px-2 py-1"
           >
-            <Text style={{ color: '#FF6B00' }} className="text-xs sm:text-sm font-extrabold">
+            <Text style={{ color: '#EC4899' }} className="text-xs sm:text-sm font-extrabold mr-0.5">
               View All
             </Text>
-            <Ionicons name="arrow-forward" size={14} color="#FF6B00" />
+            <Ionicons name="arrow-forward" size={14} color="#EC4899" />
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Carousel ScrollView */}
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={{
-          paddingHorizontal: 16,
-          flexDirection: 'row',
-          alignItems: 'stretch',
-          gap: 16,
-        }}
-      >
-        {displayItems.map((item) => {
+      {/* 2. 2-Column Vertical Grid of Cards */}
+      <View className="mx-4 flex-row flex-wrap justify-between gap-y-3.5">
+        {displayedItems.map((item) => {
           const isFaved = isWishlisted(item.id);
           return (
             <TouchableOpacity
@@ -132,39 +136,50 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
                   price: `৳${item.price}`,
                   oldPrice: item.originalPrice ? `৳${item.originalPrice}` : undefined,
                   imageUrl: item.imageUrl,
-                  category: 'Food delivery',
+                  category: 'Desserts & Shakes',
                   rating: item.rating,
                   reviewsCount: item.reviewsCount,
+                  discountBadge: item.discountBadge,
                   status: item.isOutOfStock ? 'Stock Out' : 'In Stock',
                 })
               }
               style={{
-                width: cardWidth,
-                flexShrink: 0,
-                borderRadius: 20,
-                backgroundColor: '#FFFFFF',
+                width: '48.5%',
+                borderRadius: 18,
+                backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
                 borderWidth: 1,
-                borderColor: 'rgba(0, 0, 0, 0.08)',
+                borderColor: isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)',
               }}
-              className="flex-col justify-between overflow-hidden relative shadow-md shrink-0 bg-white"
+              className="flex-col justify-between overflow-hidden relative shadow-md shrink-0"
             >
               {/* Full Width Top Image */}
               <View
                 style={{
                   width: '100%',
-                  height: 155,
-                  borderTopLeftRadius: 20,
-                  borderTopRightRadius: 20,
+                  height: 145,
+                  borderTopLeftRadius: 18,
+                  borderTopRightRadius: 18,
                   overflow: 'hidden',
                   position: 'relative',
                 }}
-                className="bg-slate-100"
+                className="bg-slate-100 dark:bg-slate-800"
               >
                 <Image
                   source={{ uri: item.imageUrl }}
                   style={{ width: '100%', height: '100%' }}
                   resizeMode="cover"
                 />
+
+                {/* Top Left Ribbon Badges */}
+                <View className="absolute top-0 left-2 flex-row items-start gap-1 z-10">
+                  {item.discountBadge && (
+                    <View className="bg-[#E11D48] px-2 py-0.5 rounded-b-md shadow-xs">
+                      <Text className="text-white text-[10px] font-black leading-tight text-center">
+                        {item.discountBadge}
+                      </Text>
+                    </View>
+                  )}
+                </View>
 
                 {/* Top Right Heart Wishlist Button */}
                 <TouchableOpacity
@@ -174,26 +189,26 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
                       id: item.id,
                       title: item.name,
                       price: item.price,
-                      imageUrl: item.imageUrl,
+                      image: item.imageUrl,
                     })
                   }
-                  className="w-8 h-8 rounded-full bg-white/90 backdrop-blur-md items-center justify-center shadow-md absolute top-2 right-2 z-10"
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center shadow-xs absolute top-2 right-2 z-10"
                 >
                   <Ionicons
-                    name={isWishlisted(item.id) ? 'heart' : 'heart-outline'}
-                    size={16}
-                    color={isWishlisted(item.id) ? '#EF4444' : '#64748B'}
+                    name={isFaved ? 'heart' : 'heart-outline'}
+                    size={15}
+                    color={isFaved ? '#EF4444' : '#64748B'}
                   />
                 </TouchableOpacity>
-
               </View>
 
               {/* Card Content Section */}
-              <View className="p-3.5 flex-1 flex-col justify-between">
-                {/* Tags Row */}
+              <View className="p-3 flex-1 flex-col justify-between">
+                {/* Stock Out Tag */}
                 {item.isOutOfStock ? (
-                  <View className="flex-row items-center gap-1.5 mb-1 flex-wrap">
-                    <View className="border border-red-200 bg-red-50 px-2.5 py-0.5 rounded-md">
+                  <View className="flex-row items-center gap-1 mb-1">
+                    <View className="border border-red-200 bg-red-50 px-2 py-0.5 rounded-md">
                       <Text className="text-red-600 text-[10px] font-black">
                         Stock Out
                       </Text>
@@ -201,65 +216,71 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
                   </View>
                 ) : null}
 
-                {/* Title & Info */}
-                <View className="my-1">
-                  <View className="flex-row items-center justify-between gap-1">
-                    <Text
-                      numberOfLines={1}
-                      className="text-slate-900 text-base sm:text-lg font-black flex-1"
-                    >
-                      {isBangla && (item as any).nameBn ? (item as any).nameBn : item.name}
-                    </Text>
-                    <View className="w-3.5 h-3.5 border border-emerald-600 items-center justify-center p-0.5 shrink-0">
-                      <View className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                    </View>
-                  </View>
+                <View className="my-0.5">
+                  <Text
+                    numberOfLines={2}
+                    className={`text-xs sm:text-sm font-black leading-4 mb-0.5 ${
+                      isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                    }`}
+                  >
+                    {isBangla && (item as any).nameBn ? (item as any).nameBn : item.name}
+                  </Text>
 
-                  <Text className="text-slate-400 text-[11px] font-semibold mt-0.5">
-                    From 25 min • ৳ • {item.category}
+                  <Text className="text-slate-400 text-[10px] font-semibold">
+                    From 25 min • {item.category}
                   </Text>
                 </View>
 
-                {/* Pricing & Add/Out-of-Stock Button */}
-                <View className="flex-row items-center justify-between mt-2 pt-1 border-t border-slate-100">
-                  <View>
+                {/* Pricing & Add Button with Fly Animation */}
+                <View className="flex-row items-center justify-between mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                  <View className="justify-center">
                     {item.originalPrice && (
-                      <Text className="text-slate-400 text-xs line-through">
+                      <Text className="text-slate-400 text-[10px] line-through">
                         ৳{item.originalPrice}
                       </Text>
                     )}
-                    <Text className="text-slate-900 text-xl sm:text-2xl font-black">
+                    <Text
+                      className={`text-sm sm:text-base font-black ${
+                        isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                      }`}
+                    >
                       ৳{item.price}
                     </Text>
                   </View>
 
                   {item.isOutOfStock ? (
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      className="border border-amber-400 bg-amber-50 px-3 py-1.5 rounded-full flex-row items-center gap-1"
-                    >
-                      <Ionicons name="time-outline" size={13} color="#D97706" />
-                      <Text className="text-amber-800 text-xs font-bold">
-                        Out of Stock
+                    <View className="border border-amber-400 bg-amber-50 px-2.5 py-1 rounded-full">
+                      <Text className="text-amber-800 text-[10px] font-bold">
+                        Stock Out
                       </Text>
-                    </TouchableOpacity>
+                    </View>
                   ) : (
                     <TouchableOpacity
                       activeOpacity={0.8}
                       onPress={(e) => {
                         e?.stopPropagation?.();
-                        cartStore.addItem({
-                          id: item.id,
-                          name: item.name,
-                          price: item.price,
-                          originalPrice: item.originalPrice,
-                          image: item.imageUrl,
+                        const pageX = e.nativeEvent.pageX || 100;
+                        const pageY = e.nativeEvent.pageY || 200;
+                        triggerFlyToCart({
+                          startX: pageX - 18,
+                          startY: pageY - 18,
+                          imageUrl: item.imageUrl,
+                          onComplete: () => {
+                            cartStore.addItem({
+                              id: item.id,
+                              name: item.name,
+                              price: item.price,
+                              originalPrice: item.originalPrice,
+                              image: item.imageUrl,
+                            });
+                            onAddToCart?.(item);
+                          },
                         });
-                        onAddToCart?.(item);
                       }}
-                      className="border border-[#FF6B00] bg-orange-50 px-4 py-1.5 rounded-full"
+                      className="border border-[#EC4899] bg-pink-50 active:bg-pink-100 px-3 py-1.5 rounded-full flex-row items-center gap-1 shadow-xs"
                     >
-                      <Text style={{ color: '#FF6B00' }} className="text-xs sm:text-sm font-black">
+                      <Ionicons name="cart-outline" size={13} color="#EC4899" />
+                      <Text style={{ color: '#EC4899' }} className="text-xs font-black">
                         + Add
                       </Text>
                     </TouchableOpacity>
@@ -268,11 +289,15 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
 
                 {/* Rating Row */}
                 <View className="flex-row items-center gap-1 mt-1.5">
-                  <Ionicons name="star" size={13} color="#F59E0B" />
-                  <Text className="text-slate-900 font-extrabold text-xs">
+                  <Ionicons name="star" size={11} color="#F59E0B" />
+                  <Text
+                    className={`font-extrabold text-[11px] ${
+                      isDarkMode ? 'text-slate-200' : 'text-slate-900'
+                    }`}
+                  >
                     {item.rating}
                   </Text>
-                  <Text className="text-slate-400 font-semibold text-xs">
+                  <Text className="text-slate-400 font-semibold text-[10px]">
                     ({item.reviewsCount})
                   </Text>
                 </View>
@@ -280,7 +305,14 @@ export const FoodDessertsShakes: React.FC<FoodDessertsShakesProps> = ({
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
+
+      {/* Loading Spinner for Infinite Scroll */}
+      {isLoadingMore && (
+        <View className="py-4 items-center justify-center w-full">
+          <ActivityIndicator size="small" color="#EC4899" />
+        </View>
+      )}
     </View>
   );
 };

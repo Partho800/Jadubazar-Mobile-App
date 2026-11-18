@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useProduct } from '../../context/ProductContext';
+import { useFlyToCart } from '../../context/FlyToCartContext';
 import { cartStore } from '../../store/cartStore';
 import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
@@ -52,7 +53,6 @@ interface GroceryHappyHourProps {
 
 export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
   onAddToCart,
-  onViewAllPress,
   products,
   noMargin = false,
 }) => {
@@ -60,6 +60,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
   const { t } = useLanguage();
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
+  const { triggerFlyToCart } = useFlyToCart();
   const [activeTab, setActiveTab] = useState<string>('all');
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
@@ -83,7 +84,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
   const displayList = filteredProducts.length > 0 ? filteredProducts : productSource;
 
   return (
-    <View className={noMargin ? 'w-full relative' : 'mx-4 my-6 relative'}>
+    <View className={noMargin ? 'w-full relative' : 'mx-1.5 sm:mx-2 my-5 relative'}>
       {/* Backdrop Overlay to Close Dropdown on Outside Tap */}
       {openDropdownId ? (
         <TouchableOpacity
@@ -101,17 +102,17 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
         />
       ) : null}
 
-      {/* Main Container Card */}
+      {/* Main Container Card (Background shadow removed, 2 sides padding reduced) */}
       <View
-        className={`rounded-3xl border shadow-md p-3.5 sm:p-5 ${
+        className={`rounded-2xl border p-2 sm:p-3 ${
           isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-[#F8FAFC] border-slate-200/80'
         }`}
       >
-        {/* 1. Header Row (HAPPY HOUR Title + Countdown Timer Pills) */}
-        <View className="flex-row flex-wrap items-center justify-between gap-y-3 mb-4">
+        {/* 1. Header Row (HAPPY HOUR Title + Countdown Timer Pills, View All button removed) */}
+        <View className="flex-row flex-wrap items-center justify-between gap-y-2 mb-3">
           {/* Section Title */}
           <Text
-            className={`text-xl sm:text-2xl font-black tracking-tight ${
+            className={`text-lg sm:text-xl font-black tracking-tight ${
               isDarkMode ? 'text-slate-50' : 'text-slate-900'
             }`}
           >
@@ -146,7 +147,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
 
             {/* Left Badge */}
             <View
-              className={`px-3 py-1.5 rounded-full border border-[#E11D48] shadow-xs ${
+              className={`px-2.5 py-1 rounded-full border border-[#E11D48] ${
                 isDarkMode ? 'bg-slate-900' : 'bg-white'
               }`}
             >
@@ -154,22 +155,6 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                 {t('leftText')}
               </Text>
             </View>
-
-            {/* View All Button */}
-            {onViewAllPress ? (
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={onViewAllPress}
-                className={`flex-row items-center px-3 py-1.5 rounded-full border shadow-xs gap-1 cursor-pointer ${
-                  isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
-                }`}
-              >
-                <Text className={`text-xs font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
-                  {t('viewAll')}
-                </Text>
-                <Ionicons name="chevron-forward" size={14} color={isDarkMode ? '#94A3B8' : '#475569'} />
-              </TouchableOpacity>
-            ) : null}
           </View>
         </View>
 
@@ -186,9 +171,9 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                 key={tab.id}
                 activeOpacity={0.8}
                 onPress={() => setActiveTab(tab.id)}
-                className={`px-4 py-2 rounded-full border ${
+                className={`px-3.5 py-1.5 rounded-full border ${
                   isActive
-                    ? 'bg-[#FBBF24] border-[#FBBF24] shadow-xs'
+                    ? 'bg-[#FBBF24] border-[#FBBF24]'
                     : isDarkMode
                     ? 'bg-slate-950 border-slate-800'
                     : 'bg-white border-slate-200'
@@ -212,17 +197,13 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
 
         {/* 3. Divider Line */}
         <View
-          className={`h-[1px] w-full my-4 ${
+          className={`h-[1px] w-full my-3 ${
             isDarkMode ? 'bg-slate-800' : 'bg-slate-200/80'
           }`}
         />
 
-        {/* 4. Product Cards Touch Swipe Carousel - E-Commerce Style Layout */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 10, paddingRight: 4 }}
-        >
+        {/* 4. Product Cards - 2-Column Vertical Grid (All necha thakbe, site by site na) */}
+        <View className="flex-row flex-wrap justify-between gap-y-3">
           {displayList.map((item) => {
             const currentVariant = selectedVariants[item.id] || {
               weight: item.weight,
@@ -255,23 +236,23 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                     weight: currentVariant.weight,
                   })
                 }
-                style={{ borderRadius: 12 }}
-                className={`w-[158px] sm:w-[210px] md:w-[230px] rounded-xl border overflow-hidden shadow-xs relative ${
+                style={{ width: '48.5%', borderRadius: 14 }}
+                className={`border overflow-hidden shadow-xs relative justify-between ${
                   isDarkMode
                     ? 'bg-slate-950 border-slate-800'
                     : 'bg-white border-slate-200/90'
                 }`}
               >
-                {/* Product Image Box - Full Width to Top, Left, Right Edge */}
-                <View className="w-full h-[165px] sm:h-[185px] bg-slate-100 dark:bg-slate-900 relative items-center justify-center overflow-hidden">
-                  {/* Discount Badge Ribbon (Top Left) */}
+                {/* Product Image Box */}
+                <View className="w-full h-[150px] bg-slate-100 dark:bg-slate-900 relative items-center justify-center overflow-hidden">
+                  {/* Discount Badge Ribbon */}
                   {activeDiscountText ? (
-                    <View className="absolute top-0 left-3 z-10">
+                    <View className="absolute top-0 left-2.5 z-10">
                       <DiscountRibbonBadge discountText={activeDiscountText} />
                     </View>
                   ) : null}
 
-                  {/* Wishlist Heart Icon (Top Right) */}
+                  {/* Wishlist Heart Icon */}
                   <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={() =>
@@ -282,7 +263,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                         image: item.imageUrl,
                       })
                     }
-                    className={`absolute top-2.5 right-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center z-10 shadow-sm border ${
+                    className={`absolute top-2 right-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center z-10 shadow-xs border ${
                       isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
                     }`}
                   >
@@ -365,40 +346,42 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                   </TouchableOpacity>
                 </View>
 
-                {/* Product Info Content Area (Padding below image) */}
-                <View className="p-3 pt-2.5 pb-3">
-                  <Text className="text-[9px] sm:text-[10px] font-black uppercase text-slate-400 tracking-wider mb-0.5">
-                    {item.brand}
-                  </Text>
-                  <Text
-                    numberOfLines={2}
-                    className={`text-xs sm:text-sm font-bold leading-4 sm:leading-5 mb-1 ${
-                      isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                    }`}
-                  >
-                    {item.title}
-                  </Text>
-
-                  {/* Rating */}
-                  <View className="flex-row items-center gap-1 mb-2.5">
-                    <Ionicons name="star" size={12} color="#F59E0B" />
+                {/* Product Info Content Area */}
+                <View className="p-3 pt-2.5 pb-3 justify-between flex-1">
+                  <View>
+                    <Text className="text-[10px] font-extrabold text-slate-400 tracking-wider uppercase mb-0.5">
+                      {item.brand}
+                    </Text>
                     <Text
-                      className={`text-[11px] sm:text-xs font-semibold ${
-                        isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                      numberOfLines={2}
+                      className={`text-xs sm:text-sm font-extrabold leading-4 mb-1.5 ${
+                        isDarkMode ? 'text-slate-100' : 'text-slate-900'
                       }`}
                     >
-                      {item.rating}{' '}
-                      <Text className="text-slate-400 font-normal">
+                      {item.title}
+                    </Text>
+
+                    {/* Rating */}
+                    <View className="flex-row items-center gap-1 mb-2">
+                      <Ionicons name="star" size={12} color="#F59E0B" />
+                      <Text
+                        className={`text-xs font-black ${
+                          isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                        }`}
+                      >
+                        {item.rating}
+                      </Text>
+                      <Text className="text-[11px] font-semibold text-slate-400">
                         ({item.reviewsCount})
                       </Text>
-                    </Text>
+                    </View>
                   </View>
 
                   {/* Price & Add Button Row */}
-                  <View className="flex-row items-center justify-between mt-auto">
-                    <View>
+                  <View className="flex-row items-center justify-between pt-1">
+                    <View className="justify-center">
                       {currentVariant.oldPrice ? (
-                        <Text className="text-[10px] sm:text-[11px] line-through text-slate-400 font-semibold">
+                        <Text className="text-[10px] sm:text-xs font-semibold text-slate-400 line-through">
                           ৳{currentVariant.oldPrice}
                         </Text>
                       ) : null}
@@ -411,20 +394,30 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                       </Text>
                     </View>
 
-                    {/* + Add Button */}
+                    {/* + Add Button with Fly Animation */}
                     <TouchableOpacity
                       activeOpacity={0.8}
-                      onPress={() => {
-                        cartStore.addItem({
-                          id: item.id,
-                          name: item.title,
-                          price: currentVariant.price,
-                          image: item.imageUrl,
+                      onPress={(e) => {
+                        const pageX = e.nativeEvent.pageX || 100;
+                        const pageY = e.nativeEvent.pageY || 200;
+                        triggerFlyToCart({
+                          startX: pageX - 18,
+                          startY: pageY - 18,
+                          imageUrl: item.imageUrl,
+                          onComplete: () => {
+                            cartStore.addItem({
+                              id: item.id,
+                              name: item.title,
+                              price: currentVariant.price,
+                              image: item.imageUrl,
+                            });
+                            onAddToCart?.(item);
+                          },
                         });
-                        onAddToCart?.(item);
                       }}
-                      className="bg-[#059669] active:bg-emerald-700 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl flex-row items-center justify-center shadow-xs"
+                      className="bg-[#059669] active:bg-emerald-700 px-2.5 sm:px-3 py-1.5 rounded-xl flex-row items-center justify-center shadow-xs"
                     >
+                      <Ionicons name="cart-outline" size={13} color="#FFFFFF" style={{ marginRight: 3 }} />
                       <Text className="text-white text-[11px] sm:text-xs font-black">
                         {t('addBtnText')}
                       </Text>
@@ -434,7 +427,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
               </TouchableOpacity>
             );
           })}
-        </ScrollView>
+        </View>
 
         {/* 5. Footer Subtitle */}
         <View

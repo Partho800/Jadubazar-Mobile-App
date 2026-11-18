@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { View, Image, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,17 +14,107 @@ import { DefaultUserAvatar } from '../common/DefaultUserAvatar';
 
 export const ServiceDetailView: React.FC = () => {
   const { isDarkMode } = useTheme();
-  const { t } = useLanguage();
+  const { t, isBangla } = useLanguage();
   const { selectedService, closeServiceDetails } = useService();
-  const { data: slotsData } = useGetServiceSlotsQuery(
-    selectedService?.id ? { serviceId: selectedService.id } : undefined,
-    { skip: !selectedService?.id }
-  );
 
   // Booking Interactive State
   const [selectedDateIndex, setSelectedDateIndex] = useState<number>(0);
   const [selectedTimeIndex, setSelectedTimeIndex] = useState<number>(0);
   const [faqExpanded, setFaqExpanded] = useState<boolean>(false);
+
+  // Dynamically generate upcoming 4 booking dates starting from today
+  const dateOptions = useMemo(() => {
+    const list = [];
+    const now = new Date();
+    const monthNamesEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthNamesBn = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
+    const dayNamesEn = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const dayNamesBn = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
+    const dayShortEn = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const dayShortBn = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
+
+    for (let i = 0; i < 4; i++) {
+      const d = new Date(now);
+      d.setDate(now.getDate() + i);
+
+      const dayIdx = d.getDay();
+      const monthIdx = d.getMonth();
+      const dateNum = d.getDate();
+
+      let label = '';
+      if (i === 0) {
+        label = isBangla ? 'আজকে' : 'Today';
+      } else if (i === 1) {
+        label = isBangla ? 'আগামীকাল' : 'Tomorrow';
+      } else {
+        label = isBangla ? dayNamesBn[dayIdx] : dayNamesEn[dayIdx];
+      }
+
+      const formattedMonth = isBangla ? monthNamesBn[monthIdx] : monthNamesEn[monthIdx];
+      const formattedDate = `${formattedMonth} ${dateNum}`;
+      const dayShort = isBangla ? dayShortBn[dayIdx] : dayShortEn[dayIdx];
+      const isoDate = `${d.getFullYear()}-${String(monthIdx + 1).padStart(2, '0')}-${String(dateNum).padStart(2, '0')}`;
+
+      list.push({
+        label,
+        date: formattedDate,
+        dayShort,
+        isoDate,
+      });
+    }
+    return list;
+  }, [isBangla]);
+
+  const activeDate = dateOptions[selectedDateIndex] || dateOptions[0];
+
+  const { data: slotsData } = useGetServiceSlotsQuery(
+    selectedService?.id
+      ? { serviceId: selectedService.id, date: activeDate?.isoDate }
+      : undefined,
+    { skip: !selectedService?.id }
+  );
+
+  const timeSlots = useMemo(() => {
+    const DEFAULT_TIME_SLOTS: { id: string; label: string; icon: keyof typeof Ionicons.glyphMap; available?: boolean }[] = [
+      { id: 'slot-1', label: '09:00 AM – 12:00 PM', icon: 'sunny-outline' },
+      { id: 'slot-2', label: '12:00 PM – 03:00 PM', icon: 'partly-sunny-outline' },
+      { id: 'slot-3', label: '03:00 PM – 06:00 PM', icon: 'cloudy-outline' },
+      { id: 'slot-4', label: '06:00 PM – 09:00 PM', icon: 'moon-outline' },
+    ];
+
+    if (slotsData?.slots && Array.isArray(slotsData.slots) && slotsData.slots.length > 0) {
+      return slotsData.slots.map((slot: any, idx: number) => {
+        const slotLabel = String(slot.label || slot.time || `Slot ${idx + 1}`);
+        let icon: keyof typeof Ionicons.glyphMap = 'time-outline';
+
+        const lower = slotLabel.toLowerCase();
+        if (lower.includes('morning') || lower.includes('am') || lower.includes('09:') || lower.includes('10:') || lower.includes('11:')) {
+          icon = 'sunny-outline';
+        } else if (lower.includes('noon') || lower.includes('12:') || lower.includes('01:') || lower.includes('02:')) {
+          icon = 'partly-sunny-outline';
+        } else if (lower.includes('afternoon') || lower.includes('03:') || lower.includes('04:') || lower.includes('05:')) {
+          icon = 'cloudy-outline';
+        } else if (lower.includes('evening') || lower.includes('night') || lower.includes('06:') || lower.includes('07:') || lower.includes('08:') || lower.includes('pm')) {
+          icon = 'moon-outline';
+        }
+
+        return {
+          id: slot.id || `slot-${idx}`,
+          label: slotLabel,
+          icon,
+          available: slot.available !== false,
+        };
+      });
+    }
+
+    return DEFAULT_TIME_SLOTS;
+  }, [slotsData]);
+
+  useEffect(() => {
+    if (selectedTimeIndex >= timeSlots.length) {
+      setSelectedTimeIndex(0);
+    }
+  }, [timeSlots.length, selectedTimeIndex]);
 
   const handleBookService = () => {
     if (!selectedService) return;
@@ -33,11 +123,20 @@ export const ServiceDetailView: React.FC = () => {
       ? rawPrice
       : parseFloat(String(rawPrice || 0).replace(/[^0-9.]/g, '')) || 500;
 
+    const chosenDate = dateOptions[selectedDateIndex] || dateOptions[0];
+    const chosenSlot = timeSlots[selectedTimeIndex] || timeSlots[0];
+
     const added = cartStore.addItem({
       id: selectedService.id || `srv-${Date.now()}`,
       name: selectedService.title,
       price: numericPrice,
       image: resolveImageUrl(selectedService.imageUrl) || '',
+      category: 'services',
+      specifications: {
+        scheduledDate: chosenDate?.isoDate || chosenDate?.date,
+        scheduledSlot: chosenSlot?.label,
+        formattedDate: `${chosenDate?.label} (${chosenDate?.date})`,
+      },
     });
 
     if (!added) return;
@@ -53,20 +152,6 @@ export const ServiceDetailView: React.FC = () => {
     'SERVICES',
     selectedService.categoryTag || 'OTHER',
     selectedService.title.split(' ')[0].toUpperCase(),
-  ];
-
-  const dateOptions = [
-    { label: 'Today', date: 'Aug 15', dayShort: 'THU' },
-    { label: 'Tomorrow', date: 'Aug 16', dayShort: 'FRI' },
-    { label: 'Monday', date: 'Aug 17', dayShort: 'MON' },
-    { label: 'Tuesday', date: 'Aug 18', dayShort: 'TUE' },
-  ];
-
-  const timeSlots = [
-    { label: '09:00 AM – 12:00 PM', icon: 'sunny-outline' as const },
-    { label: '12:00 PM – 03:00 PM', icon: 'partly-sunny-outline' as const },
-    { label: '03:00 PM – 06:00 PM', icon: 'cloudy-outline' as const },
-    { label: '06:00 PM – 09:00 PM', icon: 'moon-outline' as const },
   ];
 
   const whatsIncluded = [

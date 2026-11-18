@@ -10,6 +10,8 @@ import {
   useWindowDimensions,
   PanResponder,
   ActivityIndicator,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
@@ -469,7 +471,8 @@ export const CategoryScreen: React.FC = () => {
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [isSortModalOpen, setIsSortModalOpen] = useState(false);
   const { isWishlisted, toggleWishlist } = useWishlist();
-  const [visibleCount, setVisibleCount] = useState(6);
+  const [visibleCount, setVisibleCount] = useState(8);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   // Price Range Slider Bar State
   const [minPrice, setMinPrice] = useState<number>(catalogMinPrice);
@@ -672,6 +675,26 @@ export const CategoryScreen: React.FC = () => {
 
   const displayedProducts = filteredProducts.slice(0, visibleCount);
 
+  // Auto reset visibleCount on category / subcategory change
+  useEffect(() => {
+    setVisibleCount(8);
+  }, [activeCategory, selectedSubCat, activeSubCategory]);
+
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+    const paddingToBottom = 250;
+    const isNearBottom =
+      layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
+
+    if (isNearBottom && !isLoadingMore && displayedProducts.length < filteredProducts.length) {
+      setIsLoadingMore(true);
+      setTimeout(() => {
+        setVisibleCount((prev) => Math.min(prev + 6, filteredProducts.length));
+        setIsLoadingMore(false);
+      }, 200);
+    }
+  };
+
   if (selectedProduct) {
     return (
       <View
@@ -704,6 +727,8 @@ export const CategoryScreen: React.FC = () => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 110 }}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
         >
         {/* 1. Header Catalog Title & Breadcrumbs Section */}
         <View className="px-4 pt-5 pb-3">
@@ -1089,26 +1114,13 @@ export const CategoryScreen: React.FC = () => {
           )}
         </View>
 
-        {/* 5. Load More Products Pagination Button */}
-        {displayedProducts.length < filteredProducts.length ? (
-          <View className="mt-8 px-4 items-center">
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setVisibleCount((prev) => prev + 6)}
-              className={`py-3 px-8 rounded-full border shadow-xs ${
-                isDarkMode
-                  ? 'bg-slate-900 border-slate-800'
-                  : 'bg-white border-slate-200/90'
-              }`}
-            >
-              <Text
-                className={`text-xs sm:text-sm font-extrabold ${
-                  isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                }`}
-              >
-                Load More Products
-              </Text>
-            </TouchableOpacity>
+        {/* 5. Auto-Load Spinner on Scroll */}
+        {displayedProducts.length < filteredProducts.length && isLoadingMore ? (
+          <View className="mt-6 mb-4 px-4 items-center justify-center flex-row gap-2">
+            <ActivityIndicator size="small" color={activeCategoryColor} />
+            <Text className="text-xs font-semibold text-slate-400">
+              {isBangla ? 'আরও পণ্য লোড হচ্ছে...' : 'Loading more products...'}
+            </Text>
           </View>
         ) : null}
       </ScrollView>

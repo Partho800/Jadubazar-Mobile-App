@@ -8,9 +8,7 @@ import { foodService, FoodPageFeed } from '../../api/services/food.service';
 import { useGetFoodPageFeedQuery } from '../../api/rtk/foodApi';
 
 import { FoodHeroCarousel } from './FoodHeroCarousel';
-import { FoodDeliveryBanner } from './FoodDeliveryBanner';
 import { FoodFavouriteCuisines } from './FoodFavouriteCuisines';
-import { FoodBannerCarousel } from './FoodBannerCarousel';
 import { FoodYourDailyDeals } from './FoodYourDailyDeals';
 import { FoodPopularKitchens } from './FoodPopularKitchens';
 import { FoodPopularSpecials } from './FoodPopularSpecials';
@@ -93,10 +91,7 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
       {/* 1. Food Hero Image Carousel (Only Hero Images from API) */}
       <FoodHeroCarousel heroData={foodFeed?.hero} />
 
-      {/* 2. Delivery Location & Search Bar */}
-      <FoodDeliveryBanner />
-
-      {/* 3. Favourite Cuisines Carousel (From GET /api/ecommerce/food/categories) */}
+      {/* 2. Favourite Cuisines Carousel (From GET /api/ecommerce/food/categories) */}
       <FoodFavouriteCuisines
         categories={foodFeed?.categories}
         onCuisinePress={(item) =>
@@ -105,29 +100,7 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
         onAllCuisinesPress={() => handleFoodCategoryClick()}
       />
 
-      {/* 4. Banner Carousel Slider (From live ERP data.dealsBanner & data.settings.dailyDeals) */}
-      <FoodBannerCarousel
-        banners={foodFeed?.banners}
-        dealsBanner={foodFeed?.dealsBanner}
-        dailyDeals={foodFeed?.dailyDeals}
-        onBannerPress={(slide) => {
-          if (slide.link) {
-            if (slide.link.includes('pizza')) {
-              handleFoodCategoryClick('Pizza');
-            } else if (slide.link.includes('biryani')) {
-              handleFoodCategoryClick('Biriyani');
-            } else if (slide.link.includes('flash') || slide.link.includes('promo')) {
-              handleFoodCategoryClick('Deals');
-            } else {
-              handleFoodCategoryClick();
-            }
-          } else {
-            handleFoodCategoryClick();
-          }
-        }}
-      />
-
-      {/* 5. Your Daily Deals Carousel */}
+      {/* 4. Your Daily Deals Carousel */}
       <FoodYourDailyDeals
         dailyDeals={foodFeed?.dailyDeals}
         dealsBanner={foodFeed?.dealsBanner}

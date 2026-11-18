@@ -8,6 +8,8 @@ import { LanguageProvider } from './src/context/LanguageContext';
 import { ProductProvider } from './src/context/ProductContext';
 import { ServiceProvider } from './src/context/ServiceContext';
 import { CategoryProvider } from './src/context/CategoryContext';
+import { ScrollProvider } from './src/context/ScrollContext';
+import { FlyToCartProvider } from './src/context/FlyToCartContext';
 import { MenuDrawerProvider } from './src/context/MenuDrawerContext';
 import { UserProvider } from './src/context/UserContext';
 import { AppNavigator } from './src/navigation/AppNavigator';
@@ -21,12 +23,21 @@ import {
 
 import { Provider } from 'react-redux';
 import { store } from './src/store';
+import { LoadingMascot } from './src/components/common/LoadingMascot';
 
 export default function App() {
+  const [isInitialLoading, setIsInitialLoading] = React.useState(true);
+
   React.useEffect(() => {
     requestAppStartupPermissions();
     initializePushNotificationChannels();
     setupNotificationListeners();
+
+    const timer = setTimeout(() => {
+      setIsInitialLoading(false);
+    }, 2000);
+
+    return () => clearTimeout(timer);
   }, []);
 
   const [fontsLoaded, fontError] = useFonts({
@@ -44,15 +55,10 @@ export default function App() {
     console.warn('Font loading error:', fontError);
   }
 
-  if (!fontsLoaded && !fontError) {
+  if (isInitialLoading || (!fontsLoaded && !fontError)) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFBE00' }}>
-        <Image
-          source={require('./assets/icon.png')}
-          style={{ width: 140, height: 140 }}
-          resizeMode="contain"
-        />
-        <ActivityIndicator size="small" color="#0F172A" style={{ marginTop: 24 }} />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0F172A' }}>
+        <LoadingMascot size={130} />
       </View>
     );
   }
@@ -66,11 +72,15 @@ export default function App() {
               <ProductProvider>
                 <ServiceProvider>
                   <CategoryProvider>
-                    <MenuDrawerProvider>
-                      <NavigationContainer ref={navigationRef}>
-                        <AppNavigator />
-                      </NavigationContainer>
-                    </MenuDrawerProvider>
+                    <ScrollProvider>
+                      <FlyToCartProvider>
+                        <MenuDrawerProvider>
+                          <NavigationContainer ref={navigationRef}>
+                            <AppNavigator />
+                          </NavigationContainer>
+                        </MenuDrawerProvider>
+                      </FlyToCartProvider>
+                    </ScrollProvider>
                   </CategoryProvider>
                 </ServiceProvider>
               </ProductProvider>

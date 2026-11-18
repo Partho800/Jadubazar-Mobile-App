@@ -20,6 +20,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useProduct } from '../../context/ProductContext';
 import { useService } from '../../context/ServiceContext';
 import { useCategory, CATEGORY_COLORS } from '../../context/CategoryContext';
+import { useScrollNotifier } from '../../context/ScrollContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -38,6 +39,7 @@ export const HomeScreen: React.FC = () => {
   const { selectedProduct, closeProductDetails } = useProduct();
   const { selectedService, closeServiceDetails } = useService();
   const { activeCategory, setActiveCategory } = useCategory();
+  const { notifyScroll } = useScrollNotifier();
 
   const scrollViewRef = useRef<any>(null);
 
@@ -98,6 +100,11 @@ export const HomeScreen: React.FC = () => {
         removeClippedSubviews={false}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled={true}
+        onScroll={(e) => {
+          const { contentOffset, layoutMeasurement } = e.nativeEvent;
+          notifyScroll(contentOffset.y, layoutMeasurement.height);
+        }}
+        scrollEventThrottle={16}
       >
 
         {/* Product / Service Detail View */}

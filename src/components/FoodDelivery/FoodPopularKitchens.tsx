@@ -1,12 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   TouchableOpacity,
   Image,
-  ScrollView,
   useWindowDimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
@@ -35,33 +32,13 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
   onMenuPress,
 }) => {
   const { isDarkMode } = useTheme();
-  const { t, isBangla } = useLanguage();
-  const { width } = useWindowDimensions();
-  const scrollRef = useRef<any>(null);
-  const scrollX = useRef<number>(0);
+  const { isBangla } = useLanguage();
   const [selectedId, setSelectedId] = useState<string>('');
 
   const displayRestaurants = restaurants && restaurants.length > 0 ? restaurants : [];
   if (displayRestaurants.length === 0) {
     return null;
   }
-
-  const cardWidth = width >= 640 ? 250 : 220;
-  const cardHeight = width >= 640 ? 190 : 175;
-  const cardStep = cardWidth + 16;
-
-  const handleScrollPrev = () => {
-    const targetX = Math.max(0, scrollX.current - cardStep);
-    scrollRef.current?.scrollTo({ x: targetX, animated: true });
-  };
-
-  const handleScrollNext = () => {
-    scrollRef.current?.scrollTo({ x: scrollX.current + cardStep, animated: true });
-  };
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollX.current = event.nativeEvent.contentOffset.x;
-  };
 
   return (
     <View className="my-5 w-full relative">
@@ -81,21 +58,8 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
         </View>
       </View>
 
-      {/* 2. Horizontal Cards ScrollView */}
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={{
-          paddingHorizontal: 16,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 16,
-        }}
-      >
+      {/* 2. 2-Column Vertical Grid of Kitchen Cards (not site by site) */}
+      <View className="mx-4 flex-row flex-wrap justify-between gap-y-3.5">
         {displayRestaurants.map((item) => {
           const isSelected = selectedId === item.id || item.isActive;
           return (
@@ -107,20 +71,18 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
                 onKitchenPress?.(item);
               }}
               style={{
-                width: cardWidth,
-                height: cardHeight,
-                flexShrink: 0,
+                width: '48.5%',
                 borderRadius: 20,
-                backgroundColor: '#FFFFFF',
+                backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
                 borderWidth: 1,
-                borderColor: 'rgba(0, 0, 0, 0.08)',
+                borderColor: isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)',
               }}
-              className="p-4 flex-col justify-between overflow-hidden relative shadow-md shrink-0 bg-white"
+              className="p-3.5 flex-col justify-between overflow-hidden relative shadow-md shrink-0"
             >
               {/* Top Row: Thumbnail Logo & Active Badge */}
               <View className="flex-row items-start justify-between w-full">
                 <View
-                  style={{ width: 54, height: 54, borderRadius: 16, overflow: 'hidden' }}
+                  style={{ width: 48, height: 48, borderRadius: 14, overflow: 'hidden' }}
                   className="bg-slate-100 border border-slate-200/60 shadow-xs shrink-0"
                 >
                   <Image
@@ -140,7 +102,7 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
               </View>
 
               {/* Middle Section: Category, Name & Rating/Time */}
-              <View className="mt-2">
+              <View className="mt-2.5">
                 <Text
                   numberOfLines={1}
                   className="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider"
@@ -150,7 +112,9 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
 
                 <Text
                   numberOfLines={1}
-                  className="text-slate-900 text-lg sm:text-xl font-black mt-0.5"
+                  className={`text-base sm:text-lg font-black mt-0.5 ${
+                    isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                  }`}
                 >
                   {isBangla && (item as any).nameBn ? (item as any).nameBn : item.name}
                 </Text>
@@ -168,7 +132,7 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
               </View>
 
               {/* Divider & Bottom Action: Menu > */}
-              <View className="pt-2 border-t border-slate-100 flex-row items-center justify-end">
+              <View className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800 flex-row items-center justify-end">
                 <TouchableOpacity
                   activeOpacity={0.7}
                   onPress={() => onMenuPress?.(item)}
@@ -186,7 +150,7 @@ export const FoodPopularKitchens: React.FC<FoodPopularKitchensProps> = ({
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
     </View>
   );
 };

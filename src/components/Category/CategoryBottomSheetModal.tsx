@@ -1,9 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
-  Modal,
   View,
   TouchableOpacity,
-  TextInput,
   ScrollView,
   Image,
   StyleSheet,
@@ -11,7 +9,7 @@ import {
   Dimensions,
   Platform,
   Animated,
-  ActivityIndicator,
+  BackHandler,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useCategory, CATEGORY_COLORS } from '../../context/CategoryContext';
@@ -19,13 +17,10 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { rootNavigate } from '../../navigation/navigationRef';
 import { AppText as Text } from '../common/AppText';
-import { retailService } from '../../api/services/retail.service';
-import { foodService } from '../../api/services/food.service';
-import { groceryService } from '../../api/services/grocery.service';
 import { useGetRetailCategoriesQuery } from '../../api/rtk/retailApi';
 import { useGetFoodCategoriesQuery } from '../../api/rtk/foodApi';
 import { useGetGroceryCategoriesQuery } from '../../api/rtk/groceryApi';
-
+import { resolveImageUrl } from '../../api/services/retail.service';
 
 import categoriesData from '../../data/categories.json';
 
@@ -52,40 +47,114 @@ export const MAIN_CATEGORIES_DATA: Record<string, MainCategoryConfig> = categori
 const TOP_CATEGORIES_ORDER = ['food', 'grocery', 'ecommerce', 'pharmacy', 'services'];
 const screenHeight = Dimensions.get('window').height;
 
+const CATEGORY_META: Record<
+  string,
+  {
+    icon: keyof typeof Ionicons.glyphMap;
+    labelEn: string;
+    labelBn: string;
+    color: string;
+  }
+> = {
+  food: {
+    icon: 'restaurant-outline',
+    labelEn: 'Food Delivery',
+    labelBn: 'ফুড ডেলিভারি',
+    color: '#FF6B00',
+  },
+  grocery: {
+    icon: 'cart-outline',
+    labelEn: 'Grocery',
+    labelBn: 'গ্রোসারি',
+    color: '#059669',
+  },
+  ecommerce: {
+    icon: 'bag-handle-outline',
+    labelEn: 'Ecommerce',
+    labelBn: 'ই-কমার্স',
+    color: '#2563EB',
+  },
+  pharmacy: {
+    icon: 'medical-outline',
+    labelEn: 'Pharmacy',
+    labelBn: 'ফার্মেসি',
+    color: '#009689',
+  },
+  services: {
+    icon: 'construct-outline',
+    labelEn: 'Services',
+    labelBn: 'সার্ভিসেস',
+    color: '#432DD7',
+  },
+};
+
 interface CategoryBottomSheetModalProps {
   onSelectSubCategory?: (subCat: SubCategoryItem, mainCatId: string) => void;
 }
 
-// Memoized SubCategory Card for snappy render performance
+// Memoized SubCategory Card with smooth image & category-colored icon fallback
 const SubCategoryCard = React.memo<{
   item: SubCategoryItem;
+  categoryColor: string;
+  categoryKey: string;
   isDarkMode: boolean;
   isBangla: boolean;
   onPress: (item: SubCategoryItem) => void;
-}>(({ item, isDarkMode, isBangla, onPress }) => {
+}>(({ item, categoryColor, categoryKey, isDarkMode, isBangla, onPress }) => {
+  const [imageError, setImageError] = useState(false);
+  const rawImage = item.imageUrl ? resolveImageUrl(item.imageUrl) : '';
+  const canShowImage = Boolean(rawImage && !imageError);
+
+  const fallbackIconName: keyof typeof Ionicons.glyphMap = useMemo(() => {
+    switch (categoryKey) {
+      case 'food':
+        return 'fast-food-outline';
+      case 'grocery':
+        return 'basket-outline';
+      case 'pharmacy':
+        return 'medkit-outline';
+      case 'services':
+        return 'construct-outline';
+      default:
+        return 'grid-outline';
+    }
+  }, [categoryKey]);
+
   return (
     <TouchableOpacity
-      activeOpacity={0.7}
+      activeOpacity={0.75}
       onPress={() => onPress(item)}
       style={{ width: '31%' }}
-      className={`p-2 rounded-2xl border items-center shadow-xs ${
-        isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
+      className={`p-2 rounded-2xl border items-center ${
+        isDarkMode
+          ? 'bg-slate-800/90 border-slate-700/80 shadow-sm'
+          : 'bg-white border-slate-100 shadow-sm shadow-slate-200/60'
       }`}
     >
+      {/* Image / Icon Container */}
       <View
         className={`w-full aspect-square rounded-xl overflow-hidden mb-1.5 items-center justify-center ${
           isDarkMode ? 'bg-slate-900' : 'bg-slate-50'
         }`}
       >
-        {item.imageUrl ? (
+        {canShowImage ? (
           <Image
-            source={{ uri: item.imageUrl }}
-            className="w-full h-full"
+            source={{ uri: rawImage }}
+            style={{ width: '100%', height: '100%' }}
             resizeMode="cover"
+            onError={() => setImageError(true)}
           />
-        ) : null}
+        ) : (
+          <View
+            style={{ backgroundColor: `${categoryColor}15` }}
+            className="w-full h-full items-center justify-center rounded-xl"
+          >
+            <Ionicons name={fallbackIconName} size={26} color={categoryColor} />
+          </View>
+        )}
       </View>
 
+      {/* Subcategory Name */}
       <View className="w-full items-center justify-center px-0.5">
         <Text
           numberOfLines={2}
@@ -111,13 +180,11 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
     setActiveSubCategory,
   } = useCategory();
   const { isDarkMode } = useTheme();
-  const { t, isBangla } = useLanguage();
+  const { isBangla } = useLanguage();
 
   const [selectedCatKey, setSelectedCatKey] = useState<string>(activeCategory || 'food');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [isVisible, setIsVisible] = useState<boolean>(isCategorySheetOpen);
+  const [isRendered, setIsRendered] = useState<boolean>(isCategorySheetOpen);
   const [dynamicSubcategories, setDynamicSubcategories] = useState<Record<string, SubCategoryItem[]>>({});
-  const [isLoadingSubcats, setIsLoadingSubcats] = useState<boolean>(false);
 
   const { data: rtkRetailCategories } = useGetRetailCategoriesQuery();
   const { data: rtkFoodCategories } = useGetFoodCategoriesQuery();
@@ -160,95 +227,38 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
         ...prev,
         ...nextDynamic,
       }));
-      setIsLoadingSubcats(false);
     }
   }, [rtkRetailCategories, rtkFoodCategories, rtkGroceryCategories]);
-
-  // Fetch dynamic categories from API (Retail, Food & Grocery) fallback
-  useEffect(() => {
-    let isMounted = true;
-    setIsLoadingSubcats(true);
-
-    Promise.allSettled([
-      retailService.getCategories(),
-      foodService.getCategories(),
-      groceryService.getCategories(),
-    ])
-      .then(([retailRes, foodRes, groceryRes]) => {
-        if (!isMounted) return;
-
-        const nextDynamic: Record<string, SubCategoryItem[]> = {};
-
-        if (retailRes.status === 'fulfilled' && retailRes.value.success && Array.isArray(retailRes.value.categories)) {
-          nextDynamic.ecommerce = retailRes.value.categories.map((cat: any) => ({
-            id: String(cat.slug || cat.id || ''),
-            name: String(cat.name || cat.titleEn || cat.title || cat.subCategoryName || ''),
-            nameBN: cat.nameBn || cat.titleBn || cat.nameBN || undefined,
-            imageUrl: cat.imageUrl,
-          }));
-        }
-
-        if (foodRes.status === 'fulfilled' && Array.isArray(foodRes.value) && foodRes.value.length > 0) {
-          nextDynamic.food = foodRes.value.map((cat: any) => ({
-            id: cat.slug || cat.id,
-            name: cat.name || cat.title,
-            nameBN: cat.nameBn || cat.titleBn,
-            imageUrl: cat.imageUrl,
-          }));
-        }
-
-        if (groceryRes.status === 'fulfilled' && Array.isArray(groceryRes.value) && groceryRes.value.length > 0) {
-          nextDynamic.grocery = groceryRes.value.map((cat: any) => ({
-            id: String(cat.slug || cat.id || ''),
-            rawId: String(cat.id || ''),
-            name: String(cat.name || cat.title || ''),
-            nameBN: cat.nameBn || cat.titleBn,
-            imageUrl: cat.image || cat.imageUrl || cat.icon,
-          }));
-        }
-
-        setDynamicSubcategories((prev) => ({
-          ...prev,
-          ...nextDynamic,
-        }));
-      })
-      .catch((err) => {
-        console.warn('[CategoryBottomSheetModal] Failed to load categories:', err);
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingSubcats(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   const translateY = useRef(new Animated.Value(screenHeight)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const isClosingRef = useRef(false);
 
-  // Sync state and run entrance animation when opening
+  // Sync state and run entrance animation instantly when opening
   useEffect(() => {
     if (isCategorySheetOpen) {
-      setIsVisible(true);
+      setIsRendered(true);
       isClosingRef.current = false;
       setSelectedCatKey(activeCategory || 'food');
-      setSearchQuery('');
+
+      translateY.setValue(screenHeight);
+      backdropOpacity.setValue(0);
 
       Animated.parallel([
         Animated.timing(backdropOpacity, {
           toValue: 1,
-          duration: 180,
+          duration: 160,
           useNativeDriver: true,
         }),
-        Animated.timing(translateY, {
+        Animated.spring(translateY, {
           toValue: 0,
-          duration: 220,
+          damping: 28,
+          stiffness: 280,
+          mass: 0.8,
           useNativeDriver: true,
         }),
       ]).start();
-    } else if (isVisible && !isClosingRef.current) {
+    } else if (isRendered && !isClosingRef.current) {
       handleClose();
     }
   }, [isCategorySheetOpen]);
@@ -260,20 +270,30 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
     Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 0,
-        duration: 140,
+        duration: 130,
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
-        toValue: screenHeight * 0.9,
+        toValue: screenHeight,
         duration: 160,
         useNativeDriver: true,
       }),
     ]).start(() => {
-      setIsVisible(false);
+      setIsRendered(false);
       isClosingRef.current = false;
       closeCategorySheet();
     });
   }, [closeCategorySheet, backdropOpacity, translateY]);
+
+  // Handle Android hardware back press to dismiss smoothly
+  useEffect(() => {
+    if (!isCategorySheetOpen && !isRendered) return;
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleClose();
+      return true;
+    });
+    return () => backHandler.remove();
+  }, [isCategorySheetOpen, isRendered, handleClose]);
 
   const currentCategoryData = useMemo(() => {
     const base = MAIN_CATEGORIES_DATA[selectedCatKey] || MAIN_CATEGORIES_DATA.food;
@@ -284,11 +304,12 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
     };
   }, [selectedCatKey, dynamicSubcategories]);
 
+  const currentMeta = CATEGORY_META[selectedCatKey] || CATEGORY_META.food;
+
   const handleCategoryTabPress = useCallback(
     (catId: string) => {
       setSelectedCatKey(catId);
       setActiveCategory(catId);
-      setSearchQuery('');
     },
     [setActiveCategory]
   );
@@ -307,13 +328,8 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
   }, [selectedCatKey, setActiveCategory, setActiveSubCategory, handleClose]);
 
   const filteredSubcategories = useMemo(() => {
-    const q = (searchQuery || '').trim().toLowerCase();
-    if (!q) return currentCategoryData.subcategories;
-    return currentCategoryData.subcategories.filter((sub) => {
-      const nameToMatch = String(isBangla && sub?.nameBN ? `${sub?.name || ''} ${sub?.nameBN}` : (sub?.name || ''));
-      return nameToMatch.toLowerCase().includes(q);
-    });
-  }, [currentCategoryData, searchQuery, isBangla]);
+    return currentCategoryData.subcategories || [];
+  }, [currentCategoryData]);
 
   const handleSubCatItemPress = useCallback(
     (item: SubCategoryItem) => {
@@ -334,57 +350,57 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
     [selectedCatKey, setActiveCategory, setActiveSubCategory, onSelectSubCategory, handleClose]
   );
 
-  if (!isVisible && !isCategorySheetOpen) return null;
+  if (!isCategorySheetOpen && !isRendered) return null;
 
   return (
-    <Modal
-      visible={isVisible}
-      animationType="none"
-      transparent={true}
-      onRequestClose={handleClose}
-      statusBarTranslucent
-    >
-      <View style={styles.overlay}>
-        {/* Backdrop Tap Area to Dismiss */}
-        <TouchableWithoutFeedback onPress={handleClose}>
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                backgroundColor: 'rgba(0, 0, 0, 0.55)',
-                opacity: backdropOpacity,
-              },
-            ]}
-          />
-        </TouchableWithoutFeedback>
-
-        {/* Bottom Sheet Modal Container */}
+    <View style={styles.overlay} pointerEvents="box-none">
+      {/* Backdrop Tap Area to Dismiss */}
+      <TouchableWithoutFeedback onPress={handleClose}>
         <Animated.View
           style={[
-            styles.sheetContainer,
+            StyleSheet.absoluteFill,
             {
-              backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
-              transform: [{ translateY }],
+              backgroundColor: 'rgba(0, 0, 0, 0.55)',
+              opacity: backdropOpacity,
             },
           ]}
-        >
-          {/* Top Handle / Drag Bar */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleClose}
-            hitSlop={{ top: 10, bottom: 10, left: 40, right: 40 }}
-            className="items-center py-2"
-          >
-            <View
-              className={`w-12 h-1.5 rounded-full ${
-                isDarkMode ? 'bg-slate-700' : 'bg-slate-300'
-              }`}
-            />
-          </TouchableOpacity>
+        />
+      </TouchableWithoutFeedback>
 
-          {/* Header: Title, Count Badge, Subtitle & Fast Close Button */}
-          <View className="flex-row items-start justify-between px-5 mt-1 mb-2">
-            <View className="flex-1 mr-3">
+      {/* Bottom Sheet Container */}
+      <Animated.View
+        style={[
+          styles.sheetContainer,
+          {
+            backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
+            transform: [{ translateY }],
+          },
+        ]}
+      >
+        {/* Top Handle / Drag Bar */}
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={handleClose}
+          hitSlop={{ top: 10, bottom: 10, left: 40, right: 40 }}
+          className="items-center pt-2.5 pb-2"
+        >
+          <View
+            className={`w-12 h-1.5 rounded-full ${
+              isDarkMode ? 'bg-slate-700' : 'bg-slate-300'
+            }`}
+          />
+        </TouchableOpacity>
+
+        {/* Header: Title, Category Icon Tag & Close Button */}
+        <View className="flex-row items-center justify-between px-5 mb-3">
+          <View className="flex-1 mr-3 flex-row items-center gap-2.5">
+            <View
+              style={{ backgroundColor: currentMeta.color }}
+              className="w-8 h-8 rounded-full items-center justify-center shadow-xs"
+            >
+              <Ionicons name={currentMeta.icon} size={16} color="#FFFFFF" />
+            </View>
+            <View className="flex-1">
               <View className="flex-row items-center gap-2">
                 <Text
                   numberOfLines={1}
@@ -392,237 +408,213 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
                     isDarkMode ? 'text-slate-50' : 'text-slate-900'
                   }`}
                 >
-                  {t(currentCategoryData.labelKey)} {isBangla ? 'ক্যাটাগরিসমূহ' : 'Categories'}
+                  {isBangla ? currentMeta.labelBn : currentMeta.labelEn}
                 </Text>
                 <View
-                  className={`px-2 py-0.5 rounded-full ${
-                    isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
-                  }`}
+                  style={{ backgroundColor: `${currentMeta.color}20` }}
+                  className="px-2 py-0.5 rounded-full"
                 >
                   <Text
-                    className={`text-xs font-bold ${
-                      isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                    }`}
+                    style={{ color: currentMeta.color }}
+                    className="text-[11px] font-black"
                   >
-                    {currentCategoryData.subcategories.length}
+                    {filteredSubcategories.length}
                   </Text>
                 </View>
               </View>
               <Text
                 numberOfLines={1}
-                className={`text-xs font-medium mt-0.5 ${
+                className={`text-[11px] font-medium ${
                   isDarkMode ? 'text-slate-400' : 'text-slate-500'
                 }`}
               >
-                {isBangla ? 'আপনার পছন্দের বিভাগ থেকে কেনাকাটা করুন' : currentCategoryData.subtitle}
+                {isBangla
+                  ? 'আপনার পছন্দের বিভাগ নির্বাচন করুন'
+                  : currentCategoryData.subtitle || 'Select a category to explore products'}
               </Text>
             </View>
-
-            {/* Instant Responsive Close Button */}
-            <TouchableOpacity
-              activeOpacity={0.5}
-              onPress={handleClose}
-              hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
-              className={`w-9 h-9 rounded-full items-center justify-center ${
-                isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
-              }`}
-            >
-              <Ionicons
-                name="close"
-                size={22}
-                color={isDarkMode ? '#94A3B8' : '#475569'}
-              />
-            </TouchableOpacity>
           </View>
 
-          {/* Top 5 Category Horizontal Selector Pills */}
-          <View className="mb-2">
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
-            >
-              {TOP_CATEGORIES_ORDER.map((key) => {
-                const cat = MAIN_CATEGORIES_DATA[key];
-                if (!cat) return null;
-                const isSelected = selectedCatKey === key;
-                const activeColor = CATEGORY_COLORS[key] || cat.color;
+          {/* Close Button */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleClose}
+            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+            className={`w-8 h-8 rounded-full items-center justify-center ${
+              isDarkMode ? 'bg-slate-800 border border-slate-700' : 'bg-slate-100 border border-slate-200'
+            }`}
+          >
+            <Ionicons
+              name="close"
+              size={18}
+              color={isDarkMode ? '#94A3B8' : '#64748B'}
+            />
+          </TouchableOpacity>
+        </View>
 
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    activeOpacity={0.8}
-                    onPress={() => handleCategoryTabPress(key)}
-                    style={
-                      isSelected
-                        ? { backgroundColor: activeColor, borderColor: activeColor }
-                        : undefined
-                    }
-                    className={`px-4 py-2 rounded-full border ${
-                      isSelected
-                        ? ''
-                        : isDarkMode
-                        ? 'bg-slate-800 border-slate-700'
-                        : 'bg-white border-slate-200'
-                    }`}
-                  >
-                    <Text
-                      className={`text-xs font-extrabold ${
-                        isSelected
-                          ? 'text-white'
-                          : isDarkMode
-                          ? 'text-slate-200'
-                          : 'text-slate-700'
-                      }`}
-                    >
-                      {t(cat.labelKey)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
+        {/* Top 5 Category Horizontal Selector Pills */}
+        <View className="mb-3">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 18, gap: 8 }}
+          >
+            {TOP_CATEGORIES_ORDER.map((key) => {
+              const meta = CATEGORY_META[key];
+              if (!meta) return null;
+              const isSelected = selectedCatKey === key;
+              const activeColor = meta.color;
 
-          {/* Search Bar Input */}
-          <View className="px-5 mb-3">
-            <View
-              className={`flex-row items-center px-3.5 h-11 rounded-2xl border ${
-                isDarkMode
-                  ? 'bg-slate-800 border-slate-700'
-                  : 'bg-slate-50 border-slate-200'
-              }`}
-            >
-              <Ionicons
-                name="search-outline"
-                size={18}
-                color={isDarkMode ? '#64748B' : '#94A3B8'}
-                className="mr-2"
-              />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder={
-                  isBangla
-                    ? `${t(currentCategoryData.labelKey)} ক্যাটাগরি খুঁজুন...`
-                    : `Search ${currentCategoryData.title} categories...`
-                }
-                placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
-                className={`flex-1 text-xs font-semibold ${
-                  isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                }`}
-              />
-              {searchQuery.length > 0 && (
+              return (
                 <TouchableOpacity
-                  onPress={() => setSearchQuery('')}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  key={key}
+                  activeOpacity={0.8}
+                  onPress={() => handleCategoryTabPress(key)}
+                  style={[
+                    isSelected && {
+                      backgroundColor: activeColor,
+                      borderColor: activeColor,
+                      shadowColor: activeColor,
+                      shadowOffset: { width: 0, height: 4 },
+                      shadowOpacity: 0.35,
+                      shadowRadius: 6,
+                      elevation: 6,
+                    },
+                  ]}
+                  className={`flex-row items-center px-3.5 py-2 rounded-full border ${
+                    isSelected
+                      ? ''
+                      : isDarkMode
+                      ? 'bg-slate-800/80 border-slate-700'
+                      : 'bg-slate-100 border-slate-200'
+                  }`}
                 >
                   <Ionicons
-                    name="close-circle"
-                    size={18}
-                    color={isDarkMode ? '#64748B' : '#94A3B8'}
+                    name={meta.icon}
+                    size={15}
+                    color={isSelected ? '#FFFFFF' : meta.color}
+                    style={{ marginRight: 6 }}
                   />
+                  <Text
+                    className={`text-xs font-black ${
+                      isSelected
+                        ? 'text-white'
+                        : isDarkMode
+                        ? 'text-slate-200'
+                        : 'text-slate-700'
+                    }`}
+                  >
+                    {isBangla ? meta.labelBn : meta.labelEn}
+                  </Text>
                 </TouchableOpacity>
-              )}
-            </View>
-          </View>
+              );
+            })}
+          </ScrollView>
+        </View>
 
-          {/* Browse All Products Banner */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleBrowseAllCategoryProducts}
-            style={{
-              backgroundColor: CATEGORY_COLORS[selectedCatKey] || '#2563EB',
-            }}
-            className="mx-5 mb-3 p-3.5 rounded-2xl flex-row items-center justify-between shadow-md"
-          >
-            <View className="flex-1 mr-2">
+        {/* Browse All Products Banner */}
+        <TouchableOpacity
+          activeOpacity={0.88}
+          onPress={handleBrowseAllCategoryProducts}
+          style={{
+            backgroundColor: currentMeta.color,
+            shadowColor: currentMeta.color,
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.3,
+            shadowRadius: 8,
+            elevation: 6,
+          }}
+          className="mx-5 mb-3 px-4 py-2.5 rounded-2xl flex-row items-center justify-between"
+        >
+          <View className="flex-row items-center gap-2.5 flex-1 mr-2">
+            <View className="w-7 h-7 rounded-full bg-white/20 items-center justify-center">
+              <Ionicons name="sparkles" size={14} color="#FFFFFF" />
+            </View>
+            <View className="flex-1">
               <Text className="text-white text-xs sm:text-sm font-black">
                 {isBangla
-                  ? `সমস্ত ${t(currentCategoryData.labelKey)} পণ্য দেখুন`
-                  : `Browse All ${currentCategoryData.title} Products`}
+                  ? `সকল ${currentMeta.labelBn} পণ্য দেখুন`
+                  : `Browse All ${currentMeta.labelEn} Products`}
               </Text>
-              <Text className="text-white/80 text-[11px] font-medium mt-0.5">
-                {isBangla ? 'ক্যাটালগ শপে সব প্রোডাক্ট দেখুন' : 'Explore full catalog with filters & deals'}
+              <Text className="text-white/80 text-[10px] font-medium">
+                {isBangla
+                  ? 'ফিল্টার ও অফার সহ সমস্ত পণ্য ব্রাউজ করুন'
+                  : 'Explore all items with filters and deals'}
               </Text>
             </View>
-            <View className="w-8 h-8 rounded-full bg-white/20 items-center justify-center">
-              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-            </View>
-          </TouchableOpacity>
+          </View>
+          <View className="w-7 h-7 rounded-full bg-white/20 items-center justify-center">
+            <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
+          </View>
+        </TouchableOpacity>
 
-          {/* Sub-categories 3-Column Grid */}
-          <ScrollView
-            className="flex-1 px-5"
-            contentContainerStyle={{ paddingBottom: 24 }}
-            showsVerticalScrollIndicator={true}
-          >
-            {isLoadingSubcats && filteredSubcategories.length === 0 ? (
-              <View className="items-center justify-center py-12">
-                <ActivityIndicator
-                  size="small"
-                  color={CATEGORY_COLORS[selectedCatKey] || '#2563EB'}
+        {/* Sub-categories 3-Column Grid */}
+        <ScrollView
+          className="flex-1 px-5"
+          contentContainerStyle={{ paddingBottom: 28 }}
+          showsVerticalScrollIndicator={true}
+        >
+          {filteredSubcategories.length === 0 ? (
+            <View className="items-center justify-center py-10">
+              <Ionicons
+                name="alert-circle-outline"
+                size={34}
+                color={isDarkMode ? '#475569' : '#94A3B8'}
+              />
+              <Text
+                className={`text-xs font-semibold text-center mt-2 ${
+                  isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                {isBangla
+                  ? 'কোনো ক্যাটাগরি পাওয়া যায়নি'
+                  : 'No categories available'}
+              </Text>
+            </View>
+          ) : (
+            <View className="flex-row flex-wrap gap-2.5 justify-between">
+              {filteredSubcategories.map((sub) => (
+                <SubCategoryCard
+                  key={sub.id}
+                  item={sub}
+                  categoryColor={currentMeta.color}
+                  categoryKey={selectedCatKey}
+                  isDarkMode={isDarkMode}
+                  isBangla={isBangla}
+                  onPress={handleSubCatItemPress}
                 />
-                <Text
-                  className={`text-xs font-semibold text-center mt-3 ${
-                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  {isBangla ? 'ক্যাটাগরি লোড হচ্ছে...' : 'Loading categories...'}
-                </Text>
-              </View>
-            ) : filteredSubcategories.length === 0 ? (
-              <View className="items-center justify-center py-10">
-                <Ionicons
-                  name="search-outline"
-                  size={36}
-                  color={isDarkMode ? '#475569' : '#94A3B8'}
-                />
-                <Text
-                  className={`text-xs font-semibold text-center mt-2 ${
-                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  {isBangla
-                    ? `"${searchQuery}" মিলযুক্ত কোনো ক্যাটাগরি পাওয়া যায়নি`
-                    : `No categories found matching "${searchQuery}"`}
-                </Text>
-              </View>
-            ) : (
-              <View className="flex-row flex-wrap gap-2.5 justify-between">
-                {filteredSubcategories.map((sub) => (
-                  <SubCategoryCard
-                    key={sub.id}
-                    item={sub}
-                    isDarkMode={isDarkMode}
-                    isBangla={isBangla}
-                    onPress={handleSubCatItemPress}
-                  />
-                ))}
-              </View>
-            )}
-          </ScrollView>
-        </Animated.View>
-      </View>
-    </Modal>
+              ))}
+            </View>
+          )}
+        </ScrollView>
+      </Animated.View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 99990,
+    elevation: 25,
     justifyContent: 'flex-end',
   },
   sheetContainer: {
-    height: screenHeight * 0.88,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    height: screenHeight * 0.82,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     paddingTop: 4,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -6 },
+    paddingBottom: Platform.OS === 'ios' ? 34 : 16,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -8 },
     shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 20,
+    shadowRadius: 20,
+    elevation: 32,
     overflow: 'hidden',
+    zIndex: 99991,
   },
 });

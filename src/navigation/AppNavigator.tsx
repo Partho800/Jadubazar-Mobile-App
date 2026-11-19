@@ -18,8 +18,8 @@ export const AppNavigator: React.FC = () => {
       />
       <StatusBar style={theme.statusBarStyle} />
       <MainNavigator />
-      <CategoryBottomSheetModal />
       <SupportChatFloatingButton />
+      <CategoryBottomSheetModal />
       <MenuDrawerModal />
       <AccountSideDrawer />
     </View>

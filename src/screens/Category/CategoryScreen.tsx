@@ -32,6 +32,183 @@ import { useGetRetailCategoriesQuery, useGetRetailProductsQuery } from '../../ap
 import { useGetFoodCategoriesQuery, useGetFoodDishesQuery } from '../../api/rtk/foodApi';
 import { useGetGroceryCategoriesQuery, useGetGroceryProductsQuery } from '../../api/rtk/groceryApi';
 
+// Helper to extract product image purely from API response object (No hardcoded image links)
+export const extractProductImage = (p: any): string => {
+  if (!p) return '';
+  const raw =
+    p?.imageUrl ||
+    p?.featuredImage ||
+    (typeof p?.image === 'string' ? p.image : '') ||
+    p?.thumbnail ||
+    p?.coverImage ||
+    p?.productImage ||
+    p?.productImageUrl ||
+    (Array.isArray(p?.images) && p.images.length > 0
+      ? typeof p.images[0] === 'string'
+        ? p.images[0]
+        : p.images[0]?.url || p.images[0]?.uri || p.images[0]?.image || ''
+      : '') ||
+    p?.img ||
+    p?.photo ||
+    p?.picture ||
+    '';
+
+  return resolveImageUrl(raw) || '';
+};
+
+// Memoized Product Card: Pure API Image + clean icon placeholder (Zero hardcoded image URLs)
+const CategoryProductCard: React.FC<{
+  prod: CatalogProductItem;
+  isDarkMode: boolean;
+  activeCategoryColor: string;
+  isFaved: boolean;
+  onPress: () => void;
+  onToggleWishlist: () => void;
+  onAddToCart: () => void;
+}> = React.memo(({
+  prod,
+  isDarkMode,
+  activeCategoryColor,
+  isFaved,
+  onPress,
+  onToggleWishlist,
+  onAddToCart,
+}) => {
+  const [hasImageError, setHasImageError] = useState(false);
+  const imageUri = prod.imageUrl && typeof prod.imageUrl === 'string' ? prod.imageUrl.trim() : '';
+  const canShowImage = Boolean(imageUri && !hasImageError);
+
+  return (
+    <View
+      className={`w-[48.5%] rounded-2xl border overflow-hidden shadow-sm justify-between ${
+        isDarkMode
+          ? 'bg-slate-900 border-slate-800'
+          : 'bg-white border-slate-100 shadow-slate-200/40'
+      }`}
+    >
+      <TouchableOpacity activeOpacity={0.88} onPress={onPress}>
+        {/* Product Image Area */}
+        <View className="w-full h-44 sm:h-52 bg-slate-100 dark:bg-slate-950 relative items-center justify-center overflow-hidden">
+          {/* Top-Left Discount Ribbon Badge */}
+          {prod.discountBadge ? (
+            <View className="absolute top-0 left-2.5 z-10 bg-red-600 px-2 py-1 rounded-b-lg shadow-sm">
+              <Text className="text-white text-[10px] font-black uppercase tracking-wide">
+                {prod.discountBadge}
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Top-Right Wishlist Heart Button */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={onToggleWishlist}
+            className={`absolute top-2.5 right-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center z-10 shadow-sm border ${
+              isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
+            }`}
+          >
+            <Ionicons
+              name={isFaved ? 'heart' : 'heart-outline'}
+              size={16}
+              color={isFaved ? '#EF4444' : isDarkMode ? '#F8FAFC' : '#334155'}
+            />
+          </TouchableOpacity>
+
+          {/* Pure API Image with explicit layout dimensions */}
+          {canShowImage ? (
+            <Image
+              source={{ uri: imageUri }}
+              style={{ width: '100%', height: '100%' }}
+              className="w-full h-full"
+              resizeMode="cover"
+              onError={() => setHasImageError(true)}
+            />
+          ) : (
+            <View className="w-full h-full items-center justify-center bg-slate-100 dark:bg-slate-900">
+              <Ionicons
+                name="cube-outline"
+                size={38}
+                color={isDarkMode ? '#475569' : '#94A3B8'}
+              />
+            </View>
+          )}
+
+          {/* Bottom-Right Spec Badge */}
+          {prod.specBadge ? (
+            <View className="absolute bottom-2 right-2 bg-slate-900/85 dark:bg-slate-800/90 px-2.5 py-0.5 rounded-full flex-row items-center gap-1 z-10">
+              <Text className="text-white text-[9px] font-black tracking-wider uppercase">
+                {prod.specBadge}
+              </Text>
+              <Ionicons name="chevron-down" size={9} color="#FFFFFF" />
+            </View>
+          ) : null}
+        </View>
+
+        {/* Product Details Area */}
+        <View className="p-3.5 pb-0">
+          {/* Brand Name */}
+          <Text className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-0.5">
+            {prod.brand}
+          </Text>
+
+          {/* Title */}
+          <Text
+            numberOfLines={2}
+            className={`text-xs sm:text-sm font-extrabold leading-snug mb-1.5 min-h-[32px] ${
+              isDarkMode ? 'text-slate-100' : 'text-slate-900'
+            }`}
+          >
+            {prod.title}
+          </Text>
+
+          {/* Rating Row */}
+          <View className="flex-row items-center gap-1 mb-2">
+            <Ionicons name="star" size={13} color="#EAB308" />
+            <Text
+              className={`text-xs font-black ${
+                isDarkMode ? 'text-slate-100' : 'text-slate-900'
+              }`}
+            >
+              {prod.rating}
+            </Text>
+            <Text className="text-[10px] font-medium text-slate-400">
+              ({prod.reviewsCount})
+            </Text>
+          </View>
+        </View>
+      </TouchableOpacity>
+
+      {/* Price & Add Button Row */}
+      <View className="p-3.5 pt-0 flex-row items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800/80">
+        <View>
+          {prod.originalPrice > prod.price ? (
+            <Text className="text-[10px] font-bold text-slate-400 line-through">
+              ৳{prod.originalPrice}
+            </Text>
+          ) : null}
+          <Text
+            className={`text-sm sm:text-base font-black ${
+              isDarkMode ? 'text-slate-50' : 'text-slate-900'
+            }`}
+          >
+            ৳{prod.price}
+          </Text>
+        </View>
+
+        {/* Add Button */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={onAddToCart}
+          style={{ backgroundColor: activeCategoryColor }}
+          className="px-3 py-1.5 rounded-xl flex-row items-center gap-1 shadow-xs"
+        >
+          <Ionicons name="add" size={14} color="#FFFFFF" />
+          <Text className="text-white text-xs font-extrabold">Add</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+});
+
 export interface CatalogProductItem {
   id: string;
   brand: string;
@@ -150,7 +327,7 @@ export const CategoryScreen: React.FC = () => {
           rating: typeof p.rating === 'number' ? p.rating : 4.8,
           reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
           specBadge: p.specBadge || p.badge || undefined,
-          imageUrl: resolveImageUrl(p.image || p.imageUrl || ''),
+          imageUrl: extractProductImage(p),
           inStock: p.inStock !== false && !p.outOfStock,
         };
       });
@@ -188,7 +365,7 @@ export const CategoryScreen: React.FC = () => {
         rating: typeof p.rating === 'number' ? p.rating : 4.8,
         reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
         specBadge: p.isHot ? 'HOT' : undefined,
-        imageUrl: resolveImageUrl(p.imageUrl || p.image || ''),
+        imageUrl: extractProductImage(p),
         inStock: !p.isOutOfStock,
       }));
       setAllProducts(mappedProds);
@@ -235,7 +412,7 @@ export const CategoryScreen: React.FC = () => {
           price: priceNum,
           rating: typeof p.rating === 'number' ? p.rating : 4.8,
           reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
-          imageUrl: resolveImageUrl(p.featuredImage || p.image || (Array.isArray(p.images) && p.images[0]) || ''),
+          imageUrl: extractProductImage(p),
           inStock: p.outOfStock !== true && p.availableStock !== 0,
         };
       });
@@ -302,7 +479,7 @@ export const CategoryScreen: React.FC = () => {
               rating: typeof p.rating === 'number' ? p.rating : 4.8,
               reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
               specBadge: p.isHot ? 'HOT' : undefined,
-              imageUrl: resolveImageUrl(p.imageUrl || p.image || ''),
+              imageUrl: extractProductImage(p),
               inStock: !p.isOutOfStock,
             }));
             setAllProducts(mappedProds);
@@ -356,7 +533,7 @@ export const CategoryScreen: React.FC = () => {
                 price: priceNum,
                 rating: typeof p.rating === 'number' ? p.rating : 4.8,
                 reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
-                imageUrl: resolveImageUrl(p.featuredImage || p.image || (Array.isArray(p.images) && p.images[0]) || ''),
+                imageUrl: extractProductImage(p),
                 inStock: p.outOfStock !== true && p.availableStock !== 0,
               };
             });
@@ -432,7 +609,7 @@ export const CategoryScreen: React.FC = () => {
                 rating: typeof p.rating === 'number' ? p.rating : 4.8,
                 reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
                 specBadge: p.badge || undefined,
-                imageUrl: resolveImageUrl(p.image || p.imageUrl || ''),
+                imageUrl: extractProductImage(p),
                 inStock: p.inStock !== false && !p.outOfStock,
               };
             });
@@ -887,7 +1064,8 @@ export const CategoryScreen: React.FC = () => {
                 >
                   {subCat.imageUrl ? (
                     <Image
-                      source={{ uri: subCat.imageUrl }}
+                      source={{ uri: resolveImageUrl(subCat.imageUrl) }}
+                      style={{ width: 20, height: 20, borderRadius: 10 }}
                       className="w-5 h-5 rounded-full"
                       resizeMode="cover"
                     />
@@ -957,159 +1135,46 @@ export const CategoryScreen: React.FC = () => {
             </View>
           ) : (
             <View className="flex-row flex-wrap justify-between gap-y-4">
-              {displayedProducts.map((prod) => {
-                const isFaved = isWishlisted(prod.id);
-
-              return (
-                <View
+              {displayedProducts.map((prod) => (
+                <CategoryProductCard
                   key={prod.id}
-                  className={`w-[48.5%] rounded-2xl border overflow-hidden shadow-sm justify-between ${
-                    isDarkMode
-                      ? 'bg-slate-900 border-slate-800'
-                      : 'bg-white border-slate-100 shadow-slate-200/40'
-                  }`}
-                >
-                  <TouchableOpacity
-                    activeOpacity={0.88}
-                    onPress={() => {
-                      openProductDetails({
-                        id: prod.id,
-                        title: prod.title,
-                        brand: prod.brand,
-                        category: prod.categoryKey,
-                        price: `৳${prod.price}`,
-                        oldPrice: prod.originalPrice > prod.price ? `৳${prod.originalPrice}` : undefined,
-                        rating: prod.rating,
-                        reviewsCount: prod.reviewsCount,
-                        imageUrl: prod.imageUrl,
-                        description: `${prod.brand} - ${prod.title}. High quality item available for instant delivery.`,
-                      });
-                    }}
-                  >
-                    {/* Product Image Area */}
-                    <View className="w-full h-44 sm:h-52 bg-slate-100 dark:bg-slate-950 relative items-center justify-center overflow-hidden">
-                      {/* Top-Left Discount Ribbon Badge */}
-                      {prod.discountBadge ? (
-                        <View className="absolute top-0 left-2.5 z-10 bg-red-600 px-2 py-1 rounded-b-lg shadow-sm">
-                          <Text className="text-white text-[10px] font-black uppercase tracking-wide">
-                            {prod.discountBadge}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {/* Top-Right Wishlist Heart Button */}
-                      <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={() =>
-                          toggleWishlist({
-                            id: prod.id,
-                            title: prod.title,
-                            price: prod.price,
-                            image: prod.imageUrl,
-                          })
-                        }
-                        className={`absolute top-2.5 right-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full items-center justify-center z-10 shadow-sm border ${
-                          isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
-                        }`}
-                      >
-                        <Ionicons
-                          name={isFaved ? 'heart' : 'heart-outline'}
-                          size={16}
-                          color={isFaved ? '#EF4444' : isDarkMode ? '#F8FAFC' : '#334155'}
-                        />
-                      </TouchableOpacity>
-
-                      {/* Full Bleed Image */}
-                      <Image
-                        source={{ uri: prod.imageUrl }}
-                        className="w-full h-full"
-                        resizeMode="cover"
-                      />
-
-                      {/* Bottom-Right Spec Badge */}
-                      {prod.specBadge ? (
-                        <View className="absolute bottom-2 right-2 bg-slate-900/85 dark:bg-slate-800/90 px-2.5 py-0.5 rounded-full flex-row items-center gap-1 z-10">
-                          <Text className="text-white text-[9px] font-black tracking-wider uppercase">
-                            {prod.specBadge}
-                          </Text>
-                          <Ionicons name="chevron-down" size={9} color="#FFFFFF" />
-                        </View>
-                      ) : null}
-                    </View>
-
-                    {/* Product Details Area */}
-                    <View className="p-3.5 pb-0">
-                      {/* Brand Name */}
-                      <Text className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-0.5">
-                        {prod.brand}
-                      </Text>
-
-                      {/* Title */}
-                      <Text
-                        numberOfLines={2}
-                        className={`text-xs sm:text-sm font-extrabold leading-snug mb-1.5 min-h-[32px] ${
-                          isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                        }`}
-                      >
-                        {prod.title}
-                      </Text>
-
-                      {/* Rating Row */}
-                      <View className="flex-row items-center gap-1 mb-2">
-                        <Ionicons name="star" size={13} color="#EAB308" />
-                        <Text
-                          className={`text-xs font-black ${
-                            isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                          }`}
-                        >
-                          {prod.rating}
-                        </Text>
-                        <Text className="text-[10px] font-medium text-slate-400">
-                          ({prod.reviewsCount})
-                        </Text>
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-
-                  {/* Price & Add Button Row */}
-                  <View className="p-3.5 pt-0 flex-row items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                    <View>
-                      {prod.originalPrice > prod.price ? (
-                        <Text className="text-[10px] font-bold text-slate-400 line-through">
-                          ৳{prod.originalPrice}
-                        </Text>
-                      ) : null}
-                      <Text
-                        className={`text-sm sm:text-base font-black ${
-                          isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                        }`}
-                      >
-                        ৳{prod.price}
-                      </Text>
-                    </View>
-
-                    {/* Add Button */}
-                    <TouchableOpacity
-                      activeOpacity={0.85}
-                      onPress={() => {
-                        cartStore.addItem({
-                          id: prod.id,
-                          name: prod.title,
-                          price: prod.price,
-                          originalPrice: prod.originalPrice,
-                          image: prod.imageUrl,
-                        });
-                      }}
-                      style={{ backgroundColor: activeCategoryColor }}
-                      className="px-3 py-1.5 rounded-xl flex-row items-center gap-1 shadow-xs"
-                    >
-                      <Ionicons name="add" size={14} color="#FFFFFF" />
-                      <Text className="text-white text-xs font-extrabold">Add</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              );
-            })}
+                  prod={prod}
+                  isDarkMode={isDarkMode}
+                  activeCategoryColor={activeCategoryColor}
+                  isFaved={isWishlisted(prod.id)}
+                  onPress={() => {
+                    openProductDetails({
+                      id: prod.id,
+                      title: prod.title,
+                      brand: prod.brand,
+                      category: prod.categoryKey,
+                      price: `৳${prod.price}`,
+                      oldPrice: prod.originalPrice > prod.price ? `৳${prod.originalPrice}` : undefined,
+                      rating: prod.rating,
+                      reviewsCount: prod.reviewsCount,
+                      imageUrl: prod.imageUrl,
+                      description: `${prod.brand} - ${prod.title}. High quality item available for instant delivery.`,
+                    });
+                  }}
+                  onToggleWishlist={() =>
+                    toggleWishlist({
+                      id: prod.id,
+                      title: prod.title,
+                      price: prod.price,
+                      image: prod.imageUrl,
+                    })
+                  }
+                  onAddToCart={() => {
+                    cartStore.addItem({
+                      id: prod.id,
+                      name: prod.title,
+                      price: prod.price,
+                      originalPrice: prod.originalPrice,
+                      image: prod.imageUrl,
+                    });
+                  }}
+                />
+              ))}
           </View>
           )}
         </View>

@@ -66,188 +66,17 @@ interface HeaderTopBarProps {
   onMenuPress?: () => void;
 }
 
-export const HeaderTopBar: React.FC<HeaderTopBarProps> = ({ onMenuPress }) => {
-  const { theme, isDarkMode, toggleTheme } = useTheme();
-  const { language, setLanguage } = useLanguage();
-  const { activeCategoryColor } = useCategory();
-  const { openMenuDrawer } = useMenuDrawer();
-
-  const handleMenuClick = () => {
-    if (onMenuPress) {
-      onMenuPress();
-    }
-    openMenuDrawer();
-  };
-
-  return (
-    <SafeAreaView
-      edges={['top']}
-      style={[
-        styles.stickySafeArea,
-        { backgroundColor: isDarkMode ? theme.card : '#FFFFFF' },
-      ]}
-    >
-      <View style={[styles.topRow, { backgroundColor: isDarkMode ? theme.card : '#FFFFFF' }]}>
-        <HeaderLogo />
-
-        <View style={styles.rightActions}>
-          <View
-            style={[
-              styles.langContainer,
-              {
-                backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
-                borderColor: isDarkMode ? '#334155' : '#E2E8F0',
-              },
-            ]}
-          >
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => setLanguage('EN')}
-              style={[
-                styles.langOption,
-                language === 'EN' && { backgroundColor: activeCategoryColor },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.langText,
-                  language === 'EN'
-                    ? styles.langActiveText
-                    : { color: isDarkMode ? '#94A3B8' : '#475569' },
-                ]}
-              >
-                EN
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => setLanguage('BN')}
-              style={[
-                styles.langOption,
-                language === 'BN' && { backgroundColor: activeCategoryColor },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.langText,
-                  { fontFamily: fonts.banglaBold },
-                  language === 'BN'
-                    ? styles.langActiveText
-                    : { color: isDarkMode ? '#94A3B8' : '#475569' },
-                ]}
-              >
-                বাং
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={toggleTheme}
-            style={styles.iconButton}
-            accessibilityLabel="Toggle Dark Mode"
-          >
-            <Ionicons
-              name={isDarkMode ? 'moon' : 'moon-outline'}
-              size={22}
-              color={isDarkMode ? '#F8FAFC' : '#1E293B'}
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleMenuClick}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            style={[styles.iconButton, { minWidth: 36, minHeight: 36, justifyContent: 'center', alignItems: 'center' }]}
-            accessibilityLabel="Open Menu"
-          >
-            <Ionicons
-              name="menu-outline"
-              size={24}
-              color={isDarkMode ? '#F8FAFC' : '#1E293B'}
-            />
-          </TouchableOpacity>
-        </View>
-      </View>
-      <View
-        style={[
-          styles.divider,
-          { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9' },
-        ]}
-      />
-    </SafeAreaView>
-  );
+export const HeaderTopBar: React.FC<HeaderTopBarProps> = () => {
+  return null;
 };
 
 interface HeaderCategoryBarProps {
-  activeCategory: string;
-  onCategoryChange: (categoryId: string) => void;
+  activeCategory?: string;
+  onCategoryChange?: (categoryId: string) => void;
 }
 
-export const HeaderCategoryBar: React.FC<HeaderCategoryBarProps> = ({
-  activeCategory,
-  onCategoryChange,
-}) => {
-  const { isDarkMode, theme } = useTheme();
-  const { t } = useLanguage();
-
-  return (
-    <View style={[styles.categoryBarContainer, { backgroundColor: isDarkMode ? theme.card : '#FFFFFF' }]}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        nestedScrollEnabled={true}
-        contentContainerStyle={styles.categoryScrollContainer}
-      >
-        {CATEGORIES.map((cat) => {
-          const isActive = activeCategory === cat.id;
-
-          return (
-            <TouchableOpacity
-              key={cat.id}
-              activeOpacity={0.8}
-              onPress={() => onCategoryChange(cat.id)}
-              style={[
-                styles.categoryPill,
-                isActive
-                  ? [styles.activeCategoryPill, { backgroundColor: cat.activeBg || '#2563EB' }]
-                  : [
-                      styles.inactiveCategoryPill,
-                      {
-                        backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
-                        borderColor: isDarkMode ? '#334155' : '#E2E8F0',
-                      },
-                    ],
-              ]}
-            >
-              <Ionicons
-                name={cat.iconName}
-                size={18}
-                color={
-                  isActive
-                    ? '#FFFFFF'
-                    : cat.iconColor || (isDarkMode ? '#F8FAFC' : '#1E293B')
-                }
-                style={styles.categoryIcon}
-              />
-              <Text
-                style={[
-                  styles.categoryText,
-                  isActive
-                    ? styles.activeCategoryText
-                    : { color: isDarkMode ? '#F8FAFC' : '#1E293B' },
-                ]}
-              >
-                {t(cat.labelKey)}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-    </View>
-  );
+export const HeaderCategoryBar: React.FC<HeaderCategoryBarProps> = () => {
+  return null;
 };
 
 interface HeaderProps {
@@ -255,27 +84,8 @@ interface HeaderProps {
   onCategoryChange?: (categoryId: string) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onMenuPress, onCategoryChange }) => {
-  const { activeCategory, setActiveCategory } = useCategory();
-
-  const handleCategoryPress = (id: string) => {
-    setActiveCategory(id);
-    if (onCategoryChange) {
-      onCategoryChange(id);
-    } else {
-      rootNavigate('MainTabs', { screen: 'HomeTab' });
-    }
-  };
-
-  return (
-    <View style={{ zIndex: 10 }}>
-      <HeaderTopBar onMenuPress={onMenuPress} />
-      <HeaderCategoryBar
-        activeCategory={activeCategory}
-        onCategoryChange={handleCategoryPress}
-      />
-    </View>
-  );
+export const Header: React.FC<HeaderProps> = () => {
+  return <SafeAreaView edges={['top']} />;
 };
 
 const styles = StyleSheet.create({

@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Platform,
   DeviceEventEmitter,
-  TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +14,7 @@ import { rootNavigate } from '../../../navigation/navigationRef';
 import { useMenuDrawer } from '../../../context/MenuDrawerContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useCategory } from '../../../context/CategoryContext';
 import { useUser } from '../../../context/UserContext';
 import { AppText as Text } from '../AppText';
 import { useLogoutMutation } from '../../../api/rtk/authApi';
@@ -27,11 +27,11 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
   const insets = useSafeAreaInsets();
   const topPadding = insets.top > 0 ? insets.top + 8 : (Platform.OS === 'ios' ? 44 : 20);
   const { isMenuDrawerOpen, closeMenuDrawer } = useMenuDrawer();
-  const { isDarkMode } = useTheme();
-  const { isBangla } = useLanguage();
+  const { isDarkMode, toggleTheme } = useTheme();
+  const { isBangla, language, setLanguage } = useLanguage();
+  const { activeCategory, setActiveCategory, activeCategoryColor } = useCategory();
   const { user, isLoggedIn, logoutUser } = useUser();
   const [logoutMutation] = useLogoutMutation();
-  const [searchQuery, setSearchQuery] = useState('');
 
   if (!isMenuDrawerOpen) return null;
 
@@ -56,13 +56,6 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
     }
   };
 
-  const handleSearchSubmit = () => {
-    closeMenuDrawer();
-    const query = searchQuery.trim();
-    rootNavigate('MainTabs', { screen: 'SearchTab', params: { query } });
-    rootNavigate('SearchTab', { query });
-  };
-
   const navigateToAuthScreen = (target: 'Login' | 'Register') => {
     closeMenuDrawer();
     try {
@@ -79,24 +72,74 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
   const userName = user?.name || user?.firstName || 'Raju';
   const initialLetter = userName.charAt(0).toUpperCase() || 'R';
 
-  // 4 Core Clean Menu Items: Dashboard first, Cart removed
+  const MAIN_CATEGORIES = [
+    {
+      id: 'ecommerce',
+      labelEn: 'Ecommerce',
+      labelBn: 'ই-কমার্স',
+      iconName: 'bag-handle-outline',
+      iconColor: '#2563EB',
+      activeBg: '#2563EB',
+    },
+    {
+      id: 'grocery',
+      labelEn: 'Grocery',
+      labelBn: 'গ্রোসারি',
+      iconName: 'cart-outline',
+      iconColor: '#059669',
+      activeBg: '#059669',
+    },
+    {
+      id: 'food',
+      labelEn: 'Food Delivery',
+      labelBn: 'ফুড ডেলিভারি',
+      iconName: 'restaurant-outline',
+      iconColor: '#FF6B00',
+      activeBg: '#FF6B00',
+    },
+    {
+      id: 'pharmacy',
+      labelEn: 'Pharmacy',
+      labelBn: 'ফার্মেসি',
+      iconName: 'medical-outline',
+      iconColor: '#009689',
+      activeBg: '#009689',
+    },
+    {
+      id: 'services',
+      labelEn: 'Services',
+      labelBn: 'সার্ভিসেস',
+      iconName: 'construct-outline',
+      iconColor: '#432DD7',
+      activeBg: '#432DD7',
+    },
+  ];
+
+  // Core Clean Menu Items
   const cleanMenuItems = [
     {
+      id: 'offers',
+      label: isBangla ? 'অফার ও স্পেশাল ডিলস' : 'Offers & Deals',
+      icon: 'gift-outline',
+      badge: isBangla ? 'হট' : 'HOT',
+      onPress: () => handleNavPress('OffersTab'),
+    },
+    {
       id: 'dashboard',
-      label: 'Dashboard',
+      label: isBangla ? 'ড্যাশবোর্ড' : 'Dashboard',
       icon: 'grid-outline',
       onPress: () =>
         handleNavPress('ProfileTab', { viewMode: 'dashboard', timestamp: Date.now() }),
     },
     {
       id: 'orders',
-      label: 'Orders',
+      label: isBangla ? 'আমার অর্ডারসমূহ' : 'My Orders',
       icon: 'clipboard-outline',
       onPress: () => handleNavPress('OrdersTab'),
     },
     {
       id: 'wishlist',
-      label: 'Wishlist',
+      label: isBangla ? 'পছন্দের তালিকা' : 'Wishlist',
       icon: 'heart-outline',
       onPress: () => handleNavPress('WishlistTab'),
     },
@@ -108,12 +151,198 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
     },
     {
       id: 'settings',
-      label: 'Settings',
+      label: isBangla ? 'সেটিংস' : 'Settings',
       icon: 'settings-outline',
       onPress: () =>
         handleNavPress('ProfileTab', { viewMode: 'settings', timestamp: Date.now() }),
     },
   ];
+
+  const renderCategoriesSection = () => (
+    <View style={{ marginBottom: 12 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+      >
+        {MAIN_CATEGORIES.map((cat) => {
+          const isActive = activeCategory === cat.id;
+          return (
+            <TouchableOpacity
+              key={cat.id}
+              activeOpacity={0.78}
+              onPress={() => {
+                setActiveCategory(cat.id);
+                closeMenuDrawer();
+                handleNavPress('HomeTab');
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 12,
+                paddingVertical: 7,
+                borderRadius: 20,
+                backgroundColor: isActive
+                  ? cat.activeBg
+                  : isDarkMode
+                  ? '#1E293B'
+                  : '#F1F5F9',
+                borderWidth: 1,
+                borderColor: isActive
+                  ? cat.activeBg
+                  : isDarkMode
+                  ? '#334155'
+                  : '#E2E8F0',
+              }}
+            >
+              <Ionicons
+                name={cat.iconName as any}
+                size={16}
+                color={isActive ? '#FFFFFF' : cat.iconColor}
+                style={{ marginRight: 6 }}
+              />
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '800',
+                  color: isActive
+                    ? '#FFFFFF'
+                    : isDarkMode
+                    ? '#F1F5F9'
+                    : '#334155',
+                }}
+              >
+                {isBangla ? cat.labelBn : cat.labelEn}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+
+  const renderLanguageAndMoodSettings = () => (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 2,
+        paddingVertical: 2,
+        marginBottom: 8,
+      }}
+    >
+      {/* 1. Compact Language Toggle: [ EN | বাং ] */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Ionicons
+          name="globe-outline"
+          size={16}
+          color={isDarkMode ? '#94A3B8' : '#64748B'}
+        />
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: isDarkMode ? '#334155' : '#E2E8F0',
+            padding: 1.5,
+            backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+          }}
+        >
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setLanguage('EN')}
+            style={[
+              {
+                paddingHorizontal: 9,
+                paddingVertical: 3,
+                borderRadius: 12,
+              },
+              language === 'EN' && { backgroundColor: activeCategoryColor },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '800',
+                color:
+                  language === 'EN'
+                    ? '#FFFFFF'
+                    : isDarkMode
+                    ? '#94A3B8'
+                    : '#64748B',
+              }}
+            >
+              EN
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setLanguage('BN')}
+            style={[
+              {
+                paddingHorizontal: 9,
+                paddingVertical: 3,
+                borderRadius: 12,
+              },
+              language === 'BN' && { backgroundColor: activeCategoryColor },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '800',
+                color:
+                  language === 'BN'
+                    ? '#FFFFFF'
+                    : isDarkMode
+                    ? '#94A3B8'
+                    : '#64748B',
+              }}
+            >
+              বাং
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* 2. Compact Mood (Theme) Toggle: [ 🌙 Dark ] / [ ☀️ Light ] */}
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={toggleTheme}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingHorizontal: 10,
+          paddingVertical: 4.5,
+          borderRadius: 14,
+          backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+          borderWidth: 1,
+          borderColor: isDarkMode ? '#334155' : '#E2E8F0',
+        }}
+      >
+        <Ionicons
+          name={isDarkMode ? 'moon' : 'sunny-outline'}
+          size={15}
+          color="#F59E0B"
+        />
+        <Text
+          style={{
+            fontSize: 11,
+            fontWeight: '800',
+            color: isDarkMode ? '#F1F5F9' : '#334155',
+          }}
+        >
+          {isBangla
+            ? (isDarkMode ? 'ডার্ক' : 'লাইট')
+            : (isDarkMode ? 'Dark' : 'Light')}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
 
   return (
     <View
@@ -239,48 +468,23 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
                   </Text>
                 </TouchableOpacity>
               </View>
+
+              {/* Main Categories Section for Logged Out Users */}
+              {renderCategoriesSection()}
+
+              {/* Language & Mood Settings for Logged Out Users */}
+              {renderLanguageAndMoodSettings()}
             </View>
           ) : (
-            /* --- LOGGED IN MENU VIEW MATCHING IMAGE 1 --- */
+            /* --- LOGGED IN MENU VIEW --- */
             <View>
-              {/* 1. Search Box matching Image 1 */}
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  backgroundColor: isDarkMode ? '#1E293B' : '#F8FAFC',
-                  borderWidth: 1,
-                  borderColor: isDarkMode ? '#334155' : '#E2E8F0',
-                  borderRadius: 14,
-                  paddingHorizontal: 14,
-                  paddingVertical: Platform.OS === 'ios' ? 10 : 8,
-                  marginBottom: 16,
-                }}
-              >
-                <TextInput
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  onSubmitEditing={handleSearchSubmit}
-                  returnKeyType="search"
-                  placeholder="Search groceries, food, medicine, services..."
-                  placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
-                  style={{
-                    flex: 1,
-                    fontSize: 14,
-                    color: isDarkMode ? '#F8FAFC' : '#0F172A',
-                    padding: 0,
-                  }}
-                />
-                <TouchableOpacity activeOpacity={0.7} onPress={handleSearchSubmit}>
-                  <Ionicons
-                    name="search-outline"
-                    size={20}
-                    color={isDarkMode ? '#94A3B8' : '#64748B'}
-                  />
-                </TouchableOpacity>
-              </View>
+              {/* Compact Language & Mood Settings Toolbar */}
+              {renderLanguageAndMoodSettings()}
 
-              {/* 2. Four Clean Menu Items matching Image 1 */}
+              {/* 1. Main Categories Section matching "top ar ja 5 ta caragort related ase aitar aii menur modde rako" */}
+              {renderCategoriesSection()}
+
+              {/* 2. Clean Menu Items */}
               <View style={{ gap: 4, marginBottom: 8 }}>
                 {cleanMenuItems.map((item) => (
                   <TouchableOpacity
@@ -301,15 +505,31 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
                       color={isDarkMode ? '#94A3B8' : '#64748B'}
                       style={{ marginRight: 16, width: 24 }}
                     />
-                    <Text
-                      style={{
-                        fontSize: 15,
-                        fontWeight: '700',
-                        color: isDarkMode ? '#F1F5F9' : '#334155',
-                      }}
-                    >
-                      {item.label}
-                    </Text>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text
+                        style={{
+                          fontSize: 15,
+                          fontWeight: '700',
+                          color: isDarkMode ? '#F1F5F9' : '#334155',
+                        }}
+                      >
+                        {item.label}
+                      </Text>
+                      {(item as any).badge ? (
+                        <View
+                          style={{
+                            backgroundColor: '#EF4444',
+                            paddingHorizontal: 8,
+                            paddingVertical: 2,
+                            borderRadius: 10,
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>
+                            {(item as any).badge}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
                   </TouchableOpacity>
                 ))}
               </View>

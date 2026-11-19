@@ -16,6 +16,7 @@ import { useUser } from '../../context/UserContext';
 import { useMenuDrawer } from '../../context/MenuDrawerContext';
 import { Header } from '../../components/common/Header/Header';
 import { EmptyBagCard } from '../../components/common/EmptyBagCard';
+import { EmptyCartIllustration } from '../../components/common/EmptyCartIllustration';
 import { cartStore, CartItem } from '../../store/cartStore';
 import { AppText as Text } from '../../components/common/AppText';
 import { useValidateCartMutation } from '../../api/rtk/orderApi';
@@ -113,6 +114,70 @@ export const CartScreen: React.FC = () => {
     }
   };
 
+  if (cartItems.length === 0) {
+    return (
+      <View
+        style={{ backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC' }}
+        className="flex-1"
+      >
+        <Header />
+
+        <View className="flex-1 items-center justify-center px-8 -mt-6">
+          {/* 1. Compact SVG Illustration */}
+          <View className="items-center justify-center mb-6">
+            <EmptyCartIllustration width={220} height={184} />
+          </View>
+
+          {/* 2. Main Title */}
+          <Text
+            className={`text-xl sm:text-2xl font-black text-center mb-2 tracking-tight ${
+              isDarkMode ? 'text-slate-50' : 'text-slate-900'
+            }`}
+          >
+            {isBangla ? 'আপনার কার্ট একদম খালি' : 'Your Cart is Empty'}
+          </Text>
+
+          {/* 3. Subtitle Description */}
+          <Text
+            className={`text-xs sm:text-sm font-medium text-center leading-relaxed max-w-xs mb-7 ${
+              isDarkMode ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
+            {isBangla
+              ? 'এখনো কোনো পণ্য যোগ করা হয়নি। কেনাকাটা শুরু করতে পছন্দের পণ্য বেছে নিন।'
+              : "Looks like you haven't added anything to your cart yet. Explore our products and start shopping!"}
+          </Text>
+
+          {/* 4. Action Button: Start Shopping */}
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => {
+              try {
+                navigation.navigate('HomeTab');
+              } catch (e) {
+                console.log('Navigation error:', e);
+              }
+            }}
+            style={{
+              backgroundColor: activeCategoryColor,
+              shadowColor: activeCategoryColor,
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: 0.35,
+              shadowRadius: 10,
+              elevation: 8,
+            }}
+            className="flex-row items-center gap-2 px-6 py-3.5 rounded-full"
+          >
+            <Ionicons name="bag-handle" size={17} color="#FFFFFF" />
+            <Text className="text-white text-xs sm:text-sm font-black">
+              {isBangla ? 'কেনাকাটা শুরু করুন' : 'Start Shopping'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View
       style={{ backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC' }}
@@ -171,12 +236,7 @@ export const CartScreen: React.FC = () => {
           )}
         </View>
 
-        {cartItems.length === 0 ? (
-          /* EMPTY CART VIEW */
-          <EmptyBagCard />
-        ) : (
-          <>
-            {/* 4. Category Grouped Items Card */}
+        {/* 4. Category Grouped Items Card */}
             <View
               className={`p-3.5 rounded-2xl border mb-4 shadow-sm ${
                 isDarkMode
@@ -431,8 +491,6 @@ export const CartScreen: React.FC = () => {
                 </Text>
               </View>
             </View>
-          </>
-        )}
       </ScrollView>
 
       {/* 6. Sticky Bottom Checkout Bar */}

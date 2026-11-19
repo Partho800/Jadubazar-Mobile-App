@@ -90,6 +90,14 @@ export const BottomTabNavigator: React.FC = () => {
       />
 
       <Tab.Screen
+        name="MenuTab"
+        component={ProfileScreen}
+        options={{
+          tabBarLabel: 'Menu',
+        }}
+      />
+
+      <Tab.Screen
         name="OrdersTab"
         component={OrdersScreen}
         options={{

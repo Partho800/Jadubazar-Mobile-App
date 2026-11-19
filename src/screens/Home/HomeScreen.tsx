@@ -7,8 +7,8 @@ import {
   Animated,
   Dimensions,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { HeaderTopBar, HeaderCategoryBar } from '../../components/common/Header/Header';
 import { EcommercePage } from '../../components/Ecommerce/EcommercePage';
 import { GroceryPage } from '../../components/Grocery/GroceryPage';
 import { FoodDeliveryPage } from '../../components/FoodDelivery/FoodDeliveryPage';
@@ -85,12 +85,7 @@ export const HomeScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <HeaderTopBar />
-
-      <HeaderCategoryBar
-        activeCategory={activeCategory}
-        onCategoryChange={handleCategoryChange}
-      />
+      <SafeAreaView edges={['top']} style={{ backgroundColor: theme.background }} />
 
       <ScrollView
         ref={scrollViewRef}

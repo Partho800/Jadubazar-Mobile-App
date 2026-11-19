@@ -42,12 +42,9 @@ export const FlyToCartProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [flyers, setFlyers] = useState<ActiveFlyer[]>([]);
 
   // Calculate target position (Cart Tab in bottom navigation bar)
-  // The bottom bar has width 92% (max 420px), centered horizontally.
-  // There are 5 tabs: Home(0), Categories(1), Offers(2), Cart(3), Search(4).
-  const barWidth = Math.min(SCREEN_WIDTH * 0.92, 420);
-  const barLeft = (SCREEN_WIDTH - barWidth) / 2;
-  const targetX = barLeft + (3.5 / 5) * barWidth - 18;
-  const targetY = SCREEN_HEIGHT - (Platform.OS === 'ios' ? 24 : 16) - 48;
+  // 5 tabs evenly distributed: Home(0), Categories(1), Offers(2), Cart(3), Search(4).
+  const targetX = (SCREEN_WIDTH * 0.7) - 14;
+  const targetY = SCREEN_HEIGHT - (Platform.OS === 'ios' ? 54 : 44);
 
   const triggerFlyToCart = useCallback(
     ({ startX, startY, imageUrl, onComplete }: FlyItemPayload) => {

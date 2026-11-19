@@ -28,19 +28,17 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION",
-        "CAMERA",
-        "RECORD_AUDIO",
-        "POST_NOTIFICATIONS"
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.RECORD_AUDIO"
       ]
     },
-    "extra": {
-      "eas": {
-        "projectId": "50a83429-df6b-4fa9-8824-1257de916780"
-      }
-    },
-    "owner": "raju018",
+    "owner": "partho018",
     "plugins": [
       "expo-web-browser",
       [
@@ -70,6 +68,11 @@
           "backgroundColor": "#FFBE00"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9d89fcec-43ef-4a13-a58e-2cea3cdd0431"
+      }
+    }
   }
 }

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import { Header } from '../../components/common/Header/Header';
 import { EcommercePage } from '../../components/Ecommerce/EcommercePage';
 import { GroceryPage } from '../../components/Grocery/GroceryPage';
 import { FoodDeliveryPage } from '../../components/FoodDelivery/FoodDeliveryPage';
@@ -85,7 +86,7 @@ export const HomeScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <SafeAreaView edges={['top']} style={{ backgroundColor: theme.background }} />
+      <Header />
 
       <ScrollView
         ref={scrollViewRef}

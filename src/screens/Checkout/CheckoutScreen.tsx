@@ -780,7 +780,7 @@ export const CheckoutScreen: React.FC = () => {
 
   return (
     <View className={`flex-1 ${isDarkMode ? 'bg-slate-900' : 'bg-slate-50'}`}>
-      <Header />
+      <Header showSearchBar={false} />
 
       {/* STICKY FLOATING VALIDATION NOTIFICATION BANNER */}
       {validationError && (

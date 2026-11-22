@@ -2,7 +2,13 @@ import React from 'react';
 import { View, Image, StyleSheet } from 'react-native';
 import { useTheme } from '../../../context/ThemeContext';
 
-export const HeaderLogo: React.FC = () => {
+export interface HeaderLogoProps {
+  width?: number;
+  height?: number;
+  style?: any;
+}
+
+export const HeaderLogo: React.FC<HeaderLogoProps> = ({ width = 110, height = 32, style }) => {
   const { isDarkMode } = useTheme();
 
   const logoSource = isDarkMode
@@ -10,10 +16,10 @@ export const HeaderLogo: React.FC = () => {
     : require('../../../assets/images/jadubazar-logo-light.png');
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, style]}>
       <Image
         source={logoSource}
-        style={styles.logoImage}
+        style={[styles.logoImage, { width, height }]}
         resizeMode="contain"
       />
     </View>

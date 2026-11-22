@@ -41,14 +41,22 @@ const POPULAR_SEARCH_TAGS = [
   'Electrical Wiring',
 ];
 
-export const SearchScreen: React.FC = () => {
+export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
   const { theme, isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { activeCategory } = useCategory();
   const { selectedProduct, openProductDetails, closeProductDetails } = useProduct();
   const { selectedService, openServiceDetails, closeServiceDetails } = useService();
 
-  const [query, setQuery] = useState<string>('');
+  const initialQuery = route?.params?.initialQuery || route?.params?.query || '';
+  const [query, setQuery] = useState<string>(initialQuery);
+
+  React.useEffect(() => {
+    const passedQuery = route?.params?.initialQuery || route?.params?.query;
+    if (passedQuery !== undefined && passedQuery !== null && passedQuery !== '') {
+      setQuery(passedQuery);
+    }
+  }, [route?.params?.initialQuery, route?.params?.query]);
   const [selectedVertical, setSelectedVertical] = useState<
     'all' | 'ecommerce' | 'grocery' | 'food' | 'pharmacy' | 'services'
   >('all');
@@ -150,7 +158,7 @@ export const SearchScreen: React.FC = () => {
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       {/* 1. Global Header Bar */}
-      <Header />
+      <Header showSearchBar={false} />
 
       {/* 2. Main Body Container */}
       <View style={styles.bodyContainer}>

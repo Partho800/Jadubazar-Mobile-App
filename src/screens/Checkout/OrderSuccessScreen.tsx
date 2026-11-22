@@ -53,7 +53,7 @@ export const OrderSuccessScreen: React.FC = () => {
 
   return (
     <View className={`flex-1 ${isDarkMode ? 'bg-slate-950' : 'bg-slate-50'}`}>
-      <Header />
+      <Header showSearchBar={false} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}

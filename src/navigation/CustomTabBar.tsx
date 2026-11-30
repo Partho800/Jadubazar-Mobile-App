@@ -100,9 +100,11 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
       case 'HomeTab':
         return isBangla ? 'হোম' : 'Home';
       case 'SearchTab':
-        return isBangla ? 'সার্চ' : 'Explore';
+        return isBangla ? 'সার্চ' : 'Search';
       case 'CategoriesTab':
-        return isBangla ? 'ক্যাটাগরি' : 'Category';
+        return isBangla ? 'ক্যাটাগরি' : 'Categories';
+      case 'OffersTab':
+        return isBangla ? 'অফার' : 'Offers';
       case 'CartTab':
         return isBangla ? 'কার্ট' : 'Cart';
       case 'MenuTab':
@@ -120,6 +122,8 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
         return focused ? 'search' : 'search-outline';
       case 'CategoriesTab':
         return focused ? 'grid' : 'grid-outline';
+      case 'OffersTab':
+        return focused ? 'gift' : 'gift-outline';
       case 'CartTab':
         return focused ? 'bag-handle' : 'bag-handle-outline';
       case 'MenuTab':
@@ -129,7 +133,7 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
     }
   };
 
-  const routesToRender = ['HomeTab', 'SearchTab', 'CategoriesTab', 'CartTab', 'MenuTab'];
+  const routesToRender = ['HomeTab', 'CategoriesTab', 'OffersTab', 'CartTab', 'SearchTab'];
 
   return (
     <View style={styles.containerPointerEvents} pointerEvents="box-none">

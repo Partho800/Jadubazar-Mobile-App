@@ -469,7 +469,13 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
-  const { setActiveCategory, setActiveSubCategory } = useCategory();
+  const { activeCategoryColor, setActiveCategory, setActiveSubCategory } = useCategory();
+  const baseColor =
+    targetVertical === 'grocery'
+      ? '#059669'
+      : targetVertical === 'pharmacy'
+      ? '#009689'
+      : activeCategoryColor || '#2563EB';
 
   const isEcommerce = targetVertical === 'ecommerce';
   const { data: brandsResponse } = useGetRetailBrandsQuery(undefined, { skip: !isEcommerce });
@@ -661,7 +667,7 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
             {isBangla ? 'নিত্যপ্রয়োজনীয়\nপণ্য কিনুন' : 'STOCK UP ON\nESSENTIALS'}
           </Text>
 
-          <View style={styles.redShopBtn}>
+          <View style={[styles.redShopBtn, { backgroundColor: baseColor }]}>
             <Text style={styles.shopBtnText}>
               {isBangla ? 'এখনই কিনুন' : 'SHOP NOW'}
             </Text>
@@ -702,7 +708,7 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
             <Text style={styles.yellowCardTitle}>
               {leftPromoTitle}
             </Text>
-            <View style={[styles.smallShopBtn, { backgroundColor: '#DC2626' }]}>
+            <View style={[styles.smallShopBtn, { backgroundColor: baseColor }]}>
               <Text style={styles.smallShopBtnText}>
                 {isBangla ? 'কিনুন' : 'SHOP NOW'}
               </Text>
@@ -744,7 +750,7 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
             <Text style={styles.greenCardTitleBottom}>
               {rightPromoBottomTitle}
             </Text>
-            <View style={[styles.smallShopBtn, { backgroundColor: '#166534', marginTop: 6 }]}>
+            <View style={[styles.smallShopBtn, { backgroundColor: baseColor, marginTop: 6 }]}>
               <Text style={styles.smallShopBtnText}>
                 {isBangla ? 'কিনুন' : 'SHOP NOW'}
               </Text>
@@ -799,15 +805,15 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
               style={[
                 styles.trustIconCircle,
                 {
-                  borderColor: isDarkMode ? '#F87171' : '#F4A29E',
-                  backgroundColor: isDarkMode ? 'rgba(220,38,38,0.12)' : '#FFF8F8',
+                  borderColor: `${baseColor}55`,
+                  backgroundColor: `${baseColor}14`,
                 },
               ]}
             >
               <Ionicons
                 name={item.iconName}
                 size={18}
-                color={isDarkMode ? '#F87171' : '#D94E48'}
+                color={baseColor}
               />
             </View>
             <Text

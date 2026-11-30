@@ -12,6 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useProduct } from '../../context/ProductContext';
+import { useCategory } from '../../context/CategoryContext';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { AppText as Text } from '../common/AppText';
 import { cartStore } from '../../store/cartStore';
 import { mapRetailProduct } from '../../api/services/retail.service';
@@ -58,7 +60,7 @@ interface WeekdayDealsProps {
 }
 
 // 1. Fishtail Swallowtail Ribbon Badge matching exact reference image
-const SwallowtailRibbon: React.FC<{ amount: string }> = ({ amount }) => {
+const SwallowtailRibbon: React.FC<{ amount: string; color?: string }> = ({ amount, color }) => {
   const width = 34;
   const height = 40;
   const notch = 7;
@@ -68,7 +70,7 @@ const SwallowtailRibbon: React.FC<{ amount: string }> = ({ amount }) => {
   return (
     <View style={styles.ribbonContainer} pointerEvents="none">
       <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-        <Path d={path} fill="#C5192D" />
+        <Path d={path} fill={color || '#2563EB'} />
       </Svg>
       <View style={[styles.ribbonTextContainer, { bottom: notch }]}>
         <Text numberOfLines={1} style={styles.ribbonAmountText}>
@@ -198,6 +200,7 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { openProductDetails } = useProduct();
+  const { setActiveCategory, setActiveSubCategory } = useCategory();
   const { width } = useWindowDimensions();
 
   // State for interactive tab selection
@@ -215,7 +218,7 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
       ? '#059669'
       : targetVertical === 'pharmacy'
       ? '#009689'
-      : '#DC2626';
+      : '#2563EB';
 
   // Live countdown timer ticking down every 1 second
   const [timeLeft, setTimeLeft] = useState({
@@ -508,10 +511,19 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
     });
   };
 
+  const handleSeeAllTabProducts = () => {
+    const activeCatObj = categoriesList.find((c) => c.id === selectedCategory);
+    setActiveCategory(targetVertical);
+    setActiveSubCategory(activeCatObj?.name || null);
+    try {
+      rootNavigate('CategoriesTab', { onlyProducts: true });
+    } catch (e) {}
+  };
+
   return (
     <View style={styles.sectionContainer}>
-      {/* 1. Tomato Red Header Banner */}
-      <View style={styles.redBanner}>
+      {/* 1. Brand-Colored Header Banner */}
+      <View style={[styles.redBanner, { backgroundColor: accentColor }]}>
         {/* Header Title + Countdown Timer Row */}
         <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>
@@ -525,7 +537,7 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
                 <Text style={styles.timerNum}>
                   {String(timeLeft.days).padStart(2, '0')}
                 </Text>
-                <Text style={styles.timerLabel}>DAYS</Text>
+                <Text style={styles.timerLabel}>D</Text>
               </View>
             ) : null}
 
@@ -534,7 +546,7 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
               <Text style={styles.timerNum}>
                 {String(timeLeft.hours).padStart(2, '0')}
               </Text>
-              <Text style={styles.timerLabel}>HOURS</Text>
+              <Text style={styles.timerLabel}>H</Text>
             </View>
 
             {/* Minutes */}
@@ -542,7 +554,7 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
               <Text style={styles.timerNum}>
                 {String(timeLeft.minutes).padStart(2, '0')}
               </Text>
-              <Text style={styles.timerLabel}>MINUTES</Text>
+              <Text style={styles.timerLabel}>M</Text>
             </View>
 
             {/* Seconds */}
@@ -550,12 +562,7 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
               <Text style={styles.timerNum}>
                 {String(timeLeft.seconds).padStart(2, '0')}
               </Text>
-              <Text style={styles.timerLabel}>SECONDS</Text>
-            </View>
-
-            {/* "Left" */}
-            <View style={styles.timerBox}>
-              <Text style={styles.timerLeftText}>Left</Text>
+              <Text style={styles.timerLabel}>S</Text>
             </View>
           </View>
         </View>
@@ -644,7 +651,7 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
 
                     {/* Swallowtail Ribbon Discount Badge (Top Left) */}
                     {prod.discountAmount ? (
-                      <SwallowtailRibbon amount={prod.discountAmount} />
+                      <SwallowtailRibbon amount={prod.discountAmount} color={accentColor} />
                     ) : null}
 
                     {/* Orange Badge (Top Right e.g. "Most Picked") */}
@@ -678,17 +685,6 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
 
                 {/* 2. Card Content Body */}
                 <View style={styles.cardBody}>
-                  {/* Unit Text (Italic, e.g. "1 Piece") */}
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.unitText,
-                      { color: isDarkMode ? '#94A3B8' : '#9CA3AF' },
-                    ]}
-                  >
-                    {prod.unit}
-                  </Text>
-
                   {/* Product Title (2 Lines) */}
                   <Text
                     numberOfLines={2}
@@ -718,6 +714,68 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
               </TouchableOpacity>
             );
           })}
+
+          {/* End-of-Scroll See All Card for Active Tab */}
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={handleSeeAllTabProducts}
+            style={[
+              styles.card,
+              {
+                width: cardWidth,
+                backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+                borderColor: isDarkMode ? '#334155' : '#E5E7EB',
+                justifyContent: 'center',
+                alignItems: 'center',
+                paddingHorizontal: 12,
+              },
+            ]}
+          >
+            <View
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                backgroundColor: `${accentColor}15`,
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: 10,
+              }}
+            >
+              <Ionicons name="arrow-forward" size={22} color={accentColor} />
+            </View>
+            <Text
+              style={{
+                color: accentColor,
+                fontSize: 14,
+                fontWeight: '800',
+                textAlign: 'center',
+              }}
+            >
+              {isBangla ? 'সব দেখুন' : 'See All'}
+            </Text>
+            <Text
+              numberOfLines={2}
+              style={{
+                color: isDarkMode ? '#94A3B8' : '#64748B',
+                fontSize: 11,
+                fontWeight: '600',
+                textAlign: 'center',
+                marginTop: 4,
+              }}
+            >
+              {(() => {
+                const activeCatObj = categoriesList.find((c) => c.id === selectedCategory);
+                return activeCatObj
+                  ? isBangla && activeCatObj.nameBn
+                    ? activeCatObj.nameBn
+                    : activeCatObj.name
+                  : isBangla
+                  ? 'সকল পণ্য'
+                  : 'Products';
+              })()}
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </View>
     </View>
@@ -744,10 +802,10 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     color: '#FFFFFF',
-    fontSize: 19,
-    fontWeight: '900',
+    fontSize: 15,
+    fontWeight: '800',
     fontStyle: 'italic',
-    letterSpacing: -0.5,
+    letterSpacing: -0.3,
   },
   timerRow: {
     flexDirection: 'row',
@@ -816,10 +874,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 0,
     paddingTop: 0,
-    paddingBottom: 8,
+    paddingBottom: 6,
     overflow: 'hidden',
     justifyContent: 'space-between',
-    minHeight: 250,
+    minHeight: 205,
     position: 'relative',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -918,8 +976,8 @@ const styles = StyleSheet.create({
   },
   cardBody: {
     paddingHorizontal: 8,
-    paddingTop: 14,
-    paddingBottom: 4,
+    paddingTop: 10,
+    paddingBottom: 2,
     flex: 1,
     justifyContent: 'space-between',
   },
@@ -930,12 +988,12 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   productTitle: {
-    fontSize: 12.5,
+    fontSize: 11.5,
     fontWeight: '600',
-    lineHeight: 16,
+    lineHeight: 14,
     textAlign: 'center',
-    marginBottom: 6,
-    minHeight: 32,
+    marginBottom: 4,
+    minHeight: 28,
   },
   priceRow: {
     flexDirection: 'row',

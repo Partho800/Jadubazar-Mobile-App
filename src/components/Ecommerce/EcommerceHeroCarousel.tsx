@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { resolveImageUrl } from '../../api/config';
 import { rootNavigate } from '../../navigation/navigationRef';
+import { useCategory } from '../../context/CategoryContext';
 
 interface EcommerceHeroCarouselProps {
   bannerData?: any;
@@ -40,6 +41,7 @@ export const EcommerceHeroCarousel: React.FC<EcommerceHeroCarouselProps> = ({
   onBannerPress,
 }) => {
   const { width } = useWindowDimensions();
+  const { activeCategoryColor } = useCategory();
   const [activeIndex, setActiveIndex] = useState(0);
   const scrollRef = useRef<any>(null);
   const autoScrollTimer = useRef<any>(null);
@@ -182,7 +184,7 @@ export const EcommerceHeroCarousel: React.FC<EcommerceHeroCarouselProps> = ({
                 style={[
                   styles.dot,
                   i === activeIndex
-                    ? styles.activeDot
+                    ? [styles.activeDot, { backgroundColor: activeCategoryColor }]
                     : styles.inactiveDot,
                 ]}
               />

@@ -6,10 +6,13 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
+  TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { Header } from '../../components/common/Header/Header';
+import { HeaderLogo } from '../../components/common/Header/HeaderLogo';
 import { EcommercePage } from '../../components/Ecommerce/EcommercePage';
 import {
   EcommerceStickyCategoryBar,
@@ -26,6 +29,8 @@ import { useProduct } from '../../context/ProductContext';
 import { useService } from '../../context/ServiceContext';
 import { useCategory, CATEGORY_COLORS } from '../../context/CategoryContext';
 import { useScrollNotifier } from '../../context/ScrollContext';
+import { useMenuDrawer } from '../../context/MenuDrawerContext';
+import { rootNavigate } from '../../navigation/navigationRef';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -38,6 +43,8 @@ const FoodPageMemo       = React.memo(FoodDeliveryPage);
 const PharmacyPageMemo   = React.memo(PharmacyPage);
 const ServicesPageMemo   = React.memo(ServicesPage);
 
+const HOME_TOP_BAR_HEIGHT = 54;
+
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const { theme, isDarkMode } = useTheme();
@@ -45,6 +52,7 @@ export const HomeScreen: React.FC = () => {
   const { selectedService, closeServiceDetails } = useService();
   const { activeCategory, setActiveCategory } = useCategory();
   const { notifyScroll } = useScrollNotifier();
+  const { openMenuDrawer } = useMenuDrawer();
 
   const scrollViewRef = useRef<any>(null);
   const lastScrollY = useRef(0);
@@ -56,7 +64,7 @@ export const HomeScreen: React.FC = () => {
       if (isMenuVisibleRef.current === visible) return;
       isMenuVisibleRef.current = visible;
       Animated.timing(menuTranslateY, {
-        toValue: visible ? 0 : -(STICKY_CATEGORY_BAR_HEIGHT + 6),
+        toValue: visible ? 0 : -(STICKY_CATEGORY_BAR_HEIGHT + HOME_TOP_BAR_HEIGHT + 6),
         duration: visible ? 180 : 200,
         useNativeDriver: true,
       }).start();
@@ -130,6 +138,65 @@ export const HomeScreen: React.FC = () => {
               { transform: [{ translateY: menuTranslateY }] },
             ]}
           >
+            <View
+              style={{
+                height: HOME_TOP_BAR_HEIGHT,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingHorizontal: 16,
+                backgroundColor: theme.background,
+              }}
+            >
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => scrollViewRef.current?.scrollTo({ y: 0, animated: true })}
+              >
+                <HeaderLogo width={108} height={32} />
+              </TouchableOpacity>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => rootNavigate('NotificationsTab')}
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 19,
+                    backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  accessibilityLabel="Notifications"
+                >
+                  <Ionicons
+                    name="notifications-outline"
+                    size={20}
+                    color={isDarkMode ? '#F8FAFC' : '#0F172A'}
+                  />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={openMenuDrawer}
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 19,
+                    backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  accessibilityLabel="Menu"
+                >
+                  <Ionicons
+                    name="menu-outline"
+                    size={22}
+                    color={isDarkMode ? '#F8FAFC' : '#0F172A'}
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
             <EcommerceStickyCategoryBar onSelectCategory={handleCategoryChange} />
           </Animated.View>
         )}
@@ -139,7 +206,7 @@ export const HomeScreen: React.FC = () => {
           style={{ flex: 1 }}
           contentContainerStyle={[
             styles.scrollContent,
-            isCategoryHome ? { paddingTop: STICKY_CATEGORY_BAR_HEIGHT } : null,
+            isCategoryHome ? { paddingTop: STICKY_CATEGORY_BAR_HEIGHT + HOME_TOP_BAR_HEIGHT } : null,
           ]}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={false}

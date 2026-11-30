@@ -48,7 +48,7 @@ interface ProductDealCarouselProps {
 }
 
 // Fishtail Swallowtail Ribbon Badge matching exact design
-const SwallowtailRibbon: React.FC<{ amount: string }> = ({ amount }) => {
+const SwallowtailRibbon: React.FC<{ amount: string; color?: string }> = ({ amount, color }) => {
   const width = 34;
   const height = 40;
   const notch = 7;
@@ -57,7 +57,7 @@ const SwallowtailRibbon: React.FC<{ amount: string }> = ({ amount }) => {
   return (
     <View style={styles.ribbonContainer} pointerEvents="none">
       <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-        <Path d={path} fill="#C5192D" />
+        <Path d={path} fill={color || '#2563EB'} />
       </Svg>
       <View style={[styles.ribbonTextContainer, { bottom: notch }]}>
         <Text numberOfLines={1} style={styles.ribbonAmountText}>
@@ -97,7 +97,7 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
       ? '#059669'
       : targetVertical === 'pharmacy'
       ? '#009689'
-      : '#DC2626';
+      : '#2563EB';
 
   const cardWidth = useMemo(() => {
     const computed = (width - 32) / 2.75;
@@ -205,18 +205,16 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
 
   const handleViewAll = () => {
     setActiveCategory(targetVertical);
-    if (seeAllSubCategory) {
-      setActiveSubCategory(seeAllSubCategory);
-    }
+    setActiveSubCategory(seeAllSubCategory || null);
     try {
-      rootNavigate('CategoriesTab');
+      rootNavigate('CategoriesTab', { onlyProducts: true });
     } catch (e) {}
   };
 
   const getBadgeStyle = (b: string) => {
     const text = b.toUpperCase();
     if (text === 'B1G1' || text.includes('HOT')) {
-      return { backgroundColor: '#DC2626' }; // Red
+      return { backgroundColor: accentColor };
     }
     if (text === 'NEW') {
       return { backgroundColor: '#16A34A' }; // Green
@@ -335,7 +333,7 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
 
                   {/* Swallowtail Ribbon Discount Badge (Top Left of image) */}
                   {(showDiscountRibbon ?? true) && prod.discountAmount ? (
-                    <SwallowtailRibbon amount={prod.discountAmount} />
+                    <SwallowtailRibbon amount={prod.discountAmount} color={accentColor} />
                   ) : null}
 
                   {/* Top-Right Badges (e.g. B1G1, New, Most Picked, Top Seller) */}
@@ -376,17 +374,6 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
 
               {/* Card Content Body */}
               <View style={styles.cardBody}>
-                {/* Unit Text (e.g. "Per Piece" in italics) */}
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.unitText,
-                    { color: isDarkMode ? '#94A3B8' : '#9CA3AF' },
-                  ]}
-                >
-                  {prod.unit}
-                </Text>
-
                 {/* Product Title (2 Lines) */}
                 <Text
                   numberOfLines={2}
@@ -464,7 +451,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
@@ -489,10 +476,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 0,
     paddingTop: 0,
-    paddingBottom: 8,
+    paddingBottom: 6,
     overflow: 'hidden',
     justifyContent: 'space-between',
-    minHeight: 250,
+    minHeight: 205,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.04,
@@ -593,8 +580,8 @@ const styles = StyleSheet.create({
   },
   cardBody: {
     paddingHorizontal: 8,
-    paddingTop: 14,
-    paddingBottom: 4,
+    paddingTop: 10,
+    paddingBottom: 2,
     flex: 1,
     justifyContent: 'space-between',
   },
@@ -605,12 +592,12 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   productTitle: {
-    fontSize: 12.5,
+    fontSize: 11.5,
     fontWeight: '600',
-    lineHeight: 16,
+    lineHeight: 14,
     textAlign: 'center',
-    marginBottom: 6,
-    minHeight: 32,
+    marginBottom: 4,
+    minHeight: 28,
   },
   priceRow: {
     flexDirection: 'row',

@@ -67,7 +67,7 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { openProductDetails } = useProduct();
-  const { setActiveCategory } = useCategory();
+  const { setActiveCategory, setActiveSubCategory } = useCategory();
   const { width } = useWindowDimensions();
 
   const [addedId, setAddedId] = useState<string | null>(null);
@@ -76,7 +76,7 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
       ? '#059669'
       : targetVertical === 'pharmacy'
       ? '#009689'
-      : '#DC2626';
+      : '#2563EB';
 
   // Card width calculated so ~2.8 to 3 cards are visible with peek on the right edge
   const cardWidth = useMemo(() => {
@@ -153,8 +153,9 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
 
   const handleViewAll = () => {
     setActiveCategory(targetVertical);
+    setActiveSubCategory(null);
     try {
-      rootNavigate('OffersTab');
+      rootNavigate('CategoriesTab', { onlyProducts: true });
     } catch (e) {}
   };
 
@@ -266,17 +267,6 @@ export const FlashDeal: React.FC<FlashDealProps> = ({
 
               {/* 2. Card Content Body */}
               <View style={styles.cardBody}>
-                {/* Unit Text (e.g. "Per Piece" in italics) */}
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.unitText,
-                    { color: isDarkMode ? '#94A3B8' : '#9CA3AF' },
-                  ]}
-                >
-                  {prod.unit}
-                </Text>
-
                 {/* Product Title */}
                 <Text
                   numberOfLines={2}
@@ -325,7 +315,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
@@ -349,10 +339,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 0,
     paddingTop: 0,
-    paddingBottom: 8,
+    paddingBottom: 6,
     overflow: 'hidden',
     justifyContent: 'space-between',
-    minHeight: 250,
+    minHeight: 205,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.04,
@@ -420,8 +410,8 @@ const styles = StyleSheet.create({
   },
   cardBody: {
     paddingHorizontal: 8,
-    paddingTop: 14,
-    paddingBottom: 4,
+    paddingTop: 10,
+    paddingBottom: 2,
     flex: 1,
     justifyContent: 'space-between',
   },
@@ -432,12 +422,12 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   productTitle: {
-    fontSize: 12.5,
+    fontSize: 11.5,
     fontWeight: '600',
-    lineHeight: 16,
+    lineHeight: 14,
     textAlign: 'center',
-    marginBottom: 6,
-    minHeight: 32,
+    marginBottom: 4,
+    minHeight: 28,
   },
   priceRow: {
     flexDirection: 'row',

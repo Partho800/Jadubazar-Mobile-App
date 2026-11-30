@@ -12,13 +12,23 @@ import {
   ActivityIndicator,
   NativeSyntheticEvent,
   NativeScrollEvent,
+  Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRoute, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
 import { useCategory } from '../../context/CategoryContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { MAIN_CATEGORIES_DATA, SubCategoryItem } from '../../components/Category/CategoryBottomSheetModal';
 import { Header } from '../../components/common/Header/Header';
+import { HeaderLogo } from '../../components/common/Header/HeaderLogo';
+import {
+  EcommerceStickyCategoryBar,
+  STICKY_CATEGORY_BAR_HEIGHT,
+} from '../../components/Ecommerce/EcommerceStickyCategoryBar';
+import { useMenuDrawer } from '../../context/MenuDrawerContext';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { CategoryScreenSkeleton } from '../../components/common/Skeleton';
 import { AppText as Text } from '../../components/common/AppText';
 import { cartStore } from '../../store/cartStore';
@@ -230,7 +240,12 @@ export interface CatalogProductItem {
 type SortOption = 'popularity' | 'price_low' | 'price_high' | 'rating' | 'newest';
 
 export const CategoryScreen: React.FC = () => {
+  const route = useRoute<any>();
+  const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  const isOnlyProductsMode = Boolean(route?.params?.onlyProducts);
   const { isDarkMode } = useTheme();
+  const { openMenuDrawer } = useMenuDrawer();
   const { selectedProduct, openProductDetails } = useProduct();
   const {
     activeCategory,
@@ -857,11 +872,41 @@ export const CategoryScreen: React.FC = () => {
     setVisibleCount(8);
   }, [activeCategory, selectedSubCat, activeSubCategory]);
 
+  const lastScrollY = useRef(0);
+  const isHeaderVisibleRef = useRef(true);
+  const headerTranslateY = useRef(new Animated.Value(0)).current;
+  const CAT_HEADER_TOTAL_HEIGHT = 54 + STICKY_CATEGORY_BAR_HEIGHT;
+
+  const setStickyHeaderVisible = (visible: boolean) => {
+    if (isHeaderVisibleRef.current === visible) return;
+    isHeaderVisibleRef.current = visible;
+    Animated.timing(headerTranslateY, {
+      toValue: visible ? 0 : -(CAT_HEADER_TOTAL_HEIGHT + 6),
+      duration: visible ? 180 : 200,
+      useNativeDriver: true,
+    }).start();
+  };
+
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+    const currentY = contentOffset.y;
+    const dy = currentY - lastScrollY.current;
+    const isAtBottomBounce =
+      Boolean(contentSize?.height) &&
+      currentY + layoutMeasurement.height >= contentSize.height - 12;
+
+    if (currentY <= 10) {
+      setStickyHeaderVisible(true);
+    } else if (dy > 6 && currentY > 36) {
+      setStickyHeaderVisible(false);
+    } else if (dy < -4 && !isAtBottomBounce) {
+      setStickyHeaderVisible(true);
+    }
+    lastScrollY.current = currentY;
+
     const paddingToBottom = 250;
     const isNearBottom =
-      layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
+      layoutMeasurement.height + currentY >= contentSize.height - paddingToBottom;
 
     if (isNearBottom && !isLoadingMore && displayedProducts.length < filteredProducts.length) {
       setIsLoadingMore(true);
@@ -895,217 +940,140 @@ export const CategoryScreen: React.FC = () => {
         backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC',
       }}
     >
-      {/* Top Main Navigation Header */}
-      <Header />
+      {/* Top Safe Area Spacer */}
+      <View
+        style={{
+          height: insets.top,
+          backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
+          zIndex: 60,
+        }}
+      />
 
-      {isLoading && allProducts.length === 0 ? (
-        <CategoryScreenSkeleton />
-      ) : (
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 110 }}
-          onScroll={handleScroll}
-          scrollEventThrottle={16}
+      <View style={{ flex: 1, overflow: 'hidden' }}>
+        {/* Animated Auto-Hide Top Header (Logo + Notification + Menu + Category Bar) */}
+        <Animated.View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            zIndex: 40,
+            backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
+            transform: [{ translateY: headerTranslateY }],
+          }}
         >
-        {/* 1. Header Catalog Title & Breadcrumbs Section */}
-        <View className="px-4 pt-5 pb-3">
-          {/* Breadcrumb Navigation Bar */}
-          <View className="flex-row items-center flex-wrap gap-1.5 mb-2">
-            <TouchableOpacity onPress={() => setActiveCategory('ecommerce')}>
-              <Text className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
-                HOME
-              </Text>
-            </TouchableOpacity>
-            <Text className="text-xs font-bold text-slate-300 dark:text-slate-600">/</Text>
-            <TouchableOpacity onPress={() => setSelectedSubCat(null)}>
-              <Text className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
-                CATALOG
-              </Text>
-            </TouchableOpacity>
-            <Text className="text-xs font-bold text-slate-300 dark:text-slate-600">/</Text>
-            <Text
-              className="text-xs font-extrabold uppercase tracking-widest"
-              style={{ color: activeCategoryColor }}
-            >
-              {formattedCategoryName}
-            </Text>
-          </View>
-
-          {/* Heading */}
-          <Text
-            className={`text-2xl sm:text-3xl font-black tracking-tight leading-tight ${
-              isDarkMode ? 'text-slate-50' : 'text-slate-900'
-            }`}
-          >
-            Browse {currentCategoryConfig.title} Products
-          </Text>
-        </View>
-
-        {/* 2. Control Pill Bar: Filters & Sorting Options */}
-        <View className="px-4 py-2 flex-row items-center justify-between gap-3 border-b border-slate-200/60 dark:border-slate-800/80 mb-4">
-          {/* Left Pill: Filters Modal Opener */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setIsFilterModalOpen(true)}
-            style={
-              activeFilterCount > 0
-                ? { borderColor: activeCategoryColor }
-                : undefined
-            }
-            className={`flex-1 py-2.5 px-4 rounded-full border flex-row items-center justify-center gap-2 shadow-xs ${
-              isDarkMode
-                ? 'bg-slate-900 border-slate-800'
-                : 'bg-white border-slate-200/90'
-            }`}
-          >
-            <Ionicons
-              name="options-outline"
-              size={18}
-              color={activeFilterCount > 0 ? activeCategoryColor : isDarkMode ? '#F8FAFC' : '#0F172A'}
-            />
-            <Text
-              className={`text-xs sm:text-sm font-extrabold ${
-                isDarkMode ? 'text-slate-100' : 'text-slate-900'
-              }`}
-            >
-              Filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
-            </Text>
-          </TouchableOpacity>
-
-          {/* Right Pill: Sorting Options Sheet */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setIsSortModalOpen(true)}
-            className={`flex-1 py-2.5 px-4 rounded-full border flex-row items-center justify-between shadow-xs ${
-              isDarkMode
-                ? 'bg-slate-900 border-slate-800'
-                : 'bg-white border-slate-200/90'
-            }`}
-          >
-            <Text
-              className={`text-xs sm:text-sm font-extrabold capitalize ${
-                isDarkMode ? 'text-slate-100' : 'text-slate-900'
-              }`}
-            >
-              {sortOption === 'popularity'
-                ? 'Popularity'
-                : sortOption === 'price_low'
-                ? 'Price: Low to High'
-                : sortOption === 'price_high'
-                ? 'Price: High to Low'
-                : sortOption === 'rating'
-                ? 'Highest Rating'
-                : 'Newest Arrivals'}
-            </Text>
-            <Ionicons
-              name="swap-vertical-outline"
-              size={16}
-              color={isDarkMode ? '#94A3B8' : '#64748B'}
-            />
-          </TouchableOpacity>
-        </View>
-
-        {/* 3. Subcategories Horizontal Scrollable Filter Carousel */}
-        <View className="mb-5 relative">
-          <ScrollView
-            ref={subCatScrollRef}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{
-              paddingHorizontal: 16,
+          <View
+            style={{
+              height: 54,
               flexDirection: 'row',
               alignItems: 'center',
-              gap: 10,
+              justifyContent: 'space-between',
+              paddingHorizontal: 16,
             }}
           >
-            {/* Pill 1: All Products */}
             <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setSelectedSubCat(null)}
-              style={{
-                backgroundColor: !selectedSubCat ? activeCategoryColor : isDarkMode ? '#1E293B' : '#FFFFFF',
-                borderColor: !selectedSubCat ? activeCategoryColor : isDarkMode ? '#334155' : '#E2E8F0',
-              }}
-              className="px-4 py-2.5 rounded-full border flex-row items-center gap-2 shadow-xs"
+              activeOpacity={0.8}
+              onPress={() => rootNavigate('HomeTab')}
             >
-              <Ionicons
-                name="grid-outline"
-                size={16}
-                color={!selectedSubCat ? '#FFFFFF' : activeCategoryColor}
-              />
-              <Text
-                style={{
-                  color: !selectedSubCat ? '#FFFFFF' : isDarkMode ? '#F8FAFC' : '#0F172A',
-                }}
-                className="text-xs sm:text-sm font-extrabold"
-              >
-                All Products
-              </Text>
+              <HeaderLogo width={108} height={32} />
             </TouchableOpacity>
 
-            {/* Subcategory Pills */}
-            {currentCategoryConfig.subcategories.map((subCat) => {
-              const subName = String(subCat?.name || subCat?.nameBN || subCat?.id || '');
-              const subId = String(subCat?.id || '');
-              const selLower = (selectedSubCat || '').toLowerCase().trim();
-              const isSelected =
-                Boolean(selLower && (selLower === subName.toLowerCase().trim() || selLower === subId.toLowerCase().trim()));
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => rootNavigate('NotificationsTab')}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                accessibilityLabel="Notifications"
+              >
+                <Ionicons
+                  name="notifications-outline"
+                  size={20}
+                  color={isDarkMode ? '#F8FAFC' : '#0F172A'}
+                />
+              </TouchableOpacity>
 
-              return (
-                <TouchableOpacity
-                  key={subCat.id || subName}
-                  activeOpacity={0.85}
-                  onPress={() => setSelectedSubCat(isSelected ? null : (subCat.name || subName))}
-                  style={{
-                    backgroundColor: isSelected ? activeCategoryColor : isDarkMode ? '#1E293B' : '#FFFFFF',
-                    borderColor: isSelected ? activeCategoryColor : isDarkMode ? '#334155' : '#E2E8F0',
-                  }}
-                  className="px-3.5 py-2 rounded-full border flex-row items-center gap-2 shadow-xs"
-                >
-                  {subCat.imageUrl ? (
-                    <Image
-                      source={{ uri: resolveImageUrl(subCat.imageUrl) }}
-                      style={{ width: 20, height: 20, borderRadius: 10 }}
-                      className="w-5 h-5 rounded-full"
-                      resizeMode="cover"
-                    />
-                  ) : null}
-                  <Text
-                    style={{
-                      color: isSelected ? '#FFFFFF' : isDarkMode ? '#F8FAFC' : '#0F172A',
-                    }}
-                    className="text-xs sm:text-sm font-extrabold"
-                  >
-                    {isBangla && subCat.nameBN ? subCat.nameBN : subName}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          {/* Right Floating Scroll Arrow Button */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() =>
-              subCatScrollRef.current?.scrollTo({ x: 250, animated: true })
-            }
-            style={{
-              position: 'absolute',
-              right: 10,
-              top: '50%',
-              transform: [{ translateY: -16 }],
-              backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
-              borderColor: isDarkMode ? '#334155' : '#E2E8F0',
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={openMenuDrawer}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                accessibilityLabel="Menu"
+              >
+                <Ionicons
+                  name="menu-outline"
+                  size={22}
+                  color={isDarkMode ? '#F8FAFC' : '#0F172A'}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+          <EcommerceStickyCategoryBar
+            onSelectCategory={(catId) => {
+              setActiveCategory(catId);
+              setSelectedSubCat(null);
             }}
-            className="w-8 h-8 rounded-full items-center justify-center border shadow-md z-10"
+          />
+        </Animated.View>
+
+        {isLoading && allProducts.length === 0 ? (
+          <View style={{ paddingTop: CAT_HEADER_TOTAL_HEIGHT, flex: 1 }}>
+            <CategoryScreenSkeleton />
+          </View>
+        ) : (
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingTop: CAT_HEADER_TOTAL_HEIGHT, paddingBottom: 110 }}
+            onScroll={handleScroll}
+            scrollEventThrottle={16}
           >
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={isDarkMode ? '#F8FAFC' : '#0F172A'}
-            />
-          </TouchableOpacity>
-        </View>
+          <View className="px-4 pt-3 pb-3 flex-row items-center justify-end">
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setIsFilterModalOpen(true)}
+              style={{
+                backgroundColor:
+                  activeFilterCount > 0
+                    ? activeCategoryColor
+                    : isDarkMode
+                    ? '#1E293B'
+                    : '#FFFFFF',
+              }}
+              className="w-10 h-10 rounded-full items-center justify-center relative"
+              accessibilityLabel="Filter"
+            >
+              <Ionicons
+                name="options-outline"
+                size={20}
+                color={
+                  activeFilterCount > 0
+                    ? '#FFFFFF'
+                    : isDarkMode
+                    ? '#F8FAFC'
+                    : '#0F172A'
+                }
+              />
+              {activeFilterCount > 0 && (
+                <View className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 items-center justify-center">
+                  <Text className="text-[9px] font-black text-white">
+                    {activeFilterCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
 
         {/* 4. 2-Column Product Cards Grid */}
         <View className="px-4">
@@ -1190,20 +1158,30 @@ export const CategoryScreen: React.FC = () => {
         ) : null}
       </ScrollView>
       )}
+      </View>
 
-      {/* FILTER MODAL SHEET */}
+      {/* LEFT-SIDE FILTER DRAWER MODAL */}
       <Modal
         visible={isFilterModalOpen}
         transparent
-        animationType="slide"
+        animationType="fade"
+        statusBarTranslucent
         onRequestClose={() => setIsFilterModalOpen(false)}
       >
         <TouchableWithoutFeedback onPress={() => setIsFilterModalOpen(false)}>
-          <View className="flex-1 bg-black/60 justify-end">
+          <View className="flex-1 bg-black/55 flex-row justify-start">
             <TouchableWithoutFeedback>
               <View
-                className={`w-full max-h-[85%] rounded-t-3xl border-t ${
-                  isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                style={{
+                  width: '82%',
+                  maxWidth: 340,
+                  height: '100%',
+                  paddingTop: insets.top,
+                  borderTopRightRadius: 24,
+                  borderBottomRightRadius: 24,
+                }}
+                className={`${
+                  isDarkMode ? 'bg-slate-900' : 'bg-white'
                 }`}
               >
                 {/* Modal Header */}
@@ -1451,77 +1429,6 @@ export const CategoryScreen: React.FC = () => {
                         High: ৳{catalogMaxPrice.toLocaleString()}
                       </Text>
                     </View>
-                  </View>
-
-                  {/* 3. Item Status Toggles */}
-                  <View
-                    className={`pt-4 pb-4 border-t gap-3 ${
-                      isDarkMode ? 'border-slate-800' : 'border-slate-100'
-                    }`}
-                  >
-                    <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-1">
-                      Item Status
-                    </Text>
-
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() => setInStockOnly((prev) => !prev)}
-                      className={`flex-row items-center justify-between py-2.5 px-3.5 rounded-2xl border ${
-                        isDarkMode
-                          ? 'bg-slate-800/60 border-slate-700'
-                          : 'bg-slate-50 border-slate-200/90'
-                      }`}
-                    >
-                      <View className="flex-row items-center gap-2.5">
-                        <Ionicons
-                          name="cube-outline"
-                          size={18}
-                          color={isDarkMode ? '#CBD5E1' : '#475569'}
-                        />
-                        <Text
-                          className={`text-xs sm:text-sm font-bold ${
-                            isDarkMode ? 'text-slate-200' : 'text-slate-800'
-                          }`}
-                        >
-                          In Stock Products Only
-                        </Text>
-                      </View>
-                      <Ionicons
-                        name={inStockOnly ? 'checkbox' : 'square-outline'}
-                        size={22}
-                        color={inStockOnly ? activeCategoryColor : isDarkMode ? '#64748B' : '#94A3B8'}
-                      />
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() => setOnSaleOnly((prev) => !prev)}
-                      className={`flex-row items-center justify-between py-2.5 px-3.5 rounded-2xl border ${
-                        isDarkMode
-                          ? 'bg-slate-800/60 border-slate-700'
-                          : 'bg-slate-50 border-slate-200/90'
-                      }`}
-                    >
-                      <View className="flex-row items-center gap-2.5">
-                        <Ionicons
-                          name="pricetag-outline"
-                          size={18}
-                          color={isDarkMode ? '#CBD5E1' : '#475569'}
-                        />
-                        <Text
-                          className={`text-xs sm:text-sm font-bold ${
-                            isDarkMode ? 'text-slate-200' : 'text-slate-800'
-                          }`}
-                        >
-                          On Sale / Discounted Items Only
-                        </Text>
-                      </View>
-                      <Ionicons
-                        name={onSaleOnly ? 'checkbox' : 'square-outline'}
-                        size={22}
-                        color={onSaleOnly ? activeCategoryColor : isDarkMode ? '#64748B' : '#94A3B8'}
-                      />
-                    </TouchableOpacity>
                   </View>
                 </ScrollView>
 

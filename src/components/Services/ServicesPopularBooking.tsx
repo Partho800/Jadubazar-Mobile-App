@@ -32,11 +32,13 @@ const FALLBACK_POPULAR_SERVICES: BookingServiceItem[] = ((servicesData as any).p
 interface ServicesPopularBookingProps {
   items?: any[];
   onServiceBookPress?: (service: any) => void;
+  onDirectCheckoutPress?: (service: any) => void;
 }
 
 export const ServicesPopularBooking: React.FC<ServicesPopularBookingProps> = ({
   items,
   onServiceBookPress,
+  onDirectCheckoutPress,
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla, t } = useLanguage();
@@ -163,8 +165,21 @@ export const ServicesPopularBooking: React.FC<ServicesPopularBookingProps> = ({
                     </Text>
                   </View>
 
-                  {/* Right Arrow Icon */}
-                  <Ionicons name="arrow-forward" size={18} color="#5B50E6" />
+                  {/* Direct Checkout Cart Button */}
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={(e) => {
+                      e?.stopPropagation?.();
+                      if (onDirectCheckoutPress) {
+                        onDirectCheckoutPress(item);
+                      } else {
+                        onServiceBookPress?.(item);
+                      }
+                    }}
+                    className="w-8 h-8 rounded-full bg-[#5B50E6] items-center justify-center shadow-xs"
+                  >
+                    <Ionicons name="cart-outline" size={16} color="#FFFFFF" />
+                  </TouchableOpacity>
                 </View>
               </View>
             </TouchableOpacity>

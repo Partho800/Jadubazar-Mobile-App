@@ -14,7 +14,304 @@ import { useGetRetailHomeQuery } from '../../api/rtk/retailApi';
 
 // Import sub-components from same Ecommerce folder
 import { EcommerceHeroCarousel } from './EcommerceHeroCarousel';
+import { FavouriteCategoriesCarousel } from './FavouriteCategoriesCarousel';
 import { FlashDeal } from './FlashDeal';
+import { WeekdayDeals } from './WeekdayDeals';
+import { PromoSingleBanner } from './PromoSingleBanner';
+import { ProductDealCarousel, DealCarouselProduct } from './ProductDealCarousel';
+import { EcommerceBottomShowcase } from './EcommerceBottomShowcase';
+import { ecommerceData } from '../../data/productsData';
+
+const HIMALAYA_PRODUCTS: DealCarouselProduct[] = [
+  {
+    id: 'him-1',
+    name: 'Himalaya Brightening Vita...',
+    discountAmount: '৳99',
+    unit: 'Per Piece',
+    originalPrice: '৳220',
+    salePrice: '৳121',
+    salePriceNumber: 121,
+    image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=300&q=80',
+    brand: 'Himalaya',
+  },
+  {
+    id: 'him-2',
+    name: 'Himalaya Purifying Neem Face Wash ...',
+    discountAmount: '৳70',
+    unit: 'Per Piece',
+    originalPrice: '৳299',
+    salePrice: '৳229',
+    salePriceNumber: 229,
+    image: 'https://images.unsplash.com/photo-1556228722-d0b71e16447c?auto=format&fit=crop&w=300&q=80',
+    brand: 'Himalaya',
+  },
+  {
+    id: 'him-3',
+    name: 'Himalaya Anti-Dandruff Soothin...',
+    badges: ['B1G1', 'New'],
+    unit: 'Per Piece',
+    salePrice: '৳270',
+    salePriceNumber: 270,
+    image: 'https://images.unsplash.com/photo-1535585209827-a15fcdbc4c2d?auto=format&fit=crop&w=300&q=80',
+    brand: 'Himalaya',
+  },
+  {
+    id: 'him-4',
+    name: 'Himalaya Natural Glow Kesar Cream',
+    discountAmount: '৳45',
+    unit: 'Per Piece',
+    originalPrice: '৳195',
+    salePrice: '৳150',
+    salePriceNumber: 150,
+    image: 'https://images.unsplash.com/photo-1608248597359-009772c91836?auto=format&fit=crop&w=300&q=80',
+    brand: 'Himalaya',
+  },
+  {
+    id: 'him-5',
+    name: 'Himalaya Purifying Neem Scrub 100gm',
+    discountAmount: '৳60',
+    unit: 'Per Piece',
+    originalPrice: '৳260',
+    salePrice: '৳200',
+    salePriceNumber: 200,
+    image: 'https://images.unsplash.com/photo-1571781926291-c477ebfd024b?auto=format&fit=crop&w=300&q=80',
+    brand: 'Himalaya',
+  },
+];
+
+const TRENDING_PRODUCTS: DealCarouselProduct[] = [
+  {
+    id: 'trend-1',
+    name: 'AMA Full Cream Milk Powder 1kg',
+    badges: ['Top Seller'],
+    discountAmount: '৳125',
+    unit: 'Per Piece',
+    originalPrice: '৳870',
+    salePrice: '৳745',
+    salePriceNumber: 745,
+    image: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=300&q=80',
+    brand: 'AMA',
+  },
+  {
+    id: 'trend-2',
+    name: 'Ispahani Mirzapore Bestleaf 400gm (...',
+    badges: ['Most Picked'],
+    discountAmount: '৳10',
+    unit: 'Per Piece',
+    originalPrice: '৳248',
+    salePrice: '৳238',
+    salePriceNumber: 238,
+    image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=300&q=80',
+    brand: 'Ispahani',
+  },
+  {
+    id: 'trend-3',
+    name: 'Seylon Family Blend Tea 400gm',
+    badges: ['Most Picked'],
+    discountAmount: '৳40',
+    unit: 'Per Piece',
+    originalPrice: '৳245',
+    salePrice: '৳205',
+    salePriceNumber: 205,
+    image: 'https://images.unsplash.com/photo-1597481499750-3e6b22637e12?auto=format&fit=crop&w=300&q=80',
+    brand: 'Seylon',
+  },
+  {
+    id: 'trend-4',
+    name: 'Dano Power Full Cream Milk Powder 1kg',
+    badges: ['Top Seller'],
+    discountAmount: '৳50',
+    unit: 'Per Piece',
+    originalPrice: '৳890',
+    salePrice: '৳840',
+    salePriceNumber: 840,
+    image: 'https://images.unsplash.com/photo-1528750997573-59b89d56f4f7?auto=format&fit=crop&w=300&q=80',
+    brand: 'Dano',
+  },
+  {
+    id: 'trend-5',
+    name: 'Teer Fortified Soybean Oil 5L',
+    badges: ['Most Picked'],
+    discountAmount: '৳65',
+    unit: 'Per Piece',
+    originalPrice: '৳860',
+    salePrice: '৳795',
+    salePriceNumber: 795,
+    image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=300&q=80',
+    brand: 'Teer',
+  },
+];
+
+const TODAYS_FEATURED_PRODUCTS: DealCarouselProduct[] = [
+  {
+    id: 'feat-1',
+    name: 'Seylon Family Blend Tea 400gm',
+    discountAmount: '৳40',
+    badges: ['Most Picked'],
+    unit: 'Per Piece',
+    originalPrice: '৳245',
+    salePrice: '৳205',
+    salePriceNumber: 205,
+    image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=300&q=80',
+    brand: 'Seylon',
+  },
+  {
+    id: 'feat-2',
+    name: 'Davidoff Espresso Coffee 90(±)10gm',
+    unit: 'Per Piece',
+    salePrice: '৳1,199',
+    salePriceNumber: 1199,
+    image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=300&q=80',
+    brand: 'Davidoff',
+  },
+  {
+    id: 'feat-3',
+    name: 'Dano Daily Pusti Milk Powder 500g...',
+    discountAmount: '৳20',
+    badges: ['Most Picked'],
+    unit: 'Per Piece',
+    originalPrice: '৳410',
+    salePrice: '৳390',
+    salePriceNumber: 390,
+    image: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=300&q=80',
+    brand: 'Dano',
+  },
+  {
+    id: 'feat-4',
+    name: 'Dabur Pure Honey 500g Glass Jar',
+    discountAmount: '৳90',
+    badges: ['Top Seller'],
+    unit: 'Per Piece',
+    originalPrice: '৳980',
+    salePrice: '৳890',
+    salePriceNumber: 890,
+    image: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=300&q=80',
+    brand: 'Dabur',
+  },
+  {
+    id: 'feat-5',
+    name: 'Horlicks Health Drink Classic Malt 500g',
+    discountAmount: '৳60',
+    badges: ['Most Picked'],
+    unit: 'Per Piece',
+    originalPrice: '৳600',
+    salePrice: '৳540',
+    salePriceNumber: 540,
+    image: 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=300&q=80',
+    brand: 'Horlicks',
+  },
+];
+
+const SPICE_COOKING_PRODUCTS: DealCarouselProduct[] = [
+  {
+    id: 'sp-1',
+    name: 'Radhuni Cumin (Jeera) Powder 100gm',
+    badges: ['Most Picked'],
+    unit: 'Per Piece',
+    salePrice: '৳160',
+    salePriceNumber: 160,
+    image: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=300&q=80',
+    brand: 'Radhuni',
+  },
+  {
+    id: 'sp-2',
+    name: 'ACI Pure Coriander (Dhonia) Powder 200gm',
+    discountAmount: '৳30',
+    badges: ['Most Picked'],
+    unit: 'Per Piece',
+    originalPrice: '৳110',
+    salePrice: '৳80',
+    salePriceNumber: 80,
+    image: 'https://images.unsplash.com/photo-1615485290382-441e4d049cb5?auto=format&fit=crop&w=300&q=80',
+    brand: 'ACI Pure',
+  },
+  {
+    id: 'sp-3',
+    name: 'Radhuni Turmeric (Holud) Powder 200gm',
+    badges: ['Most Picked'],
+    unit: 'Per Piece',
+    salePrice: '৳130',
+    salePriceNumber: 130,
+    image: 'https://images.unsplash.com/photo-1615485500704-8e990f9900f7?auto=format&fit=crop&w=300&q=80',
+    brand: 'Radhuni',
+  },
+  {
+    id: 'sp-4',
+    name: 'Pran Premium Chilli Powder Jar 200gm',
+    discountAmount: '৳25',
+    badges: ['Top Seller'],
+    unit: 'Per Piece',
+    originalPrice: '৳175',
+    salePrice: '৳150',
+    salePriceNumber: 150,
+    image: 'https://images.unsplash.com/photo-1509358271058-acd22cc93898?auto=format&fit=crop&w=300&q=80',
+    brand: 'Pran',
+  },
+  {
+    id: 'sp-5',
+    name: 'Radhuni Meat Curry Masala 100gm',
+    badges: ['Most Picked'],
+    unit: 'Per Piece',
+    salePrice: '৳95',
+    salePriceNumber: 95,
+    image: 'https://images.unsplash.com/photo-1505253758473-96b3015f240a?auto=format&fit=crop&w=300&q=80',
+    brand: 'Radhuni',
+  },
+];
+
+const BODY_SPRAY_PRODUCTS: DealCarouselProduct[] = [
+  {
+    id: 'bs-1',
+    name: 'Ossum Perfumed Body Mist Pleasure 115ml',
+    unit: 'Per Piece',
+    salePrice: '৳699',
+    salePriceNumber: 699,
+    image: 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=300&q=80',
+    brand: 'Ossum',
+  },
+  {
+    id: 'bs-2',
+    name: 'Enchanteur Alluring Body Mist 150ml',
+    discountAmount: '৳51',
+    unit: 'Per Piece',
+    originalPrice: '৳450',
+    salePrice: '৳399',
+    salePriceNumber: 399,
+    image: 'https://images.unsplash.com/photo-1547887537-6158d64c35b3?auto=format&fit=crop&w=300&q=80',
+    brand: 'Enchanteur',
+  },
+  {
+    id: 'bs-3',
+    name: 'Fogg Fine Brazil.Burst Body Spray 150ml',
+    unit: 'Per Piece',
+    salePrice: '৳525',
+    salePriceNumber: 525,
+    image: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=300&q=80',
+    brand: 'Fogg',
+  },
+  {
+    id: 'bs-4',
+    name: 'Wild Stone Code Steel Body Perfume 120ml',
+    discountAmount: '৳70',
+    badges: ['Top Seller'],
+    unit: 'Per Piece',
+    originalPrice: '৳450',
+    salePrice: '৳380',
+    salePriceNumber: 380,
+    image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=300&q=80',
+    brand: 'Wild Stone',
+  },
+  {
+    id: 'bs-5',
+    name: 'Axe Dark Temptation Deodorant Spray 150ml',
+    badges: ['Most Picked'],
+    unit: 'Per Piece',
+    salePrice: '৳420',
+    salePriceNumber: 420,
+    image: 'https://images.unsplash.com/photo-1616949755610-8c9bbc08f138?auto=format&fit=crop&w=300&q=80',
+    brand: 'Axe',
+  },
+];
 import { ShopByCategory } from './ShopByCategory';
 import { SmartElectronics } from './SmartElectronics';
 import { TrendyFashion } from './TrendyFashion';
@@ -136,71 +433,165 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
       {/* 1. Ecommerce Hero Carousel (Only Images from API) */}
       <EcommerceHeroCarousel bannerData={homeData?.banner} homeData={homeData} />
 
-      {/* 3. Flash Deal Live Section */}
+      {/* 2. Favourite Categories 2-Row Horizontal Carousel (Manual swipe, 2.5 cards visible) */}
+      <FavouriteCategoriesCarousel categories={homeData?.categories} />
+
+      {/* 3. Recommended for you Section */}
       <FlashDeal
         items={homeData?.flashDeals?.items}
-        title={isBangla ? homeData?.flashDeals?.titleBn : homeData?.flashDeals?.title}
+        title="Recommended for you"
         countdown={homeData?.flashDeals?.countdown}
       />
 
-      {/* 4. Shop By Category 2x2 Grid Section */}
-      <ShopByCategory
+      {/* 4. Weekday Deals Section (Red Banner, Category Tabs, Countdown Timer, Overlapping Cards) */}
+      <WeekdayDeals
+        homeData={homeData}
         categories={homeData?.categories}
-        title={categoriesTitle}
+        items={homeData?.gadgets || homeData?.flashDeals?.items}
       />
 
-      {/* 5. Smart Electronics & Gadgets Section */}
-      <SmartElectronics
-        items={homeData?.gadgets}
-        title={gadgetTitle}
+      {/* 5. First Single Promo Banner Section from API */}
+      <PromoSingleBanner
+        banner={homeData?.topBanner?.banner1 || (Array.isArray(homeData?.banners) ? homeData.banners[0] : undefined)}
+        height={145}
+        onPress={onExploreDealsPress}
       />
 
-      {/* 6. Trendy Fashion & Apparel Section */}
-      <TrendyFashion
-        items={homeData?.fashion}
-        title={fashionTitle}
-      />
-
-      {/* 7. New Arrivals Section */}
-      <NewArrivals
-        items={homeData?.newArrivals}
-        title={newArrivalsTitle}
-      />
-
-      {/* 8. Flash Sale Banner Section */}
-      <FlashSaleBanner
-        banner={homeData?.topBanner?.banner1}
-        onShopSalePress={onExploreDealsPress}
-      />
-
-      {/* 9. Summer 2025 Promo Collection Banner Section */}
-      <SummerCollectionBanner
-        banner={homeData?.topBanner?.banner2}
-        onShopCollectionPress={onShopCollectionPress}
-      />
-
-      {/* 10. Beauty, Skincare & Cosmetics Section */}
-      <BeautyCosmetics
+      {/* 6. Refresh with Himalaya Section */}
+      <ProductDealCarousel
+        title="Refresh with Himalaya"
+        titleBn="হিমালয়ার সাথে ফ্রেশ থাকুন"
         items={homeData?.beauty}
-        title={beautyTitle}
+        defaultProducts={HIMALAYA_PRODUCTS}
+        seeAllSubCategory="Beauty"
       />
 
-      {/* 11. Best Sellers Vertical Stacked Section */}
-      <BestSellers
+      {/* 7. Hot & Trending Right Now Section */}
+      <ProductDealCarousel
+        title="Hot & Trending Right Now 🔥"
+        titleBn="এই মুহূর্তে ট্রেন্ডিং 🔥"
         items={homeData?.bestSellers}
-        title={bestSellersTitle}
+        defaultProducts={TRENDING_PRODUCTS}
+        seeAllSubCategory="Deals"
       />
 
-      {/* 12. Watches, Sunglasses & Accessories Section */}
-      <WatchesAccessories
-        items={homeData?.accessories}
-        title={accessoriesTitle}
+      {/* 8. Second Single Promo Banner Section from API */}
+      <PromoSingleBanner
+        banner={homeData?.topBanner?.banner2 || homeData?.bottomBanner || (Array.isArray(homeData?.banners) ? homeData.banners[1] : undefined)}
+        localAsset={require('../../../assets/banners/best_deals_banner.png')}
+        height={145}
+        onPress={onExploreDealsPress}
       />
 
-      {/* 13. Home Decor & Cozy Living Section */}
-      <HomeDecor
-        items={homeData?.homeDecoration}
-        title={homeDecorTitle}
+      {/* 9. Next Section 1: Tech & Smart Gadgets (Website API Category) */}
+      <ProductDealCarousel
+        title={sections?.gadgetSection?.title || 'Tech & Smart Gadgets'}
+        titleBn={sections?.gadgetSection?.titleBn || 'স্মার্ট ইলেকট্রনিক্স ও গ্যাজেটস'}
+        items={homeData?.gadgets || ecommerceData.smartElectronics}
+        showDiscountRibbon={false}
+        badgePattern={['Top Seller', 'New', 'Most Picked']}
+        seeAllSubCategory="Gadgets"
+      />
+
+      {/* 10. Next Section 2: Trendy Fashion & Apparel (Website API Category) */}
+      <ProductDealCarousel
+        title={sections?.trendyFashion?.title || 'Trendy Fashion & Apparel'}
+        titleBn={sections?.trendyFashion?.titleBn || 'ট্রেন্ডি ফ্যাশন ও পোশাক'}
+        items={homeData?.fashion || ecommerceData.trendyFashion}
+        showDiscountRibbon={false}
+        badgePattern={['Most Picked', 'Buy & Save', 'Most Picked']}
+        seeAllSubCategory="Fashion"
+      />
+
+      {/* 11. Next Section 3: Watches, Shoes & Bags (Website API Category) */}
+      <ProductDealCarousel
+        title={sections?.accessoriesSection?.title || 'Watches, Shoes & Bags'}
+        titleBn={sections?.accessoriesSection?.titleBn || 'ঘড়ি, জুতো ও ব্যাগ'}
+        items={homeData?.accessories || ecommerceData.watchesAccessories}
+        showDiscountRibbon={false}
+        badgePattern={['Most Picked', 'B2G1', '']}
+        seeAllSubCategory="Accessories"
+      />
+
+      {/* 12. Next Section 4: Trending This Week 🚀 (Website API Category with Discount Ribbons) */}
+      <ProductDealCarousel
+        title="Trending This Week 🚀"
+        titleBn="এই সপ্তাহের ট্রেন্ডিং 🚀"
+        items={homeData?.bestSellers || homeData?.flashDeals?.items || ecommerceData.bestSellers}
+        showDiscountRibbon={true}
+        badgePattern={['Most Picked']}
+        seeAllSubCategory="Deals"
+      />
+
+      {/* 13. Today's Featured Finds Section (Dark Teal/Green Background Showcase) */}
+      <ProductDealCarousel
+        title="Today's Featured Finds"
+        titleBn="আজকের বিশেষ কালেকশন"
+        items={homeData?.todaysFeatured || (Array.isArray(homeData?.flashDeals?.items) ? homeData.flashDeals.items.slice(0, 8) : undefined)}
+        defaultProducts={TODAYS_FEATURED_PRODUCTS}
+        containerBgColor="#0D3B34"
+        titleColor="#FFFFFF"
+        showDiscountRibbon={true}
+        seeAllSubCategory="Deals"
+      />
+
+      {/* 14. ✨ Spice Up Your Cooking Game Section */}
+      <ProductDealCarousel
+        title="✨ Spice Up Your Cooking Game"
+        titleBn="✨ রান্নার সেরা মশলা কালেকশন"
+        items={homeData?.spices || homeData?.dailyEssentials}
+        defaultProducts={SPICE_COOKING_PRODUCTS}
+        showDiscountRibbon={true}
+        seeAllSubCategory="Cooking"
+      />
+
+      {/* 15. Body Spray & Perfume Section */}
+      <ProductDealCarousel
+        title="Body Spray & Perfume"
+        titleBn="বডি স্প্রে ও পারফিউম"
+        items={homeData?.fragrance || homeData?.beauty}
+        defaultProducts={BODY_SPRAY_PRODUCTS}
+        showDiscountRibbon={true}
+        seeAllSubCategory="Beauty"
+      />
+
+      {/* 16. Happy Hour Section (Red Banner, Real API Category Tabs, Countdown, Overlapping Cards) */}
+      <WeekdayDeals
+        title={isBangla ? 'হ্যাপি আওয়ার!!!' : 'Happy Hour!!!'}
+        hideDays={true}
+        initialCountdown={{ days: 0, hours: 13, minutes: 10, seconds: 34 }}
+        defaultCategoryId="home-decor"
+        reverseCategories={true}
+        showCardBadge={false}
+        homeData={homeData}
+        categories={homeData?.categories}
+        items={homeData?.homeDecoration || homeData?.flashDeals?.items}
+      />
+
+      {/* 17. Highlighted Ecommerce Picks Strip (Soft Cyan-Blue Gradient Band) */}
+      <ProductDealCarousel
+        hideHeader={true}
+        containerGradientColors={
+          isDarkMode
+            ? ['#0F2933', '#133845', '#0B1F28']
+            : ['#F4FCFF', '#DCF6FE', '#A6E5FA']
+        }
+        items={
+          homeData?.newArrivals && homeData.newArrivals.length > 0
+            ? homeData.newArrivals
+            : homeData?.homeDecoration && homeData.homeDecoration.length > 0
+            ? homeData.homeDecoration
+            : ecommerceData.newArrivals
+        }
+        showDiscountRibbon={true}
+        badgePattern={['Most Picked']}
+        seeAllSubCategory="NewArrivals"
+      />
+
+      {/* 18. Bottom Showcase: Green Essentials Banner, 2-Column Category Cards, Brand Logos Strip & Trust Badges */}
+      <EcommerceBottomShowcase
+        homeData={homeData}
+        onShopNowPress={onShopCollectionPress}
       />
     </View>
   );

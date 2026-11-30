@@ -119,6 +119,16 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
         }}
       />
 
+      {/* 5. Special 24h Advance Pre-Order Platters (moved up after offers) */}
+      <FoodPreOrderPlatters
+        platters={foodFeed?.preorderDishes}
+        suggestedProducts={
+          foodFeed?.specialDishes || foodFeed?.kacchiDishes || foodFeed?.dessertDishes
+        }
+        onPreOrderPress={handleAddToCart}
+        onViewAllPress={() => handleFoodCategoryClick('Pre-Order Platters')}
+      />
+
       {/* 6. Popular Kitchens & Restaurants (From GET /api/ecommerce/food/restaurants) */}
       <FoodPopularKitchens
         restaurants={foodFeed?.restaurants}
@@ -131,13 +141,6 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
         dishes={foodFeed?.specialDishes}
         onAddToCart={handleAddToCart}
         onViewAllPress={() => handleFoodCategoryClick()}
-      />
-
-      {/* 8. Special 24h Advance Pre-Order Platters */}
-      <FoodPreOrderPlatters
-        platters={foodFeed?.preorderDishes}
-        onPreOrderPress={handleAddToCart}
-        onViewAllPress={() => handleFoodCategoryClick('Pre-Order Platters')}
       />
 
       {/* 9. Authentic Kacchi, Biryani & Mughlai Platters */}

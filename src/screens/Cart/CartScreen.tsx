@@ -6,7 +6,9 @@ import {
   Image,
   Alert,
   Platform,
+  Animated,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
@@ -14,7 +16,12 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
 import { useUser } from '../../context/UserContext';
 import { useMenuDrawer } from '../../context/MenuDrawerContext';
-import { Header } from '../../components/common/Header/Header';
+import {
+  EcommerceStickyCategoryBar,
+  STICKY_CATEGORY_BAR_HEIGHT,
+  useStickyCategoryScroll,
+  stickyBarSharedStyles,
+} from '../../components/Ecommerce/EcommerceStickyCategoryBar';
 import { EmptyBagCard } from '../../components/common/EmptyBagCard';
 import { EmptyCartIllustration } from '../../components/common/EmptyCartIllustration';
 import { cartStore, CartItem } from '../../store/cartStore';
@@ -24,11 +31,20 @@ import { resolveImageUrl } from '../../api/config';
 
 export const CartScreen: React.FC = () => {
   const navigation = useNavigation<any>();
-  const { isDarkMode } = useTheme();
+  const { theme, isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
-  const { activeCategoryColor } = useCategory();
+  const { activeCategoryColor, setActiveCategory } = useCategory();
   const { isLoggedIn } = useUser();
   const { openMenuDrawer } = useMenuDrawer();
+  const { menuTranslateY, resetStickyMenu, handleStickyScroll } = useStickyCategoryScroll();
+
+  const handleTopCategorySelect = (catId: string) => {
+    resetStickyMenu();
+    setActiveCategory(catId);
+    try {
+      navigation.navigate('HomeTab');
+    } catch (e) {}
+  };
 
   const [cartItems, setCartItems] = useState<CartItem[]>(cartStore.getItems());
   const [appliedDiscount, setAppliedDiscount] = useState<number>(0);
@@ -120,7 +136,8 @@ export const CartScreen: React.FC = () => {
         style={{ backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC' }}
         className="flex-1"
       >
-        <Header />
+        <SafeAreaView edges={['top']} style={{ backgroundColor: theme.background }} />
+        <EcommerceStickyCategoryBar onSelectCategory={handleTopCategorySelect} />
 
         <View className="flex-1 items-center justify-center px-8 -mt-6">
           {/* 1. Compact SVG Illustration */}
@@ -183,17 +200,31 @@ export const CartScreen: React.FC = () => {
       style={{ backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC' }}
       className="flex-1"
     >
-      {/* 1. Global Header Bar */}
-      <Header />
+      <SafeAreaView edges={['top']} style={{ backgroundColor: theme.background, zIndex: 60 }} />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: 16,
-          paddingTop: 12,
-          paddingBottom: Platform.OS === 'ios' ? 220 : 200,
-        }}
-      >
+      <View style={stickyBarSharedStyles.contentWrapper}>
+        <Animated.View
+          style={[
+            stickyBarSharedStyles.stickyWrapper,
+            { transform: [{ translateY: menuTranslateY }] },
+          ]}
+        >
+          <EcommerceStickyCategoryBar onSelectCategory={handleTopCategorySelect} />
+        </Animated.View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          onScroll={(e) => {
+            const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+            handleStickyScroll(contentOffset.y, layoutMeasurement.height, contentSize?.height);
+          }}
+          scrollEventThrottle={16}
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingTop: STICKY_CATEGORY_BAR_HEIGHT + 12,
+            paddingBottom: Platform.OS === 'ios' ? 220 : 200,
+          }}
+        >
         {/* 2. Top Title & Header Row */}
         <View className="flex-row items-center justify-between mb-4">
           <View className="flex-row items-center gap-2">
@@ -238,10 +269,8 @@ export const CartScreen: React.FC = () => {
 
         {/* 4. Category Grouped Items Card */}
             <View
-              className={`p-3.5 rounded-2xl border mb-4 shadow-sm ${
-                isDarkMode
-                  ? 'bg-slate-900/90 border-slate-800'
-                  : 'bg-white/95 border-slate-200/80'
+              className={`p-3.5 rounded-2xl mb-4 ${
+                isDarkMode ? 'bg-slate-900' : 'bg-white'
               }`}
             >
               {/* Group Header */}
@@ -274,18 +303,14 @@ export const CartScreen: React.FC = () => {
                   return (
                     <View
                       key={item.id}
-                      className={`flex-row items-center p-3 rounded-2xl border ${
-                        isDarkMode
-                          ? 'bg-slate-950/60 border-slate-800/80'
-                          : 'bg-slate-50/70 border-slate-100'
+                      className={`flex-row items-center p-3 rounded-2xl ${
+                        isDarkMode ? 'bg-slate-900' : 'bg-white'
                       }`}
                     >
                       {/* Product Thumbnail */}
                       <View
-                        className={`w-16 h-16 rounded-xl overflow-hidden relative mr-3 border items-center justify-center ${
-                          isDarkMode
-                            ? 'bg-slate-800 border-slate-700/60'
-                            : 'bg-white border-slate-200/60'
+                        className={`w-16 h-16 rounded-xl overflow-hidden relative mr-3 items-center justify-center ${
+                          isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
                         }`}
                       >
                         {item.image ? (
@@ -365,10 +390,8 @@ export const CartScreen: React.FC = () => {
 
                           {/* Stepper Quantity Control */}
                           <View
-                            className={`flex-row items-center rounded-xl h-7 px-1.5 gap-1.5 border shadow-sm ${
-                              isDarkMode
-                                ? 'bg-slate-800 border-slate-700'
-                                : 'bg-white border-slate-200'
+                            className={`flex-row items-center rounded-xl h-7 px-1.5 gap-1.5 ${
+                              isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
                             }`}
                           >
                             <TouchableOpacity
@@ -417,10 +440,8 @@ export const CartScreen: React.FC = () => {
 
             {/* 5. ORDER SUMMARY Card */}
             <View
-              className={`p-4 rounded-2xl border mb-4 shadow-sm ${
-                isDarkMode
-                  ? 'bg-slate-900 border-slate-800'
-                  : 'bg-white border-slate-200/80 shadow-slate-200/50'
+              className={`p-4 rounded-2xl mb-4 ${
+                isDarkMode ? 'bg-slate-900' : 'bg-white'
               }`}
             >
               <Text className="text-xs font-black text-slate-400 uppercase tracking-wider mb-3">
@@ -491,7 +512,8 @@ export const CartScreen: React.FC = () => {
                 </Text>
               </View>
             </View>
-      </ScrollView>
+        </ScrollView>
+      </View>
 
       {/* 6. Sticky Bottom Checkout Bar */}
       {cartItems.length > 0 && (
@@ -499,10 +521,8 @@ export const CartScreen: React.FC = () => {
           style={{
             bottom: Platform.OS === 'ios' ? 98 : 90,
           }}
-          className={`absolute left-3 right-3 rounded-2xl flex-row items-center justify-between px-4 py-3 border shadow-xl z-50 ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800 shadow-black/50'
-              : 'bg-white border-slate-200/80 shadow-slate-900/10'
+          className={`absolute left-3 right-3 rounded-2xl flex-row items-center justify-between px-4 py-3 z-50 ${
+            isDarkMode ? 'bg-slate-900' : 'bg-white'
           }`}
         >
           <View className="flex-1 mr-2">
@@ -519,9 +539,8 @@ export const CartScreen: React.FC = () => {
             onPress={handleCheckout}
             style={{
               backgroundColor: activeCategoryColor,
-              shadowColor: activeCategoryColor,
             }}
-            className="flex-row items-center gap-2 px-5 py-3 rounded-xl shadow-md active:scale-95"
+            className="flex-row items-center gap-2 px-5 py-3 rounded-xl active:scale-95"
           >
             <Text className="text-xs font-black text-white">{t('checkoutBtn')}</Text>
             <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />

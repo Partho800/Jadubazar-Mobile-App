@@ -441,32 +441,6 @@ export const ProductDetailView: React.FC = () => {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      {/* 1. Top Breadcrumbs Bar (Home / Products / Category / ProductTitle) */}
-      <View className="px-4 py-3 flex-row items-center">
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={closeProductDetails}
-          className="flex-row items-center gap-1.5 flex-1"
-        >
-          <Ionicons name="arrow-back" size={18} color={isDarkMode ? '#F8FAFC' : '#0F172A'} />
-          <Text
-            className={`text-xs font-bold ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
-            numberOfLines={1}
-          >
-            Back / {categoryName} /{' '}
-            <Text
-              className={`font-black text-xs ${
-                isDarkMode ? 'text-slate-100' : 'text-slate-900'
-              }`}
-            >
-              {productTitle}
-            </Text>
-          </Text>
-        </TouchableOpacity>
-      </View>
-
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ padding: 16, paddingBottom: 24 }}

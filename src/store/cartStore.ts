@@ -17,6 +17,7 @@ export interface CartItem {
   prescriptionRequired?: boolean;
   requiresPrescription?: boolean;
   isRx?: boolean;
+  isPreOrder?: boolean;
   specifications?: any;
 }
 
@@ -76,7 +77,14 @@ class CartStore {
     const existingIndex = this.items.findIndex((i) => i.id === item.id);
     if (existingIndex > -1) {
       this.items = this.items.map((i, idx) =>
-        idx === existingIndex ? { ...i, quantity: i.quantity + 1 } : i
+        idx === existingIndex
+          ? {
+              ...i,
+              quantity: i.quantity + 1,
+              isPreOrder: item.isPreOrder ?? i.isPreOrder,
+              category: item.category ?? i.category,
+            }
+          : i
       );
     } else {
       this.items = [...this.items, { ...item, quantity: 1 }];

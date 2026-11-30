@@ -12,6 +12,8 @@ import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useCategory } from '../context/CategoryContext';
 import { useMenuDrawer } from '../context/MenuDrawerContext';
+import { useProduct } from '../context/ProductContext';
+import { useService } from '../context/ServiceContext';
 import { AppText as Text } from '../components/common/AppText';
 import { cartStore } from '../store/cartStore';
 
@@ -22,16 +24,34 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
-  const { activeCategoryColor, openCategorySheet } = useCategory();
-  const { isMenuDrawerOpen, openMenuDrawer } = useMenuDrawer();
+  const { activeCategoryColor, isCategorySheetOpen, openCategorySheet, closeCategorySheet } = useCategory();
+  const { isMenuDrawerOpen, openMenuDrawer, closeMenuDrawer } = useMenuDrawer();
+  const { closeProductDetails } = useProduct();
+  const { closeServiceDetails } = useService();
   const [cartCount, setCartCount] = useState(cartStore.getTotalCount());
 
   // Animation values for Pop / Hop bounce when adding items to cart
   const badgeScale = useRef(new Animated.Value(1)).current;
   const badgeY = useRef(new Animated.Value(0)).current;
 
-  // Scale animation for center button on press
-  const centerScale = useRef(new Animated.Value(1)).current;
+  // Scale animation for active floating circular button
+  const activeScale = useRef(new Animated.Value(1)).current;
+
+  const activeKey = isMenuDrawerOpen
+    ? 'MenuTab'
+    : isCategorySheetOpen
+    ? 'CategoriesTab'
+    : state.routes[state.index]?.name;
+
+  useEffect(() => {
+    activeScale.setValue(0.86);
+    Animated.spring(activeScale, {
+      toValue: 1,
+      useNativeDriver: true,
+      friction: 5,
+      tension: 150,
+    }).start();
+  }, [activeKey, activeScale]);
 
   useEffect(() => {
     return cartStore.subscribe(() => {
@@ -59,16 +79,16 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
     });
   }, [badgeScale, badgeY]);
 
-  const handleCenterPressIn = () => {
-    Animated.spring(centerScale, {
+  const handleActivePressIn = () => {
+    Animated.spring(activeScale, {
       toValue: 0.92,
       useNativeDriver: true,
       friction: 4,
     }).start();
   };
 
-  const handleCenterPressOut = () => {
-    Animated.spring(centerScale, {
+  const handleActivePressOut = () => {
+    Animated.spring(activeScale, {
       toValue: 1,
       useNativeDriver: true,
       friction: 4,
@@ -81,6 +101,8 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
         return isBangla ? 'হোম' : 'Home';
       case 'SearchTab':
         return isBangla ? 'সার্চ' : 'Explore';
+      case 'CategoriesTab':
+        return isBangla ? 'ক্যাটাগরি' : 'Category';
       case 'CartTab':
         return isBangla ? 'কার্ট' : 'Cart';
       case 'MenuTab':
@@ -96,6 +118,8 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
         return focused ? 'home' : 'home-outline';
       case 'SearchTab':
         return focused ? 'search' : 'search-outline';
+      case 'CategoriesTab':
+        return focused ? 'grid' : 'grid-outline';
       case 'CartTab':
         return focused ? 'bag-handle' : 'bag-handle-outline';
       case 'MenuTab':
@@ -122,9 +146,13 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
           const { options } = descriptors[route.key];
           const currentActiveRoute = state.routes[state.index];
           const isMenuTab = route.name === 'MenuTab';
-          const isFocused = isMenuTab ? isMenuDrawerOpen : currentActiveRoute?.key === route.key;
           const isCenterTab = route.name === 'CategoriesTab';
           const isCartTab = route.name === 'CartTab';
+          const isFocused = isMenuTab
+            ? isMenuDrawerOpen
+            : isCenterTab
+            ? isCategorySheetOpen || (!isMenuDrawerOpen && currentActiveRoute?.key === route.key)
+            : !isMenuDrawerOpen && !isCategorySheetOpen && currentActiveRoute?.key === route.key;
 
           const label =
             options.tabBarLabel !== undefined
@@ -141,6 +169,15 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
 
             if (route.name === 'MenuTab') {
               openMenuDrawer();
+              return;
+            }
+
+            if (route.name === 'HomeTab') {
+              closeProductDetails();
+              closeServiceDetails();
+              closeCategorySheet();
+              closeMenuDrawer();
+              navigation.navigate('HomeTab');
               return;
             }
 
@@ -162,46 +199,69 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
             });
           };
 
-          // 1. Center Tab: Elevated Circular Floating Button matching Image 1
-          if (isCenterTab) {
+          const cartBadgeView =
+            isCartTab && cartCount > 0 ? (
+              <Animated.View
+                style={[
+                  styles.cartBadge,
+                  isFocused ? styles.activeCircleBadgePos : null,
+                  {
+                    borderColor: isDarkMode ? '#0F172A' : '#FFFFFF',
+                    backgroundColor:
+                      activeCategoryColor === '#EF4444' ? '#E11D48' : '#EF4444',
+                    transform: [{ scale: badgeScale }, { translateY: badgeY }],
+                  },
+                ]}
+              >
+                <Text style={styles.badgeText}>{cartCount}</Text>
+              </Animated.View>
+            ) : null;
+
+          // Whichever tab is currently active renders as the elevated circular floating button
+          if (isFocused) {
             return (
               <TouchableOpacity
                 key={route.key}
                 accessibilityRole="button"
-                accessibilityState={isFocused ? { selected: true } : {}}
-                accessibilityLabel={options.tabBarAccessibilityLabel || 'Categories'}
+                accessibilityState={{ selected: true }}
+                accessibilityLabel={options.tabBarAccessibilityLabel || getTranslatedLabel(route.name, label)}
                 testID={(options as any).tabBarTestID}
                 onPress={onPress}
                 onLongPress={onLongPress}
-                onPressIn={handleCenterPressIn}
-                onPressOut={handleCenterPressOut}
+                onPressIn={handleActivePressIn}
+                onPressOut={handleActivePressOut}
                 activeOpacity={0.9}
-                hitSlop={{ top: 20, bottom: 10, left: 12, right: 12 }}
-                style={styles.centerTabItem}
+                hitSlop={{ top: 20, bottom: 10, left: 8, right: 8 }}
+                style={styles.activeTabItem}
               >
                 <Animated.View
                   style={[
-                    styles.centerCircle,
+                    styles.activeCircle,
                     {
                       backgroundColor: activeCategoryColor,
                       shadowColor: activeCategoryColor,
                       borderColor: isDarkMode ? '#0F172A' : '#FFFFFF',
-                      transform: [{ scale: centerScale }],
+                      transform: [{ scale: activeScale }],
                     },
                   ]}
                 >
-                  <Ionicons name="grid" size={24} color="#FFFFFF" />
+                  <Ionicons
+                    name={getIconName(route.name, true)}
+                    size={24}
+                    color="#FFFFFF"
+                  />
+                  {cartBadgeView}
                 </Animated.View>
               </TouchableOpacity>
             );
           }
 
-          // 2. Regular Symmetrical Tabs (Home, Search, Cart, Menu)
+          // All inactive tabs (including center CategoriesTab by default) render as symmetrical items
           return (
             <TouchableOpacity
               key={route.key}
               accessibilityRole="button"
-              accessibilityState={isFocused ? { selected: true } : {}}
+              accessibilityState={{}}
               accessibilityLabel={options.tabBarAccessibilityLabel}
               testID={(options as any).tabBarTestID}
               onPress={onPress}
@@ -211,36 +271,11 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
             >
               <View style={styles.iconContainer}>
                 <Ionicons
-                  name={getIconName(route.name, isFocused)}
+                  name={getIconName(route.name, false)}
                   size={22}
-                  color={
-                    isFocused
-                      ? activeCategoryColor
-                      : isDarkMode
-                      ? '#94A3B8'
-                      : '#64748B'
-                  }
+                  color={isDarkMode ? '#94A3B8' : '#64748B'}
                 />
-
-                {/* Cart Item Badge with Hop / Bounce animation */}
-                {isCartTab && cartCount > 0 && (
-                  <Animated.View
-                    style={[
-                      styles.cartBadge,
-                      {
-                        borderColor: isDarkMode ? '#0F172A' : '#FFFFFF',
-                        backgroundColor:
-                          activeCategoryColor === '#EF4444' ? '#E11D48' : '#EF4444',
-                        transform: [
-                          { scale: badgeScale },
-                          { translateY: badgeY },
-                        ],
-                      },
-                    ]}
-                  >
-                    <Text style={styles.badgeText}>{cartCount}</Text>
-                  </Animated.View>
-                )}
+                {cartBadgeView}
               </View>
 
               <Text
@@ -248,29 +283,15 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
                 style={[
                   styles.tabLabel,
                   {
-                    color: isFocused
-                      ? activeCategoryColor
-                      : isDarkMode
-                      ? '#94A3B8'
-                      : '#64748B',
-                    fontWeight: isFocused ? '800' : '600',
+                    color: isDarkMode ? '#94A3B8' : '#64748B',
+                    fontWeight: '600',
                   },
                 ]}
               >
                 {getTranslatedLabel(route.name, label)}
               </Text>
 
-              {/* Elegant Active Indicator Pill Dot */}
-              {isFocused ? (
-                <View
-                  style={[
-                    styles.activeIndicator,
-                    { backgroundColor: activeCategoryColor },
-                  ]}
-                />
-              ) : (
-                <View style={styles.inactiveIndicator} />
-              )}
+              <View style={styles.inactiveIndicator} />
             </TouchableOpacity>
           );
         })}
@@ -333,26 +354,20 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     letterSpacing: 0.15,
   },
-  activeIndicator: {
-    width: 12,
-    height: 3,
-    borderRadius: 1.5,
-    marginTop: 3,
-  },
   inactiveIndicator: {
     width: 12,
     height: 3,
     marginTop: 3,
     backgroundColor: 'transparent',
   },
-  centerTabItem: {
-    width: 66,
+  activeTabItem: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     height: 64,
     zIndex: 30,
   },
-  centerCircle: {
+  activeCircle: {
     width: 58,
     height: 58,
     borderRadius: 29,
@@ -360,10 +375,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: -26,
     borderWidth: 4,
+    position: 'relative',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.45,
     shadowRadius: 10,
     elevation: 14,
+  },
+  activeCircleBadgePos: {
+    top: -2,
+    right: -2,
   },
   cartBadge: {
     position: 'absolute',

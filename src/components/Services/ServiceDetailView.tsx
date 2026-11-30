@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { View, Image, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { View, Image, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { rootNavigate } from '../../navigation/navigationRef';
@@ -10,28 +10,23 @@ import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
 import { useGetServiceSlotsQuery } from '../../api/rtk/servicesApi';
 import { resolveImageUrl } from '../../api/config';
-import { DefaultUserAvatar } from '../common/DefaultUserAvatar';
 
 export const ServiceDetailView: React.FC = () => {
   const { isDarkMode } = useTheme();
-  const { t, isBangla } = useLanguage();
+  const { isBangla } = useLanguage();
   const { selectedService, closeServiceDetails } = useService();
 
-  // Booking Interactive State
   const [selectedDateIndex, setSelectedDateIndex] = useState<number>(0);
   const [selectedTimeIndex, setSelectedTimeIndex] = useState<number>(0);
-  const [faqExpanded, setFaqExpanded] = useState<boolean>(false);
+  const [expandedFaqIndex, setExpandedFaqIndex] = useState<number | null>(0);
 
-  // Dynamically generate upcoming 4 booking dates starting from today
   const dateOptions = useMemo(() => {
     const list = [];
     const now = new Date();
     const monthNamesEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const monthNamesBn = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
-    const dayNamesEn = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const dayNamesBn = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
-    const dayShortEn = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-    const dayShortBn = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
+    const dayNamesEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const dayNamesBn = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
 
     for (let i = 0; i < 4; i++) {
       const d = new Date(now);
@@ -52,15 +47,9 @@ export const ServiceDetailView: React.FC = () => {
 
       const formattedMonth = isBangla ? monthNamesBn[monthIdx] : monthNamesEn[monthIdx];
       const formattedDate = `${formattedMonth} ${dateNum}`;
-      const dayShort = isBangla ? dayShortBn[dayIdx] : dayShortEn[dayIdx];
       const isoDate = `${d.getFullYear()}-${String(monthIdx + 1).padStart(2, '0')}-${String(dateNum).padStart(2, '0')}`;
 
-      list.push({
-        label,
-        date: formattedDate,
-        dayShort,
-        isoDate,
-      });
+      list.push({ label, date: formattedDate, isoDate });
     }
     return list;
   }, [isBangla]);
@@ -75,7 +64,12 @@ export const ServiceDetailView: React.FC = () => {
   );
 
   const timeSlots = useMemo(() => {
-    const DEFAULT_TIME_SLOTS: { id: string; label: string; icon: keyof typeof Ionicons.glyphMap; available?: boolean }[] = [
+    const DEFAULT_TIME_SLOTS: {
+      id: string;
+      label: string;
+      icon: keyof typeof Ionicons.glyphMap;
+      available?: boolean;
+    }[] = [
       { id: 'slot-1', label: '09:00 AM – 12:00 PM', icon: 'sunny-outline' },
       { id: 'slot-2', label: '12:00 PM – 03:00 PM', icon: 'partly-sunny-outline' },
       { id: 'slot-3', label: '03:00 PM – 06:00 PM', icon: 'cloudy-outline' },
@@ -86,18 +80,16 @@ export const ServiceDetailView: React.FC = () => {
       return slotsData.slots.map((slot: any, idx: number) => {
         const slotLabel = String(slot.label || slot.time || `Slot ${idx + 1}`);
         let icon: keyof typeof Ionicons.glyphMap = 'time-outline';
-
         const lower = slotLabel.toLowerCase();
-        if (lower.includes('morning') || lower.includes('am') || lower.includes('09:') || lower.includes('10:') || lower.includes('11:')) {
+        if (lower.includes('morning') || lower.includes('am') || lower.includes('09:') || lower.includes('10:')) {
           icon = 'sunny-outline';
         } else if (lower.includes('noon') || lower.includes('12:') || lower.includes('01:') || lower.includes('02:')) {
           icon = 'partly-sunny-outline';
-        } else if (lower.includes('afternoon') || lower.includes('03:') || lower.includes('04:') || lower.includes('05:')) {
+        } else if (lower.includes('afternoon') || lower.includes('03:') || lower.includes('04:')) {
           icon = 'cloudy-outline';
-        } else if (lower.includes('evening') || lower.includes('night') || lower.includes('06:') || lower.includes('07:') || lower.includes('08:') || lower.includes('pm')) {
+        } else if (lower.includes('evening') || lower.includes('night') || lower.includes('pm')) {
           icon = 'moon-outline';
         }
-
         return {
           id: slot.id || `slot-${idx}`,
           label: slotLabel,
@@ -116,13 +108,15 @@ export const ServiceDetailView: React.FC = () => {
     }
   }, [timeSlots.length, selectedTimeIndex]);
 
-  const handleBookService = () => {
-    if (!selectedService) return;
-    const rawPrice = selectedService.price;
-    const numericPrice = typeof rawPrice === 'number'
+  if (!selectedService) return null;
+
+  const rawPrice = selectedService.price;
+  const numericPrice =
+    typeof rawPrice === 'number'
       ? rawPrice
       : parseFloat(String(rawPrice || 0).replace(/[^0-9.]/g, '')) || 500;
 
+  const handleBookAndCheckout = () => {
     const chosenDate = dateOptions[selectedDateIndex] || dateOptions[0];
     const chosenSlot = timeSlots[selectedTimeIndex] || timeSlots[0];
 
@@ -145,850 +139,471 @@ export const ServiceDetailView: React.FC = () => {
     rootNavigate('CheckoutTab');
   };
 
-  if (!selectedService) return null;
+  const whatsIncluded = isBangla
+    ? [
+        'দক্ষ ও ভেরিফাইড টেকনিশিয়ান দ্বারা সার্ভিস',
+        'সঠিক সময়ে ডোরস্টেপ সার্ভিস ও ইন্সপেকশন',
+        '৭ দিনের সার্ভিস ওয়ারেন্টি ও মানি-ব্যাক গ্যারান্টি',
+        'স্বচ্ছ মূল্য — কোনো হিডেন চার্জ নেই',
+      ]
+    : [
+        'Verified & background-checked professionals',
+        'On-time doorstep inspection & service delivery',
+        '7-Day service warranty & quality guarantee',
+        'Transparent pricing with zero hidden charges',
+      ];
 
-  const breadcrumbs = selectedService.breadcrumb || [
-    'HOME',
-    'SERVICES',
-    selectedService.categoryTag || 'OTHER',
-    selectedService.title.split(' ')[0].toUpperCase(),
-  ];
+  const faqs = isBangla
+    ? [
+        {
+          q: 'সার্ভিস চার্জে কি যন্ত্রাংশের দাম অন্তর্ভুক্ত?',
+          a: 'প্রাথমিক সার্ভিস ও ইন্সপেকশন চার্জ এখানে দেওয়া আছে। কোনো পার্টস পরিবর্তনের প্রয়োজন হলে আপনার অনুমতি নিয়ে আলাদা বিল করা হবে।',
+        },
+        {
+          q: 'আমি কি বুকিংয়ের সময় পরিবর্তন করতে পারব?',
+          a: 'হ্যাঁ, সার্ভিস শুরুর কমপক্ষে ২ ঘণ্টা আগে সাপোর্ট টিমের সাথে যোগাযোগ করে সময় পরিবর্তন করতে পারবেন।',
+        },
+      ]
+    : [
+        {
+          q: 'Are spare parts included in the starting price?',
+          a: 'The listed price covers standard inspection and service labor. Any required replacement parts are billed transparently after your approval.',
+        },
+        {
+          q: 'Can I reschedule my service slot?',
+          a: 'Yes, you can reschedule free of charge up to 2 hours before the scheduled arrival time.',
+        },
+      ];
 
-  const whatsIncluded = [
-    'Home collection & doorstep delivery within 48 Hours',
-    'Hygienic wash & softeners treatment',
-    'Wrinkle-free steam iron',
-    'Up to 10 pieces of clothes per bundle',
-  ];
+  const imageUri = resolveImageUrl(selectedService.imageUrl);
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 24, paddingBottom: 40 }}>
-      {/* 1. Breadcrumb Path Row */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-2 flex-row items-center flex-wrap gap-1">
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={closeServiceDetails}
-          className="flex-row items-center gap-1 mr-3 py-1 px-2 rounded-lg bg-slate-100 dark:bg-slate-800"
-        >
-          <Ionicons name="arrow-back" size={16} color={isDarkMode ? '#F8FAFC' : '#0F172A'} />
-          <Text className="text-xs font-black text-slate-800 dark:text-slate-100">Back</Text>
-        </TouchableOpacity>
-
-        {breadcrumbs.map((crumb, idx) => (
-          <React.Fragment key={idx}>
-            {idx > 0 && (
-              <Text className="text-xs font-black text-slate-300 dark:text-slate-700 mx-1">
-                /
-              </Text>
-            )}
-            <Text className="text-xs font-black tracking-wider text-[#0F172A] dark:text-indigo-400 uppercase">
-              {crumb}
-            </Text>
-          </React.Fragment>
-        ))}
-      </View>
-
-      {/* Horizontal Divider Line */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-6">
-        <View className="w-full h-[2px] bg-[#0F172A] dark:bg-slate-700" />
-      </View>
-
-      {/* 2. Main Service Hero Image */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-6">
-        <View
-          style={{ width: '100%', height: 360, minHeight: 260 }}
-          className="rounded-3xl overflow-hidden shadow-sm border border-slate-100 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 relative"
-        >
-          {selectedService.imageUrl ? (
+    <View
+      style={{
+        width: '100%',
+        backgroundColor: isDarkMode ? '#020617' : '#FFFFFF',
+      }}
+      className="pb-28"
+    >
+      {/* 1. Modern Edge-to-Edge Hero Banner */}
+      <View style={{ width: '100%', height: 240, position: 'relative' }}>
+          {imageUri ? (
             <Image
-              source={{
-                uri: resolveImageUrl(selectedService.imageUrl),
-              }}
-              style={{ width: '100%', height: '100%', minHeight: 260 }}
+              source={{ uri: imageUri }}
+              style={{ width: '100%', height: '100%' }}
               resizeMode="cover"
             />
           ) : (
-            <View className="w-full h-[260px] items-center justify-center bg-slate-100 dark:bg-slate-800">
-              <Ionicons name="construct-outline" size={48} color={isDarkMode ? '#64748B' : '#94A3B8'} />
-            </View>
+            <LinearGradient
+              colors={['#4F46E5', '#7C3AED']}
+              style={{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Ionicons name="construct-outline" size={56} color="#FFFFFF" />
+            </LinearGradient>
           )}
-        </View>
-      </View>
 
-      {/* 3. Badges Row */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-4 flex-row items-center flex-wrap gap-2.5">
-        {/* Category Badge */}
-        <View
-          className={`px-4 py-1.5 rounded-full border ${
-            isDarkMode
-              ? 'bg-indigo-950/80 border-indigo-800'
-              : 'bg-indigo-50 border-indigo-100/60'
-          }`}
-        >
-          <Text className="text-indigo-600 dark:text-indigo-300 font-extrabold text-xs uppercase tracking-wider">
-            {selectedService.categoryTag}
-          </Text>
-        </View>
-
-        {/* Rating Badge */}
-        <View
-          className={`px-4 py-1.5 rounded-full border flex-row items-center gap-1.5 ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-slate-50 border-slate-200/60'
-          }`}
-        >
-          <Ionicons name="star" size={15} color="#EAB308" />
-          <Text
-            className={`text-xs font-black ${
-              isDarkMode ? 'text-slate-100' : 'text-[#0F172A]'
-            }`}
-          >
-            {selectedService.rating}{' '}
-            <Text className="font-bold text-slate-500 dark:text-slate-400">
-              ({selectedService.reviewsCount || 95} reviews)
-            </Text>
-          </Text>
-        </View>
-
-        {/* Duration Badge */}
-        <View
-          className={`px-4 py-1.5 rounded-full border flex-row items-center gap-1.5 ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-slate-50 border-slate-200/60'
-          }`}
-        >
-          <Ionicons
-            name="time-outline"
-            size={15}
-            color={isDarkMode ? '#CBD5E1' : '#64748B'}
+          <LinearGradient
+            colors={['rgba(15,23,42,0.55)', 'transparent', 'rgba(15,23,42,0.75)']}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
           />
-          <Text
-            className={`text-xs font-bold ${
-              isDarkMode ? 'text-slate-300' : 'text-slate-700'
-            }`}
+
+          {/* Floating Back Button */}
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={closeServiceDetails}
+            style={{
+              position: 'absolute',
+              top: 14,
+              left: 14,
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: 'rgba(15, 23, 42, 0.7)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.25)',
+            }}
           >
-            Duration: {selectedService.duration}
-          </Text>
+            <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+
+          {/* Bottom Overlay Pills */}
+          <View
+            style={{ position: 'absolute', bottom: 26, left: 16, right: 16 }}
+            className="flex-row items-center justify-between"
+          >
+            <View className="bg-[#5B50E6] px-3 py-1 rounded-full flex-row items-center gap-1.5">
+              <Ionicons name="shield-checkmark" size={12} color="#FFFFFF" />
+              <Text className="text-white text-[10px] font-black uppercase tracking-wider">
+                {selectedService.categoryTag || 'Service'}
+              </Text>
+            </View>
+
+            <View className="bg-black/60 px-2.5 py-1 rounded-full flex-row items-center gap-1">
+              <Ionicons name="star" size={12} color="#FACC15" />
+              <Text className="text-white text-xs font-black">
+                {selectedService.rating || 4.8}
+              </Text>
+              <Text className="text-slate-300 text-[10px] font-semibold">
+                ({selectedService.reviewsCount || 95})
+              </Text>
+            </View>
+          </View>
         </View>
-      </View>
 
-      {/* 4. Service Title */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-3">
-        <Text
-          className={`text-2xl sm:text-3xl lg:text-[34px] font-black leading-tight tracking-tight ${
-            isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
-          }`}
-        >
-          {selectedService.title}
-        </Text>
-      </View>
-
-      {/* 5. Service Description */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-8">
-        <Text
-          className={`text-sm sm:text-base font-medium leading-relaxed max-w-[850px] ${
-            isDarkMode ? 'text-slate-400' : 'text-slate-500'
-          }`}
-        >
-          {selectedService.description}
-        </Text>
-      </View>
-
-      {/* ================= 6. WHAT'S INCLUDED IN THE SERVICE? ================= */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-8">
-        <View
-          className={`w-full rounded-3xl p-6 sm:p-8 border ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-slate-50/80 border-slate-100'
-          }`}
-        >
-          <Text
-            className={`text-lg sm:text-xl font-black mb-5 ${
-              isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
-            }`}
+        {/* 2. Service Summary Card (Flat, No Border) */}
+        <View className="px-4 -mt-4">
+          <View
+            style={{
+              backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
+              borderRadius: 20,
+            }}
+            className="p-4"
           >
-            What's Included in the Service?
-          </Text>
+            <Text
+              className={`text-xl font-black leading-snug mb-2 ${
+                isDarkMode ? 'text-slate-50' : 'text-slate-900'
+              }`}
+            >
+              {selectedService.title}
+            </Text>
 
-          <View className="gap-3.5">
-            {whatsIncluded.map((item, idx) => (
-              <View key={idx} className="flex-row items-center gap-3">
-                <View className="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-950/80 items-center justify-center shrink-0">
-                  <Ionicons name="checkmark" size={14} color="#059669" />
-                </View>
-                <Text
-                  className={`text-xs sm:text-sm font-extrabold flex-1 ${
-                    isDarkMode ? 'text-slate-200' : 'text-slate-800'
-                  }`}
-                >
-                  {item}
+            <View className="flex-row items-center flex-wrap gap-2 mb-3">
+              <View
+                className={`px-3 py-1 rounded-full flex-row items-center gap-1.5 ${
+                  isDarkMode ? 'bg-slate-800' : 'bg-indigo-50'
+                }`}
+              >
+                <Ionicons name="time-outline" size={13} color="#5B50E6" />
+                <Text className="text-xs font-bold text-[#5B50E6]">
+                  {selectedService.duration || '1-2 Hours'}
                 </Text>
               </View>
-            ))}
-          </View>
-        </View>
-      </View>
 
-      {/* ================= 7. ASSIGNED PROFESSIONAL DETAILS ================= */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-8">
-        <View
-          className={`w-full rounded-3xl p-6 sm:p-8 border items-center text-center ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-slate-50/80 border-slate-100'
-          }`}
-        >
-          <Text
-            className={`text-lg sm:text-xl font-black mb-5 text-center ${
-              isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
-            }`}
-          >
-            Assigned Professional Details
-          </Text>
-
-          {/* Pro Avatar Image */}
-          <View className="mb-3">
-            <DefaultUserAvatar size={80} isDarkMode={isDarkMode} />
-          </View>
-
-          {/* Pro Name & Verified Badge */}
-          <View className="flex-row items-center gap-2 mb-1.5">
-            <Text
-              className={`text-base sm:text-lg font-black ${
-                isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
-              }`}
-            >
-              Rana Laundry Store
-            </Text>
-            <View className="bg-emerald-50 dark:bg-emerald-950/80 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 flex-row items-center gap-1">
-              <Ionicons name="person" size={11} color="#059669" />
-              <Text className="text-emerald-700 dark:text-emerald-300 font-black text-[10px] uppercase">
-                VERIFIED
-              </Text>
+              <View
+                className={`px-3 py-1 rounded-full flex-row items-center gap-1.5 ${
+                  isDarkMode ? 'bg-emerald-950' : 'bg-emerald-50'
+                }`}
+              >
+                <Ionicons name="checkmark-circle" size={13} color="#10B981" />
+                <Text className="text-xs font-bold text-emerald-600">
+                  {isBangla ? '৭ দিনের ওয়ারেন্টি' : '7-Day Warranty'}
+                </Text>
+              </View>
             </View>
-          </View>
 
-          {/* Experience & Bookings Stats */}
-          <View className="flex-row items-center gap-2 mb-3">
-            <Text className="text-xs font-bold text-slate-400">
-              Experience: 8 Years
-            </Text>
-            <Text className="text-xs font-black text-slate-300">•</Text>
-            <Text className="text-xs font-bold text-slate-400">
-              Bookings completed: 890+
-            </Text>
-          </View>
-
-          {/* Pro Description */}
-          <Text
-            className={`text-xs font-medium text-center max-w-[500px] leading-relaxed ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
-          >
-            Jadubazar vendor partner specializing in quick-turnaround clean clothing services.
-          </Text>
-        </View>
-      </View>
-
-      {/* ================= 8. CUSTOMER REVIEWS & FAQ ================= */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-8">
-        {/* Customer Reviews Section */}
-        <Text
-          className={`text-lg sm:text-xl font-black mb-4 ${
-            isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
-          }`}
-        >
-          Customer Reviews (1)
-        </Text>
-
-        <View
-          className={`w-full rounded-3xl p-6 border mb-8 ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-white border-slate-100 shadow-sm'
-          }`}
-        >
-          <View className="flex-row items-center justify-between mb-2">
             <Text
-              className={`text-sm sm:text-base font-black ${
-                isDarkMode ? 'text-slate-100' : 'text-slate-900'
+              className={`text-xs sm:text-sm leading-relaxed ${
+                isDarkMode ? 'text-slate-400' : 'text-slate-600'
               }`}
             >
-              Arafat Sunny
-            </Text>
-            <Text className="text-xs font-semibold text-slate-400">
-              15 Aug 2026
+              {selectedService.description}
             </Text>
           </View>
-
-          {/* 5 Stars */}
-          <View className="flex-row items-center gap-1 mb-3">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <Ionicons key={star} name="star" size={14} color="#EAB308" />
-            ))}
-          </View>
-
-          <Text
-            className={`italic text-xs sm:text-sm font-medium ${
-              isDarkMode ? 'text-slate-300' : 'text-slate-600'
-            }`}
-          >
-            “Nicely packed in plastic and hangers. Smells amazing and ironed perfectly.”
-          </Text>
         </View>
 
-        {/* Frequently Asked Questions Section */}
-        <Text
-          className={`text-lg sm:text-xl font-black mb-4 ${
-            isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
-          }`}
-        >
-          Frequently Asked Questions
-        </Text>
-
-        <TouchableOpacity
-          activeOpacity={0.88}
-          onPress={() => setFaqExpanded(!faqExpanded)}
-          className={`w-full rounded-2xl p-4 sm:p-5 border flex-row items-center justify-between ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-slate-50/80 border-slate-100'
-          }`}
-        >
-          <Text
-            className={`text-sm sm:text-base font-black flex-1 mr-2 ${
-              isDarkMode ? 'text-slate-100' : 'text-slate-900'
-            }`}
-          >
-            What happens to delicate silk or wool?
-          </Text>
-          <Ionicons
-            name={faqExpanded ? 'chevron-up' : 'chevron-down'}
-            size={20}
-            color={isDarkMode ? '#94A3B8' : '#334155'}
-          />
-        </TouchableOpacity>
-
-        {faqExpanded && (
+        {/* 3. Schedule Date & Time Slot Selector (Redesigned, Flat & Borderless) */}
+        <View className="px-4 mt-4">
           <View
-            className={`w-full p-4 rounded-b-2xl border-x border-b ${
-              isDarkMode
-                ? 'bg-slate-950 border-slate-800'
-                : 'bg-white border-slate-100'
-            }`}
+            style={{
+              backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC',
+              borderRadius: 24,
+            }}
+            className="p-4"
           >
-            <Text className="text-xs sm:text-sm font-medium text-slate-500 leading-relaxed">
-              Delicate silk, wool, and designer fabrics are handled with special eco-friendly gentle washing cycles or dry cleaning to protect fabric color and softness.
+            {/* Header with Live Selected Date Pill */}
+            <View className="flex-row items-center justify-between mb-4">
+              <View className="flex-row items-center gap-2.5">
+                <View
+                  style={{
+                    backgroundColor: isDarkMode ? '#312E81' : '#EEF2FF',
+                  }}
+                  className="w-9 h-9 rounded-xl items-center justify-center"
+                >
+                  <Ionicons name="calendar" size={18} color="#5B50E6" />
+                </View>
+                <View>
+                  <Text
+                    className={`text-base font-black ${
+                      isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                    }`}
+                  >
+                    {isBangla ? 'তারিখ ও সময় নির্বাচন' : 'Select Date & Time'}
+                  </Text>
+                  <Text className="text-[11px] font-semibold text-slate-400">
+                    {isBangla ? 'আপনার সুবিধামতো স্লট বেছে নিন' : 'Pick a convenient arrival slot'}
+                  </Text>
+                </View>
+              </View>
+
+              <View
+                style={{
+                  backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+                }}
+                className="px-2.5 py-1 rounded-full"
+              >
+                <Text className="text-[11px] font-black text-[#5B50E6]">
+                  {activeDate?.date}
+                </Text>
+              </View>
+            </View>
+
+            {/* Sub-label: Date */}
+            <Text className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+              {isBangla ? 'তারিখ' : 'Choose Date'}
             </Text>
-          </View>
-        )}
-      </View>
 
-      {/* ================= 9. BOOKING BOX — REDESIGNED ================= */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-10">
-        <View
-          style={[
-            styles.bookingCard,
-            { borderColor: isDarkMode ? '#334155' : '#E0E7FF' },
-          ]}
-        >
-          {/* ── Gradient Header ── */}
-          <LinearGradient
-            colors={isDarkMode ? ['#1E1B4B', '#312E81'] : ['#5B46F6', '#7C3AED']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.gradientHeader}
-          >
-            <Text style={styles.headerLabel}>Base Service Charge (Visiting Fee)</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
-              <Text style={styles.priceText}>৳{selectedService.price}</Text>
-              <View style={styles.pricePill}>
-                <Text style={styles.pricePillText}>One-time visit</Text>
-              </View>
-            </View>
-          </LinearGradient>
-
-          {/* ── Body ── */}
-          <View style={[styles.bookingBody, { backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF' }]}>
-
-            {/* Date Picker */}
-            <View style={styles.sectionHeader}>
-              <View style={[styles.sectionIconBg, { backgroundColor: isDarkMode ? '#1E1B4B' : '#EEF2FF' }]}>
-                <Ionicons name="calendar-outline" size={17} color="#5B46F6" />
-              </View>
-              <Text style={[styles.sectionTitle, { color: isDarkMode ? '#F1F5F9' : '#1E293B' }]}>
-                Select Service Date
-              </Text>
-            </View>
-
-            <View style={styles.tilesRow}>
-              {dateOptions.map((opt, idx) => {
+            {/* Redesigned 4-Column Calendar Date Cards */}
+            <View className="flex-row justify-between gap-2 mb-4">
+              {dateOptions.map((d, idx) => {
                 const isSelected = selectedDateIndex === idx;
+                const [monthPart, dayPart] = d.date.split(' ');
                 return (
                   <TouchableOpacity
-                    key={idx}
-                    activeOpacity={0.8}
+                    key={d.isoDate}
+                    activeOpacity={0.85}
                     onPress={() => setSelectedDateIndex(idx)}
-                    style={[
-                      styles.dateTile,
-                      isSelected
-                        ? { borderWidth: 0 }
-                        : { borderColor: isDarkMode ? '#334155' : '#E2E8F0', backgroundColor: isDarkMode ? '#1E293B' : '#F8FAFC' },
-                    ]}
+                    style={{
+                      flex: 1,
+                      backgroundColor: isSelected
+                        ? '#5B50E6'
+                        : isDarkMode
+                        ? '#1E293B'
+                        : '#FFFFFF',
+                    }}
+                    className="py-3 px-1.5 rounded-2xl items-center justify-center"
                   >
-                    {isSelected ? (
-                      <LinearGradient
-                        colors={['#5B46F6', '#7C3AED']}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={styles.tileGradientInner}
-                      >
-                        <Text style={styles.dayShortSelected}>{opt.dayShort}</Text>
-                        <Text style={styles.tileLabelSelected}>{opt.label}</Text>
-                        <Text style={styles.tileDateSelected}>{opt.date}</Text>
-                      </LinearGradient>
-                    ) : (
-                      <View style={styles.tileInner}>
-                        <Text style={[styles.dayShort, { color: isDarkMode ? '#64748B' : '#94A3B8' }]}>{opt.dayShort}</Text>
-                        <Text style={[styles.tileLabel, { color: isDarkMode ? '#E2E8F0' : '#1E293B' }]}>{opt.label}</Text>
-                        <Text style={[styles.tileDate, { color: isDarkMode ? '#64748B' : '#94A3B8' }]}>{opt.date}</Text>
-                      </View>
-                    )}
+                    <Text
+                      numberOfLines={1}
+                      className={`text-[10px] font-bold ${
+                        isSelected
+                          ? 'text-indigo-200'
+                          : isDarkMode
+                          ? 'text-slate-400'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      {d.label}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className={`text-lg font-black my-0.5 ${
+                        isSelected
+                          ? 'text-white'
+                          : isDarkMode
+                          ? 'text-slate-50'
+                          : 'text-slate-900'
+                      }`}
+                    >
+                      {dayPart || d.date}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className={`text-[10px] font-extrabold uppercase ${
+                        isSelected
+                          ? 'text-indigo-100'
+                          : isDarkMode
+                          ? 'text-slate-400'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      {monthPart || ''}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
 
-            {/* Time Slot Picker */}
-            <View style={styles.sectionHeader}>
-              <View style={[styles.sectionIconBg, { backgroundColor: isDarkMode ? '#1E1B4B' : '#EEF2FF' }]}>
-                <Ionicons name="time-outline" size={17} color="#5B46F6" />
-              </View>
-              <Text style={[styles.sectionTitle, { color: isDarkMode ? '#F1F5F9' : '#1E293B' }]}>
-                Select Time Slot
-              </Text>
-            </View>
+            {/* Sub-label: Time Slot */}
+            <Text className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+              {isBangla ? 'সময়' : 'Preferred Time Slot'}
+            </Text>
 
-            <View style={styles.tilesRow}>
+            {/* Redesigned 2-Column Time Slot Cards */}
+            <View className="flex-row flex-wrap justify-between gap-y-2.5">
               {timeSlots.map((slot, idx) => {
                 const isSelected = selectedTimeIndex === idx;
                 return (
                   <TouchableOpacity
-                    key={idx}
-                    activeOpacity={0.8}
+                    key={slot.id}
+                    activeOpacity={0.85}
                     onPress={() => setSelectedTimeIndex(idx)}
-                    style={[
-                      styles.timeTile,
-                      isSelected
-                        ? { borderWidth: 0 }
-                        : { borderColor: isDarkMode ? '#334155' : '#E2E8F0', backgroundColor: isDarkMode ? '#1E293B' : '#F8FAFC' },
-                    ]}
+                    style={{
+                      width: '48.5%',
+                      backgroundColor: isSelected
+                        ? '#5B50E6'
+                        : isDarkMode
+                        ? '#1E293B'
+                        : '#FFFFFF',
+                    }}
+                    className="px-3 py-3 rounded-2xl flex-row items-center gap-2"
                   >
-                    {isSelected ? (
-                      <LinearGradient
-                        colors={['#5B46F6', '#7C3AED']}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={styles.tileGradientInner}
+                    <View
+                      style={{
+                        backgroundColor: isSelected
+                          ? 'rgba(255,255,255,0.2)'
+                          : isDarkMode
+                          ? '#0F172A'
+                          : '#F1F5F9',
+                      }}
+                      className="w-7 h-7 rounded-full items-center justify-center"
+                    >
+                      <Ionicons
+                        name={slot.icon}
+                        size={14}
+                        color={isSelected ? '#FFFFFF' : '#5B50E6'}
+                      />
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      className={`text-[11px] font-extrabold flex-1 ${
+                        isSelected
+                          ? 'text-white'
+                          : isDarkMode
+                          ? 'text-slate-200'
+                          : 'text-slate-700'
+                      }`}
+                    >
+                      {slot.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+
+        {/* 4. What's Included */}
+        <View className="px-4 mt-4">
+          <View
+            style={{
+              backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
+              borderRadius: 20,
+            }}
+            className="p-4"
+          >
+            <Text
+              className={`text-base font-black mb-3 ${
+                isDarkMode ? 'text-slate-50' : 'text-slate-900'
+              }`}
+            >
+              {isBangla ? 'এই সার্ভিসে যা যা থাকছে' : "What's Included"}
+            </Text>
+
+            <View className="gap-2.5">
+              {whatsIncluded.map((point, idx) => (
+                <View key={idx} className="flex-row items-center gap-2.5">
+                  <View className="w-6 h-6 rounded-full bg-indigo-50 dark:bg-indigo-950 items-center justify-center">
+                    <Ionicons name="checkmark" size={14} color="#5B50E6" />
+                  </View>
+                  <Text
+                    className={`text-xs sm:text-sm font-semibold flex-1 ${
+                      isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                    }`}
+                  >
+                    {point}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </View>
+
+        {/* 5. Quick FAQ Accordion */}
+        <View className="px-4 mt-4">
+          <View
+            style={{
+              backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
+              borderRadius: 20,
+            }}
+            className="p-4"
+          >
+            <Text
+              className={`text-base font-black mb-3 ${
+                isDarkMode ? 'text-slate-50' : 'text-slate-900'
+              }`}
+            >
+              {isBangla ? 'সাধারণ জিজ্ঞাসা' : 'Frequently Asked Questions'}
+            </Text>
+
+            <View className="gap-2">
+              {faqs.map((item, idx) => {
+                const isOpen = expandedFaqIndex === idx;
+                return (
+                  <TouchableOpacity
+                    key={idx}
+                    activeOpacity={0.85}
+                    onPress={() => setExpandedFaqIndex(isOpen ? null : idx)}
+                    className={`p-3 rounded-2xl ${
+                      isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
+                    }`}
+                  >
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Text
+                        className={`text-xs sm:text-sm font-extrabold flex-1 ${
+                          isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                        }`}
                       >
-                        <Ionicons name={slot.icon} size={18} color="rgba(255,255,255,0.9)" style={{ marginBottom: 5 }} />
-                        <Text style={styles.timeTextSelected}>{slot.label}</Text>
-                      </LinearGradient>
-                    ) : (
-                      <View style={styles.tileInner}>
-                        <Ionicons name={slot.icon} size={18} color={isDarkMode ? '#64748B' : '#94A3B8'} style={{ marginBottom: 5 }} />
-                        <Text style={[styles.timeText, { color: isDarkMode ? '#CBD5E1' : '#475569' }]}>{slot.label}</Text>
-                      </View>
+                        {item.q}
+                      </Text>
+                      <Ionicons
+                        name={isOpen ? 'chevron-up' : 'chevron-down'}
+                        size={16}
+                        color={isDarkMode ? '#94A3B8' : '#64748B'}
+                      />
+                    </View>
+                    {isOpen && (
+                      <Text
+                        className={`text-xs mt-2 leading-relaxed ${
+                          isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                        }`}
+                      >
+                        {item.a}
+                      </Text>
                     )}
                   </TouchableOpacity>
                 );
               })}
             </View>
+          </View>
+        </View>
 
-            {/* Free Cancellation Banner */}
-            <View style={[
-              styles.infoBanner,
-              { backgroundColor: isDarkMode ? 'rgba(14,165,233,0.08)' : '#F0F9FF', borderColor: isDarkMode ? 'rgba(14,165,233,0.2)' : '#BAE6FD' },
-            ]}>
-              <View style={[styles.bannerIconCircle, { backgroundColor: isDarkMode ? 'rgba(14,165,233,0.15)' : '#E0F2FE' }]}>
-                <Ionicons name="shield-checkmark" size={18} color="#0284C7" />
-              </View>
-              <Text style={[styles.bannerText, { color: isDarkMode ? '#7DD3FC' : '#0369A1' }]}>
-                Free cancellation up to 4 hours before scheduled timing slot. Fully background verified.
+        {/* Bottom Checkout Action Bar (Below All Sections, No Border) */}
+        <View className="px-4 mt-5">
+          <View
+            style={{
+              backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC',
+              borderRadius: 20,
+            }}
+            className="p-4 flex-row items-center justify-between"
+          >
+            <View>
+              <Text className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                {isBangla ? 'সার্ভিস চার্জ' : 'Starting At'}
+              </Text>
+              <Text
+                className={`text-xl font-black ${
+                  isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                }`}
+              >
+                ৳{numericPrice}
               </Text>
             </View>
 
-            {/* Additional Billing Warning */}
-            <View style={[
-              styles.infoBanner,
-              styles.infoBannerAlignStart,
-              { backgroundColor: isDarkMode ? 'rgba(217,119,6,0.08)' : '#FFFBEB', borderColor: isDarkMode ? 'rgba(217,119,6,0.25)' : '#FDE68A', marginBottom: 24 },
-            ]}>
-              <View style={[styles.bannerIconCircle, { backgroundColor: isDarkMode ? 'rgba(217,119,6,0.15)' : '#FEF3C7', marginTop: 2 }]}>
-                <Ionicons name="warning-outline" size={18} color="#D97706" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.billingTitle, { color: isDarkMode ? '#FCD34D' : '#92400E' }]}>
-                  Additional Work Billing
-                </Text>
-                <Text style={[styles.billingBody, { color: isDarkMode ? '#FDE68A' : '#78350F' }]}>
-                  This is the base visiting fee. Additional labor & parts charge will be calculated by the service pro after inspecting the task at your home.
-                </Text>
-              </View>
-            </View>
-
-            {/* Book CTA */}
-            <TouchableOpacity activeOpacity={0.88} onPress={handleBookService}>
-              <LinearGradient
-                colors={['#5B46F6', '#7C3AED']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.bookButton}
-              >
-                <Ionicons name="bag-handle-outline" size={22} color="#FFFFFF" />
-                <Text style={styles.bookButtonText}>Book Service Now</Text>
-              </LinearGradient>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={handleBookAndCheckout}
+              style={{ backgroundColor: '#5B50E6' }}
+              className="px-6 py-3.5 rounded-2xl flex-row items-center gap-2"
+            >
+              <Ionicons name="cart-outline" size={18} color="#FFFFFF" />
+              <Text className="text-white text-sm font-black">
+                {isBangla ? 'চেকআউট করুন' : 'Proceed to Checkout'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
-      </View>
-
-      {/* ================= 10. TRUST BADGES SECTION ================= */}
-      <View className="w-full max-w-[1100px] self-center px-4 mb-8">
-        <View style={{ gap: 8 }}>
-          {[
-            {
-              icon: 'bus-outline' as const,
-              iconColor: '#059669',
-              gradientColors: ['#ECFDF5', '#D1FAE5'] as [string, string],
-              gradientColorsDark: ['#022C22', '#064E3B'] as [string, string],
-              accentColor: '#059669',
-              title: 'Express Fast Delivery',
-              subtitle: 'Swift delivery directly to your doorstep',
-            },
-            {
-              icon: 'shield-checkmark-outline' as const,
-              iconColor: '#0284C7',
-              gradientColors: ['#EFF6FF', '#DBEAFE'] as [string, string],
-              gradientColorsDark: ['#0C1A3A', '#1E3A5F'] as [string, string],
-              accentColor: '#0284C7',
-              title: '100% Genuine & Fresh',
-              subtitle: 'Directly sourced from verified merchants',
-            },
-            {
-              icon: 'card-outline' as const,
-              iconColor: '#4F46E5',
-              gradientColors: ['#EEF2FF', '#E0E7FF'] as [string, string],
-              gradientColorsDark: ['#1E1B4B', '#2E2A6B'] as [string, string],
-              accentColor: '#4F46E5',
-              title: 'Secure & Easy Payment',
-              subtitle: 'bKash, Nagad, Cards & Cash on Delivery',
-            },
-            {
-              icon: 'headset-outline' as const,
-              iconColor: '#7C3AED',
-              gradientColors: ['#F5F3FF', '#EDE9FE'] as [string, string],
-              gradientColorsDark: ['#2E1065', '#3B0764'] as [string, string],
-              accentColor: '#7C3AED',
-              title: '24/7 Dedicated Support',
-              subtitle: 'Instant support assistance anytime',
-            },
-          ].map((badge, idx) => (
-            <View
-              key={idx}
-              style={[
-                styles.trustCard,
-                {
-                  backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
-                  borderColor: isDarkMode ? '#1E293B' : '#F1F5F9',
-                },
-              ]}
-            >
-              {/* Gradient Icon Box */}
-              <LinearGradient
-                colors={isDarkMode ? badge.gradientColorsDark : badge.gradientColors}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.trustIconBox}
-              >
-                <Ionicons name={badge.icon} size={24} color={badge.iconColor} />
-              </LinearGradient>
-
-              {/* Text */}
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={[
-                    styles.trustTitle,
-                    { color: isDarkMode ? '#F1F5F9' : '#0F172A' },
-                  ]}
-                >
-                  {badge.title}
-                </Text>
-                <Text style={styles.trustSubtitle}>{badge.subtitle}</Text>
-              </View>
-
-              {/* Right Arrow */}
-              <View
-                style={[
-                  styles.trustArrow,
-                  { backgroundColor: isDarkMode ? '#1E293B' : '#F8FAFC' },
-                ]}
-              >
-                <Ionicons
-                  name="chevron-forward"
-                  size={14}
-                  color={badge.accentColor}
-                />
-              </View>
-            </View>
-          ))}
-        </View>
-      </View>
-
-    </ScrollView>
+    </View>
   );
 };
-
-const styles = StyleSheet.create({
-  bookingCard: {
-    borderRadius: 28,
-    borderWidth: 1.5,
-    overflow: 'hidden',
-    shadowColor: '#5B46F6',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.2,
-    shadowRadius: 28,
-    elevation: 14,
-  },
-  gradientHeader: {
-    padding: 24,
-    paddingBottom: 28,
-  },
-  headerLabel: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 2,
-    marginBottom: 6,
-    textTransform: 'uppercase',
-  },
-  priceText: {
-    color: '#FFFFFF',
-    fontSize: 42,
-    fontWeight: '900',
-    letterSpacing: -1,
-  },
-  pricePill: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  pricePillText: {
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  bookingBody: {
-    padding: 24,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 14,
-  },
-  sectionIconBg: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  tilesRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 24,
-  },
-  dateTile: {
-    width: '48%',
-    borderRadius: 18,
-    borderWidth: 1.5,
-    overflow: 'hidden',
-    minHeight: 88,
-  },
-  timeTile: {
-    width: '48%',
-    borderRadius: 18,
-    borderWidth: 1.5,
-    overflow: 'hidden',
-    minHeight: 80,
-  },
-  tileGradientInner: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    minHeight: 80,
-  },
-  tileInner: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    minHeight: 80,
-  },
-  dayShortSelected: {
-    color: 'rgba(255,255,255,0.65)',
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-    marginBottom: 3,
-  },
-  dayShort: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-    marginBottom: 3,
-  },
-  tileLabelSelected: {
-    color: '#FFFFFF',
-    fontWeight: '900',
-    fontSize: 14,
-    marginBottom: 3,
-  },
-  tileLabel: {
-    fontWeight: '900',
-    fontSize: 14,
-    marginBottom: 3,
-  },
-  tileDateSelected: {
-    color: 'rgba(255,255,255,0.65)',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  tileDate: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  timeTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 12,
-    textAlign: 'center',
-  },
-  timeText: {
-    fontWeight: '700',
-    fontSize: 12,
-    textAlign: 'center',
-  },
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 12,
-  },
-  infoBannerAlignStart: {
-    alignItems: 'flex-start',
-  },
-  bannerIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  bannerText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
-    lineHeight: 18,
-  },
-  billingTitle: {
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  billingBody: {
-    fontSize: 12,
-    fontWeight: '500',
-    lineHeight: 18,
-  },
-  bookButton: {
-    borderRadius: 18,
-    paddingVertical: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    shadowColor: '#5B46F6',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 18,
-    elevation: 12,
-  },
-  bookButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '900',
-    fontSize: 16,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-  },
-  trustCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  trustIconBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  trustTitle: {
-    fontSize: 14,
-    fontWeight: '900',
-    marginBottom: 3,
-  },
-  trustSubtitle: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#94A3B8',
-    lineHeight: 17,
-  },
-  trustArrow: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-});

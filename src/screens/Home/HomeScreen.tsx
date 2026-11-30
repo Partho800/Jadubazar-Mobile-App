@@ -11,6 +11,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Header } from '../../components/common/Header/Header';
 import { EcommercePage } from '../../components/Ecommerce/EcommercePage';
+import {
+  EcommerceStickyCategoryBar,
+  STICKY_CATEGORY_BAR_HEIGHT,
+} from '../../components/Ecommerce/EcommerceStickyCategoryBar';
 import { GroceryPage } from '../../components/Grocery/GroceryPage';
 import { FoodDeliveryPage } from '../../components/FoodDelivery/FoodDeliveryPage';
 import { PharmacyPage } from '../../components/Pharmacy/PharmacyPage';
@@ -43,6 +47,22 @@ export const HomeScreen: React.FC = () => {
   const { notifyScroll } = useScrollNotifier();
 
   const scrollViewRef = useRef<any>(null);
+  const lastScrollY = useRef(0);
+  const isMenuVisibleRef = useRef(true);
+  const menuTranslateY = useRef(new Animated.Value(0)).current;
+
+  const setStickyMenuVisible = useCallback(
+    (visible: boolean) => {
+      if (isMenuVisibleRef.current === visible) return;
+      isMenuVisibleRef.current = visible;
+      Animated.timing(menuTranslateY, {
+        toValue: visible ? 0 : -(STICKY_CATEGORY_BAR_HEIGHT + 6),
+        duration: visible ? 180 : 200,
+        useNativeDriver: true,
+      }).start();
+    },
+    [menuTranslateY]
+  );
 
   const handleCategoryChange = useCallback(
     (catId: string) => {
@@ -52,10 +72,12 @@ export const HomeScreen: React.FC = () => {
       if (selectedService) closeServiceDetails();
 
       // Instantly switch category tab (0ms immediate response)
+      lastScrollY.current = 0;
+      setStickyMenuVisible(true);
       setActiveCategory(catId);
       scrollViewRef.current?.scrollTo({ y: 0, animated: false });
     },
-    [activeCategory, selectedProduct, selectedService, closeProductDetails, closeServiceDetails, setActiveCategory]
+    [activeCategory, selectedProduct, selectedService, closeProductDetails, closeServiceDetails, setActiveCategory, setStickyMenuVisible]
   );
 
   const handleShopCollection = useCallback(() => {
@@ -81,53 +103,98 @@ export const HomeScreen: React.FC = () => {
   }, [selectedProduct, selectedService]);
 
   const showDetailView = !!selectedProduct || !!selectedService;
+  const isCategoryHome = !showDetailView;
   const isActive = (cat: CategoryKey) => activeCategory === cat && !showDetailView;
   const catColor = CATEGORY_COLORS[activeCategory] || '#2563EB';
 
+  useEffect(() => {
+    if (isCategoryHome) {
+      lastScrollY.current = 0;
+      setStickyMenuVisible(true);
+    }
+  }, [activeCategory, isCategoryHome, setStickyMenuVisible]);
+
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <Header />
+      {isCategoryHome ? (
+        <SafeAreaView edges={['top']} style={{ backgroundColor: theme.background, zIndex: 60 }} />
+      ) : (
+        <Header />
+      )}
 
-      <ScrollView
-        ref={scrollViewRef}
-        style={{ flex: 1 }}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        removeClippedSubviews={false}
-        keyboardShouldPersistTaps="handled"
-        nestedScrollEnabled={true}
-        onScroll={(e) => {
-          const { contentOffset, layoutMeasurement } = e.nativeEvent;
-          notifyScroll(contentOffset.y, layoutMeasurement.height);
-        }}
-        scrollEventThrottle={16}
-      >
-
-        {/* Product / Service Detail View */}
-        {selectedProduct && <ProductDetailView />}
-        {selectedService && <ServiceDetailView />}
-
-        {/* Category Page Container */}
-        {!showDetailView && (
-          <View style={{ flex: 1 }}>
-            {activeCategory === 'ecommerce' && (
-              <EcommercePageMemo
-                onShopCollectionPress={handleShopCollection}
-                onExploreDealsPress={handleExploreDeals}
-              />
-            )}
-            {activeCategory === 'grocery' && (
-              <GroceryPageMemo
-                onShopNowPress={handleShopCollection}
-                onExploreDealsPress={handleExploreDeals}
-              />
-            )}
-            {activeCategory === 'food' && <FoodPageMemo />}
-            {activeCategory === 'pharmacy' && <PharmacyPageMemo />}
-            {activeCategory === 'services' && <ServicesPageMemo />}
-          </View>
+      <View style={styles.contentWrapper}>
+        {isCategoryHome && (
+          <Animated.View
+            style={[
+              styles.stickyCategoryWrapper,
+              { transform: [{ translateY: menuTranslateY }] },
+            ]}
+          >
+            <EcommerceStickyCategoryBar onSelectCategory={handleCategoryChange} />
+          </Animated.View>
         )}
-      </ScrollView>
+
+        <ScrollView
+          ref={scrollViewRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isCategoryHome ? { paddingTop: STICKY_CATEGORY_BAR_HEIGHT } : null,
+          ]}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={false}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled={true}
+          onScroll={(e) => {
+            const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+            const currentY = contentOffset.y;
+            notifyScroll(currentY, layoutMeasurement.height);
+
+            if (isCategoryHome) {
+              const dy = currentY - lastScrollY.current;
+              const isAtBottomBounce =
+                Boolean(contentSize?.height) &&
+                currentY + layoutMeasurement.height >= contentSize.height - 12;
+
+              if (currentY <= 10) {
+                setStickyMenuVisible(true);
+              } else if (dy > 6 && currentY > 36) {
+                setStickyMenuVisible(false);
+              } else if (dy < -4 && !isAtBottomBounce) {
+                setStickyMenuVisible(true);
+              }
+              lastScrollY.current = currentY;
+            }
+          }}
+          scrollEventThrottle={16}
+        >
+
+          {/* Product / Service Detail View */}
+          {selectedProduct && <ProductDetailView />}
+          {selectedService && <ServiceDetailView />}
+
+          {/* Category Page Container */}
+          {!showDetailView && (
+            <View style={{ flex: 1 }}>
+              {activeCategory === 'ecommerce' && (
+                <EcommercePageMemo
+                  onShopCollectionPress={handleShopCollection}
+                  onExploreDealsPress={handleExploreDeals}
+                />
+              )}
+              {activeCategory === 'grocery' && (
+                <GroceryPageMemo
+                  onShopNowPress={handleShopCollection}
+                  onExploreDealsPress={handleExploreDeals}
+                />
+              )}
+              {activeCategory === 'food' && <FoodPageMemo />}
+              {activeCategory === 'pharmacy' && <PharmacyPageMemo />}
+              {activeCategory === 'services' && <ServicesPageMemo />}
+            </View>
+          )}
+        </ScrollView>
+      </View>
     </View>
   );
 };
@@ -167,6 +234,19 @@ const FastCategorySkeleton: React.FC<{ color: string; isDarkMode: boolean; theme
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  contentWrapper: {
+    flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  stickyCategoryWrapper: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 50,
+    elevation: 6,
+  },
   scrollContent: {
     flexGrow: 1,
     paddingBottom: 120,

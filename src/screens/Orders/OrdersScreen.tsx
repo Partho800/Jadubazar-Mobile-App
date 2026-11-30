@@ -372,7 +372,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
   return (
     <View
       className={`flex-1 ${
-        isDarkMode ? 'bg-slate-900' : 'bg-slate-50'
+        isDarkMode ? 'bg-slate-950' : 'bg-[#F8FAFC]'
       }`}
     >
       <Header />
@@ -382,13 +382,13 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
         contentContainerStyle={{ paddingBottom: 110 }}
         keyboardShouldPersistTaps="handled"
       >
-        {/* TOP SUB-HEADER BAR WITH BACK BUTTON */}
+        {/* TOP SUB-HEADER BAR WITH BACK BUTTON (Flat & Borderless) */}
         <View
-          className={`px-4 py-4 border-b flex-row items-center justify-between ${
-            isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
+          className={`mx-4 mt-3 px-4 py-3 rounded-2xl flex-row items-center justify-between ${
+            isDarkMode ? 'bg-slate-900' : 'bg-white'
           }`}
         >
-          <View className="flex-row items-center gap-3">
+          <View className="flex-row items-center gap-3 flex-1 pr-2">
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => {
@@ -398,8 +398,8 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                   nav.navigate('HomeTab');
                 }
               }}
-              className={`w-9 h-9 rounded-full items-center justify-center border ${
-                isDarkMode ? 'bg-slate-700 border-slate-600' : 'bg-slate-100 border-slate-200'
+              className={`w-9 h-9 rounded-full items-center justify-center ${
+                isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
               }`}
             >
               <Ionicons
@@ -418,7 +418,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                 >
                   {isBangla ? 'আমার অর্ডারসমূহ' : 'My Orders'}
                 </Text>
-                <View className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30">
+                <View className="px-2.5 py-0.5 rounded-full bg-amber-500/15">
                   <Text className="text-xs font-black text-amber-500">
                     {orders.length} {isBangla ? 'টি' : 'Total'}
                   </Text>
@@ -437,7 +437,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => openAccountSideDrawer('orders')}
-            className="flex-row items-center px-3 py-2 rounded-lg bg-[#2563EB] shadow-sm"
+            className="flex-row items-center px-3.5 py-2 rounded-xl bg-[#2563EB]"
           >
             <Ionicons name="menu" size={16} color="#FFFFFF" />
             <Text className="text-white text-xs font-black tracking-wide ml-1.5 uppercase">
@@ -452,9 +452,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
               flexDirection: 'row',
               padding: 4,
               borderRadius: 16,
-              borderWidth: 1,
-              backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
-              borderColor: isDarkMode ? '#334155' : '#E2E8F0',
+              backgroundColor: isDarkMode ? '#0F172A' : '#E2E8F0',
             }}
           >
             {([
@@ -559,8 +557,8 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
         <View className="px-4 pt-2 gap-4">
           {filteredOrders.length === 0 ? (
             <View
-              className={`p-8 rounded-3xl items-center justify-center border mt-4 ${
-                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
+              className={`p-8 rounded-3xl items-center justify-center mt-4 ${
+                isDarkMode ? 'bg-slate-900' : 'bg-white'
               }`}
             >
               <View className="w-16 h-16 rounded-full bg-amber-500/10 items-center justify-center mb-3">
@@ -609,26 +607,22 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
               return (
                 <View
                   key={order.id}
-                  className={`rounded-3xl border overflow-hidden shadow-sm ${
-                    isDarkMode
-                      ? 'bg-slate-800/95 border-slate-700'
-                      : 'bg-white border-slate-200/90'
+                  className={`rounded-3xl overflow-hidden ${
+                    isDarkMode ? 'bg-slate-900' : 'bg-white'
                   }`}
                 >
                   {/* ORDER CARD HEADER (Tapping opens Order Details / Tracking page for all statuses) */}
                   <TouchableOpacity
                     activeOpacity={0.85}
                     onPress={() => handleOpenOrderDetails(order)}
-                    className={`px-4 py-3.5 flex-row items-center justify-between border-b ${
-                      isDarkMode ? 'bg-slate-800 border-slate-700/80' : 'bg-slate-50/70 border-slate-100'
+                    className={`px-4 py-3.5 flex-row items-center justify-between ${
+                      isDarkMode ? 'bg-slate-800/60' : 'bg-slate-50/80'
                     }`}
                   >
                     <View className="flex-row items-center gap-3 flex-1 mr-2">
                       <View
-                        className={`w-11 h-11 rounded-2xl items-center justify-center border overflow-hidden relative ${
-                          isDarkMode
-                            ? 'bg-slate-900 border-slate-700'
-                            : 'bg-white border-slate-200'
+                        className={`w-11 h-11 rounded-2xl items-center justify-center overflow-hidden relative ${
+                          isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
                         }`}
                       >
                         {Boolean(firstProductImage) ? (
@@ -688,19 +682,19 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                         className={`px-2.5 py-1 rounded-full flex-row items-center gap-1 ${
                           order.isCancelPending
                             ? isDarkMode
-                              ? 'bg-amber-950/90 border border-amber-600/70'
-                              : 'bg-amber-50 border border-amber-200'
+                              ? 'bg-amber-950/90 '
+                              : 'bg-amber-50 '
                             : order.status === 'CANCELLED'
                             ? isDarkMode
-                              ? 'bg-rose-950/80 border border-rose-800/60'
-                              : 'bg-rose-50 border border-rose-200'
+                              ? 'bg-rose-950/80 '
+                              : 'bg-rose-50 '
                             : isProcessing
                             ? isDarkMode
-                              ? 'bg-blue-950/80 border border-blue-800/60'
-                              : 'bg-blue-50 border border-blue-200'
+                              ? 'bg-blue-950/80 '
+                              : 'bg-blue-50 '
                             : isDarkMode
-                            ? 'bg-emerald-950/80 border border-emerald-800/60'
-                            : 'bg-emerald-50 border border-emerald-200'
+                            ? 'bg-emerald-950/80 '
+                            : 'bg-emerald-50 '
                         }`}
                       >
                         <Ionicons
@@ -910,8 +904,8 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                             <TouchableOpacity
                               activeOpacity={0.8}
                               onPress={() => handleOpenCancelModal(order)}
-                              className={`px-4 py-3 rounded-2xl border items-center justify-center ${
-                                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-rose-50 border-rose-200'
+                              className={`px-4 py-3 rounded-2xl items-center justify-center ${
+                                isDarkMode ? 'bg-slate-800' : 'bg-rose-50'
                               }`}
                             >
                               <Text
@@ -929,7 +923,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                           <TouchableOpacity
                             activeOpacity={0.8}
                             onPress={() => handleReorder(order)}
-                            className="flex-1 bg-amber-500 py-2.5 px-3 rounded-2xl flex-row items-center justify-center gap-1.5 shadow-sm"
+                            className="flex-1 bg-amber-500 py-2.5 px-3 rounded-2xl flex-row items-center justify-center gap-1.5"
                           >
                             <Ionicons name="refresh" size={15} color="#0F172A" />
                             <Text className="text-xs font-black text-slate-900">
@@ -940,10 +934,8 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                           <TouchableOpacity
                             activeOpacity={0.8}
                             onPress={() => handleOpenOrderDetails(order)}
-                            className={`px-3 py-2.5 rounded-2xl border flex-row items-center gap-1 ${
-                              isDarkMode
-                                ? 'bg-slate-900 border-slate-700'
-                                : 'bg-slate-100 border-slate-200'
+                            className={`px-3 py-2.5 rounded-2xl flex-row items-center gap-1 ${
+                              isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
                             }`}
                           >
                             <Ionicons
@@ -963,10 +955,8 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                           <TouchableOpacity
                             activeOpacity={0.8}
                             onPress={() => handleViewInvoice(order)}
-                            className={`px-3 py-2.5 rounded-2xl border flex-row items-center gap-1 ${
-                              isDarkMode
-                                ? 'bg-slate-900 border-slate-700'
-                                : 'bg-slate-100 border-slate-200'
+                            className={`px-3 py-2.5 rounded-2xl flex-row items-center gap-1 ${
+                              isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
                             }`}
                           >
                             <Ionicons
@@ -1009,10 +999,8 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                                 },
                               });
                             }}
-                            className={`px-2.5 py-2.5 rounded-2xl border flex-row items-center justify-center ${
-                              isDarkMode
-                                ? 'bg-amber-500/10 border-amber-500/30'
-                                : 'bg-amber-50 border-amber-300'
+                            className={`px-2.5 py-2.5 rounded-2xl flex-row items-center justify-center ${
+                              isDarkMode ? 'bg-amber-500/15' : 'bg-amber-50'
                             }`}
                             accessibilityLabel={isBangla ? 'PDF ইনভয়েস ডাউনলোড' : 'Download PDF Invoice'}
                           >

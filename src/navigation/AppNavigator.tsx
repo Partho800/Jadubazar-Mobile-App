@@ -7,6 +7,7 @@ import { CategoryBottomSheetModal } from '../components/Category/CategoryBottomS
 import { MenuDrawerModal } from '../components/common/Header/MenuDrawerModal';
 import { AccountSideDrawer } from '../components/common/Header/AccountSideDrawer';
 import { SupportChatFloatingButton } from '../components/common/SupportChatFloatingButton';
+import { PromoPopupBanner } from '../components/common/PromoPopupBanner';
 
 export const AppNavigator: React.FC = () => {
   const { theme } = useTheme();
@@ -22,6 +23,7 @@ export const AppNavigator: React.FC = () => {
       <CategoryBottomSheetModal />
       <MenuDrawerModal />
       <AccountSideDrawer />
+      <PromoPopupBanner />
     </View>
   );
 };

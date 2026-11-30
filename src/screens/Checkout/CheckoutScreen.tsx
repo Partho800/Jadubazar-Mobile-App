@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
@@ -30,9 +30,11 @@ import { useValidateCouponMutation, useCreateOrderMutation } from '../../api/rtk
 import { useInitiatePaymentMutation, usePaymentCallbackMutation } from '../../api/rtk/paymentApi';
 import { PaymentGatewayModal } from '../../components/Checkout/PaymentGatewayModal';
 import { resolveImageUrl } from '../../api/config';
+import { foodData } from '../../data/productsData';
 
 export const CheckoutScreen: React.FC = () => {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { activeCategory, activeCategoryColor } = useCategory();
@@ -85,6 +87,10 @@ export const CheckoutScreen: React.FC = () => {
   // Pharmacy Prescription State
   const [prescriptionUri, setPrescriptionUri] = useState<string | null>(null);
   const [isUploadingPrescription, setIsUploadingPrescription] = useState<boolean>(false);
+
+  // Food Delivery Receive Time State (shown only for Food category orders)
+  const [foodDeliveryTime, setFoodDeliveryTime] = useState<string>('ASAP (30-45 mins)');
+  const [customFoodDeliveryTime, setCustomFoodDeliveryTime] = useState<string>('');
 
   useEffect(() => {
     if (user.address && user.address.trim()) {
@@ -278,6 +284,55 @@ export const CheckoutScreen: React.FC = () => {
       )
     );
   }, [activeCategory, selectedItems]);
+
+  // Pre-Order orders detection (100% full advance payment required, no COD)
+  const isPreOrder = useMemo(() => {
+    if ((route?.params as any)?.isPreOrder === true) return true;
+    const preorderIds = new Set(
+      ((foodData?.preorderPlatters as any[]) || []).map((p: any) => String(p.id))
+    );
+    return selectedItems.some((i: any) => {
+      const idStr = String(i.id || '').toLowerCase();
+      const catStr = String(i.category || '').toLowerCase();
+      const nameStr = String(i.name || '').toLowerCase();
+      return (
+        i.isPreOrder === true ||
+        preorderIds.has(String(i.id)) ||
+        catStr.includes('pre-order') ||
+        catStr.includes('preorder') ||
+        nameStr.includes('pre-order') ||
+        nameStr.includes('preorder') ||
+        idStr.includes('preorder') ||
+        idStr.includes('pre-order')
+      );
+    });
+  }, [route?.params, selectedItems]);
+
+  useEffect(() => {
+    if (isPreOrder && paymentMethod === 'cod') {
+      setPaymentMethod('bkash');
+    }
+  }, [isPreOrder, paymentMethod]);
+
+  const isFoodOrder = useMemo(() => {
+    return (
+      activeCategory === 'food' ||
+      isPreOrder ||
+      selectedItems.some((i: any) => {
+        const cat = String(i.category || '').toLowerCase();
+        return (
+          cat.includes('food') ||
+          cat.includes('platter') ||
+          cat.includes('biriyani') ||
+          cat.includes('kacchi') ||
+          cat.includes('burger') ||
+          cat.includes('dessert') ||
+          cat.includes('cuisine') ||
+          String(i.id).toLowerCase().includes('food')
+        );
+      })
+    );
+  }, [activeCategory, isPreOrder, selectedItems]);
 
   // Identify specific items in cart that require prescription as per API result
   const rxRequiredItems = useMemo(() => {
@@ -556,6 +611,16 @@ export const CheckoutScreen: React.FC = () => {
       variantId: (item as any).variantId || null,
     }));
 
+    const resolvedDeliveryTime =
+      foodDeliveryTime === 'Custom Time'
+        ? customFoodDeliveryTime.trim() || 'Custom Time'
+        : foodDeliveryTime;
+
+    const noteParts: string[] = [];
+    if (orderNotes.trim()) noteParts.push(orderNotes.trim());
+    if (isFoodOrder) noteParts.push(`[Delivery Time: ${resolvedDeliveryTime}]`);
+    if (isPharmacyOrder && prescriptionUri) noteParts.push('[Prescription Attached]');
+
     const orderPayload = {
       orderId: newOrderId,
       items: mappedItems,
@@ -570,16 +635,22 @@ export const CheckoutScreen: React.FC = () => {
       deliveryCharge,
       discount: appliedDiscount,
       total: finalAmount,
-      notes: orderNotes.trim()
-        ? `${orderNotes.trim()}${isPharmacyOrder && prescriptionUri ? ' [Prescription Attached]' : ''}`
-        : isPharmacyOrder && prescriptionUri
-        ? '[Prescription Attached]'
-        : undefined,
+      notes: noteParts.length > 0 ? noteParts.join(' ') : undefined,
       prescriptionImage: isPharmacyOrder && prescriptionUri ? prescriptionUri : undefined,
     };
 
-    // 1. If Cash on Delivery (COD), place order directly
+    // 1. If Cash on Delivery (COD), place order directly (blocked for Pre-Order)
     if (paymentMethod === 'cod') {
+      if (isPreOrder) {
+        Alert.alert(
+          isBangla ? 'অ্যাডভান্স পেমেন্ট প্রযোজ্য' : 'Full Advance Payment Required',
+          isBangla
+            ? 'প্রি-অর্ডার আইটেমের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। অনুগ্রহ করে অনলাইন পেমেন্ট নির্বাচন করুন।'
+            : 'Cash on Delivery is not available for Pre-Order items. Please pay 100% in advance.'
+        );
+        setPaymentMethod('bkash');
+        return;
+      }
       try {
         const serverRes = await createOrderMutation({
           ...orderPayload,
@@ -871,10 +942,8 @@ export const CheckoutScreen: React.FC = () => {
           <>
             {/* SECTION 1: Contact Information */}
         <View
-          className={`p-4 rounded-3xl border mb-4 shadow-sm ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-white border-slate-100 shadow-slate-200/50'
+          className={`p-4 rounded-3xl mb-4 ${
+            isDarkMode ? 'bg-slate-900' : 'bg-white'
           }`}
         >
           <View className="flex-row items-center gap-2 mb-3.5">
@@ -986,10 +1055,8 @@ export const CheckoutScreen: React.FC = () => {
 
         {/* SECTION 2: 1. Delivery Address */}
         <View
-          className={`p-4 rounded-3xl border mb-4 shadow-sm ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-white border-slate-100 shadow-slate-200/50'
+          className={`p-4 rounded-3xl mb-4 ${
+            isDarkMode ? 'bg-slate-900' : 'bg-white'
           }`}
         >
           <View className="flex-row items-center gap-2 mb-3.5">
@@ -1468,12 +1535,123 @@ export const CheckoutScreen: React.FC = () => {
           </View>
         )}
 
+        {/* FOOD DELIVERY RECEIVE TIME SECTION (Only for Food Category) */}
+        {isFoodOrder && (
+          <View
+            className={`p-4 rounded-3xl mb-4 ${
+              isDarkMode ? 'bg-slate-900' : 'bg-white'
+            }`}
+          >
+            <View className="flex-row items-center justify-between mb-3.5">
+              <View className="flex-row items-center gap-2 flex-1 pr-2">
+                <View
+                  style={{ backgroundColor: activeCategoryColor }}
+                  className="w-6 h-6 rounded-full items-center justify-center"
+                >
+                  <Ionicons name="time" size={13} color="#FFFFFF" />
+                </View>
+                <Text
+                  className={`text-base font-extrabold ${
+                    isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                  }`}
+                >
+                  {isBangla ? 'ডেলিভারি গ্রহণের সময়' : 'Delivery Receive Time'}
+                </Text>
+              </View>
+              <View
+                style={{ backgroundColor: activeCategoryColor + '15' }}
+                className="px-2.5 py-1 rounded-full"
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{ color: activeCategoryColor }}
+                  className="text-[10px] font-black"
+                >
+                  {foodDeliveryTime === 'Custom Time'
+                    ? customFoodDeliveryTime.trim() || 'Custom'
+                    : foodDeliveryTime}
+                </Text>
+              </View>
+            </View>
+
+            <View className="flex-row flex-wrap justify-between gap-y-2.5">
+              {[
+                'ASAP (30-45 mins)',
+                '12:00 PM - 1:00 PM',
+                '1:00 PM - 2:00 PM',
+                '4:00 PM - 5:00 PM',
+                '7:00 PM - 8:00 PM',
+                '8:00 PM - 9:00 PM',
+                'Custom Time',
+              ].map((slot) => {
+                const isSelected = foodDeliveryTime === slot;
+                return (
+                  <TouchableOpacity
+                    key={slot}
+                    activeOpacity={0.8}
+                    onPress={() => setFoodDeliveryTime(slot)}
+                    style={[
+                      { width: slot === 'Custom Time' ? '100%' : '48.5%' },
+                      isSelected
+                        ? { backgroundColor: activeCategoryColor + '14' }
+                        : undefined,
+                    ]}
+                    className={`px-3 py-3 rounded-2xl flex-row items-center gap-2 ${
+                      isSelected
+                        ? ''
+                        : isDarkMode
+                        ? 'bg-slate-950'
+                        : 'bg-slate-50'
+                    }`}
+                  >
+                    <Ionicons
+                      name={isSelected ? 'radio-button-on' : 'radio-button-off'}
+                      size={18}
+                      color={isSelected ? activeCategoryColor : '#94A3B8'}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      className={`text-xs sm:text-sm font-extrabold flex-1 ${
+                        isSelected
+                          ? isDarkMode
+                            ? 'text-slate-50'
+                            : 'text-slate-900'
+                          : isDarkMode
+                          ? 'text-slate-300'
+                          : 'text-slate-700'
+                      }`}
+                    >
+                      {slot}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {foodDeliveryTime === 'Custom Time' && (
+              <TextInput
+                value={customFoodDeliveryTime}
+                onChangeText={setCustomFoodDeliveryTime}
+                placeholder={
+                  isBangla
+                    ? 'আপনার পছন্দের সময় লিখুন (যেমন: বিকাল ৫:৩০)'
+                    : 'Enter preferred time (e.g. Tomorrow 6:30 PM)'
+                }
+                placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                className={`mt-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold ${
+                  isDarkMode
+                    ? 'bg-slate-950 text-slate-100'
+                    : 'bg-slate-50 text-slate-900'
+                }`}
+              />
+            )}
+          </View>
+        )}
+
         {/* SECTION 3: 3. Payment Method */}
         <View
-          className={`p-4 rounded-3xl border mb-4 shadow-sm ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-white border-slate-100 shadow-slate-200/50'
+          className={`p-4 rounded-3xl mb-4 ${
+            isDarkMode ? 'bg-slate-900' : 'bg-white'
           }`}
         >
           <View className="flex-row items-center gap-2 mb-3.5">
@@ -1493,13 +1671,37 @@ export const CheckoutScreen: React.FC = () => {
             </Text>
           </View>
 
+          {isPreOrder && (
+            <View
+              style={{
+                backgroundColor: isDarkMode ? '#1E1B4B' : '#F5F3FF',
+                borderColor: isDarkMode ? '#4C1D95' : '#DDD6FE',
+                borderWidth: 1,
+              }}
+              className="p-3 rounded-2xl mb-3 flex-row items-center gap-2"
+            >
+              <Ionicons name="shield-checkmark" size={18} color="#8B5CF6" />
+              <Text
+                className={`text-xs font-bold flex-1 ${
+                  isDarkMode ? 'text-purple-200' : 'text-purple-900'
+                }`}
+              >
+                {isBangla
+                  ? 'প্রি-অর্ডার আইটেমের জন্য ১০০% ফুল অ্যাডভান্স পেমেন্ট প্রযোজ্য। ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়।'
+                  : 'Pre-Order requires 100% full advance payment. Cash on Delivery (COD) is not available.'}
+              </Text>
+            </View>
+          )}
+
           <View className="gap-2.5">
             {[
               { id: 'cod', title: 'Cash on Delivery', sub: 'Pay with physical cash' },
               { id: 'bkash', title: 'bKash Wallet', sub: 'Pay instantly via mobile wallet' },
               { id: 'nagad', title: 'Nagad Wallet', sub: 'Pay instantly via mobile wallet' },
               { id: 'card', title: 'Credit / Debit Card', sub: 'Visa, Mastercard, AMEX' },
-            ].map((pm) => {
+            ]
+              .filter((pm) => !(isPreOrder && pm.id === 'cod'))
+              .map((pm) => {
               const isSelected = paymentMethod === pm.id;
               return (
                 <TouchableOpacity
@@ -1552,10 +1754,8 @@ export const CheckoutScreen: React.FC = () => {
 
         {/* SECTION 4: Order Notes (Optional) */}
         <View
-          className={`p-4 rounded-3xl border mb-4 shadow-sm ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-white border-slate-100 shadow-slate-200/50'
+          className={`p-4 rounded-3xl mb-4 ${
+            isDarkMode ? 'bg-slate-900' : 'bg-white'
           }`}
         >
           <View className="flex-row items-center mb-3">
@@ -1586,10 +1786,8 @@ export const CheckoutScreen: React.FC = () => {
 
         {/* SECTION 5: ORDER SUMMARY CARD */}
         <View
-          className={`p-4 rounded-3xl border mb-4 shadow-sm ${
-            isDarkMode
-              ? 'bg-slate-900 border-slate-800'
-              : 'bg-white border-slate-100 shadow-slate-200/50'
+          className={`p-4 rounded-3xl mb-4 ${
+            isDarkMode ? 'bg-slate-900' : 'bg-white'
           }`}
         >
           {/* Header Row: Title & Select All */}
@@ -1792,78 +1990,6 @@ export const CheckoutScreen: React.FC = () => {
                 </TouchableOpacity>
               )}
             </View>
-
-            {/* View Available Coupons */}
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setShowCoupons(!showCoupons)}
-              className="flex-row items-center justify-between mt-2.5"
-            >
-              <View className="flex-row items-center gap-1.5">
-                <Ionicons name="sparkles" size={14} color={activeCategoryColor} />
-                <Text className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                  {isBangla ? 'উপলব্ধ কুপন সমূহ দেখুন' : 'View Available Coupons'}
-                </Text>
-              </View>
-              <Ionicons
-                name={showCoupons ? 'chevron-up' : 'chevron-down'}
-                size={16}
-                color="#64748B"
-              />
-            </TouchableOpacity>
-
-            {showCoupons && (
-              <View className="mt-2 gap-2">
-                <View
-                  style={{
-                    backgroundColor: appliedCouponCode === 'JADUFIRST' ? (isDarkMode ? '#064E3B' : '#ECFDF5') : activeCategoryColor + '12',
-                    borderColor: appliedCouponCode === 'JADUFIRST' ? '#10B981' : activeCategoryColor + '40',
-                  }}
-                  className="p-3 rounded-2xl border flex-row items-center justify-between"
-                >
-                  <View className="flex-1 pr-2">
-                    <View className="flex-row items-center gap-2">
-                      <Text
-                        style={{ color: appliedCouponCode === 'JADUFIRST' ? '#10B981' : activeCategoryColor }}
-                        className="text-xs font-black"
-                      >
-                        JADUFIRST
-                      </Text>
-                      {appliedCouponCode === 'JADUFIRST' && (
-                        <View className="bg-emerald-500 px-2 py-0.5 rounded-full flex-row items-center gap-1">
-                          <Ionicons name="checkmark" size={10} color="#FFFFFF" />
-                          <Text className="text-[9px] font-black text-white">APPLIED</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text
-                      style={{ color: appliedCouponCode === 'JADUFIRST' ? (isDarkMode ? '#A7F3D0' : '#047857') : activeCategoryColor }}
-                      className="text-[11px] font-semibold mt-0.5 opacity-90"
-                    >
-                      {isBangla ? 'মোট বিলে ২০% ছাড়' : '20% discount on total bill'}
-                    </Text>
-                  </View>
-
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      if (appliedCouponCode === 'JADUFIRST') {
-                        handleRemovePromo();
-                      } else {
-                        handleApplyPromo('JADUFIRST');
-                      }
-                    }}
-                    className={`px-3 py-1.5 rounded-xl ${
-                      appliedCouponCode === 'JADUFIRST' ? 'bg-red-500' : 'bg-emerald-600'
-                    }`}
-                  >
-                    <Text className="text-[11px] font-black text-white">
-                      {appliedCouponCode === 'JADUFIRST' ? (isBangla ? 'বাতিল' : 'CANCEL') : (isBangla ? 'প্রয়োগ' : 'APPLY')}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
           </View>
 
           {/* Pricing Breakdown Rows */}

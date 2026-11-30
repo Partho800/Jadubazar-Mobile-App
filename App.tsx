@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Image, ActivityIndicator } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
@@ -26,16 +26,12 @@ import { store } from './src/store';
 import { LoadingMascot } from './src/components/common/LoadingMascot';
 
 export default function App() {
-  const [isInitialLoading, setIsInitialLoading] = React.useState(true);
-
   React.useEffect(() => {
-    requestAppStartupPermissions();
-    initializePushNotificationChannels();
-    setupNotificationListeners();
-
     const timer = setTimeout(() => {
-      setIsInitialLoading(false);
-    }, 2000);
+      requestAppStartupPermissions();
+      initializePushNotificationChannels();
+      setupNotificationListeners();
+    }, 150);
 
     return () => clearTimeout(timer);
   }, []);
@@ -55,7 +51,7 @@ export default function App() {
     console.warn('Font loading error:', fontError);
   }
 
-  if (isInitialLoading || (!fontsLoaded && !fontError)) {
+  if (!fontsLoaded && !fontError) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0F172A' }}>
         <LoadingMascot size={130} />

@@ -17,6 +17,8 @@ import { useService } from '../../context/ServiceContext';
 import { useGetServicesHomeQuery } from '../../api/rtk/servicesApi';
 import { resolveImageUrl } from '../../api/config';
 import { ServicesSkeleton } from '../common/Skeleton';
+import { cartStore } from '../../store/cartStore';
+import { rootNavigate } from '../../navigation/navigationRef';
 
 interface ServicesPageProps {
   onExploreServicesPress?: () => void;
@@ -59,6 +61,25 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
     }
   };
 
+  const handleDirectCheckout = (serviceOrId?: any) => {
+    if (!serviceOrId || typeof serviceOrId !== 'object') return;
+    const rawPrice = serviceOrId.price;
+    const numericPrice =
+      typeof rawPrice === 'number'
+        ? rawPrice
+        : parseFloat(String(rawPrice || 0).replace(/[^0-9.]/g, '')) || 500;
+
+    cartStore.addItem({
+      id: serviceOrId.id || `srv-${Date.now()}`,
+      name: serviceOrId.title || serviceOrId.defaultTitle || serviceOrId.name || 'Home Service',
+      price: numericPrice,
+      image: resolveImageUrl(serviceOrId.image || serviceOrId.imageUrl) || '',
+      category: 'services',
+    });
+
+    rootNavigate('CheckoutTab');
+  };
+
   if (isLoading && !homeData) {
     return <ServicesSkeleton />;
   }
@@ -84,18 +105,21 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
       <ServicesPopularBooking
         items={feed?.popularServices}
         onServiceBookPress={handleServiceCardClick}
+        onDirectCheckoutPress={handleDirectCheckout}
       />
 
       {/* 5. AC Repair & Home Appliance Care Carousel Section */}
       <ServicesApplianceCare
         items={feed?.applianceRepair}
         onServicePress={handleServiceCardClick}
+        onDirectCheckoutPress={handleDirectCheckout}
       />
 
       {/* 6. Emergency Plumbing & Sanitary Solutions Carousel Section */}
       <ServicesPlumbingSanitary
         items={feed?.plumbing}
         onServicePress={handleServiceCardClick}
+        onDirectCheckoutPress={handleDirectCheckout}
       />
 
       {/* 7. Emergency 30-Min Express Tech Dispatch Banner Section */}
@@ -123,30 +147,35 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
       <ServicesElectricalWiring
         items={feed?.electrical}
         onServicePress={handleServiceCardClick}
+        onDirectCheckoutPress={handleDirectCheckout}
       />
 
       {/* 9. Home Deep Cleaning & Pest Eradication Carousel Section */}
       <ServicesDeepCleaningPest
         items={feed?.cleaning}
         onServicePress={handleServiceCardClick}
+        onDirectCheckoutPress={handleDirectCheckout}
       />
 
       {/* 10. Carpentry, Wall Painting & Fitting Carousel Section */}
       <ServicesCarpentryPainting
         items={feed?.homeImprovement}
         onServicePress={handleServiceCardClick}
+        onDirectCheckoutPress={handleDirectCheckout}
       />
 
       {/* 11. Personal Care & Home Salon Carousel Section */}
       <ServicesPersonalCareSalon
         items={feed?.personalCare}
         onServicePress={handleServiceCardClick}
+        onDirectCheckoutPress={handleDirectCheckout}
       />
 
       {/* 12. Laundry & Doorstep Services Carousel Section */}
       <ServicesLaundryDoorstep
         items={feed?.otherServices}
         onServicePress={handleServiceCardClick}
+        onDirectCheckoutPress={handleDirectCheckout}
       />
 
       {/* 13. Service Subscription Packages (Build Your Own Service Plan) Section */}

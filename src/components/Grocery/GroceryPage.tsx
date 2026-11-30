@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { View, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { rootNavigate } from '../../navigation/navigationRef';
+import { useTheme } from '../../context/ThemeContext';
 import { useCategory } from '../../context/CategoryContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
@@ -9,22 +10,148 @@ import {
   useGetGroceryProductsQuery,
 } from '../../api/rtk/groceryApi';
 import { groceryService, GroceryHomeFeed } from '../../api/services/grocery.service';
-import { mapGroceryProducts } from '../../utils/groceryAdapter';
-import { GroceryHeroCarousel } from './GroceryHeroCarousel';
-import { GroceryShopByCategory } from './GroceryShopByCategory';
-import { GrocerySpecialSavings } from './GrocerySpecialSavings';
-import { GroceryHappyHour, HappyHourProduct } from './GroceryHappyHour';
-import { GrocerySnacksNoodles, SnackProduct } from './GrocerySnacksNoodles';
-import { GroceryUnileverWeek, UnileverProduct } from './GroceryUnileverWeek';
-import { GroceryBestDealsBanner } from './GroceryBestDealsBanner';
-import { GroceryHotTrending, HotTrendingProduct } from './GroceryHotTrending';
-import { GroceryTodaysFeatured, TodaysFeaturedProduct } from './GroceryTodaysFeatured';
-import { GroceryMeatFishBanners } from './GroceryMeatFishBanners';
-import { GroceryEssentialsBanner } from './GroceryEssentialsBanner';
-import { GroceryVegFruitsOffers } from './GroceryVegFruitsOffers';
-import { GroceryFreshPicks, FreshPicksProduct } from './GroceryFreshPicks';
-import { GroceryDailyEssentials, DailyEssentialsProduct } from './GroceryDailyEssentials';
+import { groceryData } from '../../data/productsData';
 import { GrocerySkeleton } from '../common/Skeleton';
+
+// Shared layout components matching Ecommerce 100% visually
+import { EcommerceHeroCarousel } from '../Ecommerce/EcommerceHeroCarousel';
+import {
+  FavouriteCategoriesCarousel,
+  FavouriteCategoryItem,
+} from '../Ecommerce/FavouriteCategoriesCarousel';
+import { FlashDeal } from '../Ecommerce/FlashDeal';
+import { WeekdayDeals } from '../Ecommerce/WeekdayDeals';
+import { PromoSingleBanner } from '../Ecommerce/PromoSingleBanner';
+import {
+  ProductDealCarousel,
+  DealCarouselProduct,
+} from '../Ecommerce/ProductDealCarousel';
+import { EcommerceBottomShowcase } from '../Ecommerce/EcommerceBottomShowcase';
+
+const GROCERY_HERO_BANNERS = [
+  'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1588964895597-cfccd6e2dbf9?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1550989460-0adf9ea622e2?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1506617420156-8e4536971650?auto=format&fit=crop&w=1200&q=80',
+];
+
+const GROCERY_FALLBACK_CATEGORIES: FavouriteCategoryItem[] = [
+  {
+    id: 'fresh-vegetables',
+    name: 'Fresh Vegetables',
+    nameBn: 'তাজা সবজি',
+    imageUrl:
+      'https://images.unsplash.com/photo-1566385101042-1a0aa0c12e8c?auto=format&fit=crop&w=300&q=80',
+    slug: 'fresh-vegetables',
+  },
+  {
+    id: 'fresh-fruits',
+    name: 'Fresh Fruits',
+    nameBn: 'তাজা ফলমূল',
+    imageUrl:
+      'https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=300&q=80',
+    slug: 'fresh-fruits',
+  },
+  {
+    id: 'fish-meat',
+    name: 'Fish & Meat',
+    nameBn: 'মাছ ও মাংস',
+    imageUrl:
+      'https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=300&q=80',
+    slug: 'fish-meat',
+  },
+  {
+    id: 'atta-rice-oil',
+    name: 'Atta, Rice & Oil',
+    nameBn: 'আটা, চাল ও তেল',
+    imageUrl:
+      'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=300&q=80',
+    slug: 'atta-rice-oil',
+  },
+  {
+    id: 'dairy-eggs',
+    name: 'Dairy & Eggs',
+    nameBn: 'দুধ ও ডিম',
+    imageUrl:
+      'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=300&q=80',
+    slug: 'dairy-eggs',
+  },
+  {
+    id: 'snacks-noodles',
+    name: 'Snacks & Noodles',
+    nameBn: 'স্ন্যাকস ও নুডলস',
+    imageUrl:
+      'https://images.unsplash.com/photo-1612929633738-8fe44f7ec841?auto=format&fit=crop&w=300&q=80',
+    slug: 'snacks-noodles',
+  },
+  {
+    id: 'tea-coffee',
+    name: 'Tea & Beverages',
+    nameBn: 'চা, কফি ও পানীয়',
+    imageUrl:
+      'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=300&q=80',
+    slug: 'tea-coffee',
+  },
+  {
+    id: 'household-cleaning',
+    name: 'Cleaning & Care',
+    nameBn: 'ক্লিনিং ও কেয়ার',
+    imageUrl:
+      'https://images.unsplash.com/photo-1583947215259-38e31be8751f?auto=format&fit=crop&w=300&q=80',
+    slug: 'household-cleaning',
+  },
+];
+
+const GROCERY_HIMALAYA_PRODUCTS: DealCarouselProduct[] = [
+  {
+    id: 'ghim-1',
+    name: 'Himalaya Brightening Vitamin C Wash',
+    discountAmount: '৳99',
+    unit: 'Per Piece',
+    originalPrice: '৳220',
+    salePrice: '৳121',
+    salePriceNumber: 121,
+    image:
+      'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=300&q=80',
+    brand: 'Himalaya',
+  },
+  {
+    id: 'ghim-2',
+    name: 'Himalaya Purifying Neem Face Wash 150ml',
+    discountAmount: '৳70',
+    unit: 'Per Piece',
+    originalPrice: '৳299',
+    salePrice: '৳229',
+    salePriceNumber: 229,
+    image:
+      'https://images.unsplash.com/photo-1556228722-d0b71e16447c?auto=format&fit=crop&w=300&q=80',
+    brand: 'Himalaya',
+  },
+  {
+    id: 'ghim-3',
+    name: 'Himalaya Anti-Dandruff Shampoo Duo',
+    badges: ['B1G1', 'New'],
+    unit: 'Per Piece',
+    salePrice: '৳270',
+    salePriceNumber: 270,
+    image:
+      'https://images.unsplash.com/photo-1535585209827-a15fcdbc4c2d?auto=format&fit=crop&w=300&q=80',
+    brand: 'Himalaya',
+  },
+  {
+    id: 'ghim-4',
+    name: 'Himalaya Natural Glow Kesar Cream',
+    discountAmount: '৳45',
+    unit: 'Per Piece',
+    originalPrice: '৳195',
+    salePrice: '৳150',
+    salePriceNumber: 150,
+    image:
+      'https://images.unsplash.com/photo-1608248597359-009772c91836?auto=format&fit=crop&w=300&q=80',
+    brand: 'Himalaya',
+  },
+];
 
 interface GroceryPageProps {
   onShopNowPress?: () => void;
@@ -41,23 +168,13 @@ interface GroceryPageProps {
 }
 
 export const GroceryPage: React.FC<GroceryPageProps> = ({
-  onShopNowPress,
   onExploreDealsPress,
   onCategoryPress,
-  onViewAllSavingsPress,
-  onAddToCart,
   onBestDealsBannerPress,
-  onMeatBannerPress,
-  onFishBannerPress,
-  onEssentialsPress,
-  onShopVegPress,
-  onExploreFruitsPress,
 }) => {
-  const { setActiveCategory, setActiveSubCategory } = useCategory();
+  const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
-  const isBengali = isBangla;
-  const { width } = useWindowDimensions();
-  const isWideScreen = width >= 840;
+  const { setActiveCategory, setActiveSubCategory } = useCategory();
 
   // Live Backend API Queries
   const { data: rtkGroceryData, isLoading: isGroceryLoading } = useGetGroceryHomeQuery();
@@ -66,7 +183,7 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
 
   const [localGroceryData, setLocalGroceryData] = useState<GroceryHomeFeed | null>(null);
 
-  // Fallback to direct HTTP groceryService if RTK Query is yet unpopulated or on cache warm-up
+  // Fallback to direct HTTP groceryService if RTK Query is yet unpopulated
   useEffect(() => {
     if (!rtkGroceryData) {
       let isMounted = true;
@@ -97,86 +214,124 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
     } catch (e) {}
   };
 
-  // Mapped Live Dynamic Product Lists with safe fallbacks
-  const happyHourProducts = useMemo(() => {
-    const raw =
-      (Array.isArray(groceryHomeData?.happyHourDeals) && groceryHomeData.happyHourDeals.length > 0)
-        ? groceryHomeData.happyHourDeals
-        : (groceryHomeData?.freshDeals?.items || groceryHomeData?.freshDeals || groceryCatalog?.slice(0, 8));
-    return (mapGroceryProducts(raw, isBengali) as unknown as HappyHourProduct[]) || undefined;
-  }, [groceryHomeData, groceryCatalog, isBengali]);
-
-  const snacksProducts = useMemo(() => {
-    const raw =
-      (Array.isArray(groceryHomeData?.snacksNoodles) && groceryHomeData.snacksNoodles.length > 0)
-        ? groceryHomeData.snacksNoodles
-        : (groceryHomeData?.snacksBeverages || groceryCatalog?.slice(8, 16));
-    return (mapGroceryProducts(raw, isBengali) as unknown as SnackProduct[]) || undefined;
-  }, [groceryHomeData, groceryCatalog, isBengali]);
-
-  const unileverProducts = useMemo(() => {
-    let raw = groceryHomeData?.unileverWeek;
-    if (!raw || !raw.length) {
-      raw = groceryHomeData?.cleaning;
+  const handleExploreOffers = () => {
+    if (onExploreDealsPress) {
+      onExploreDealsPress();
+    } else {
+      try {
+        rootNavigate('OffersTab');
+      } catch (e) {}
     }
-    if (!raw || !raw.length) {
-      raw = (groceryHomeData?.dairyBakery || []).slice(0, 6);
+  };
+
+  const resolvedCategories = useMemo(() => {
+    if (Array.isArray(groceryHomeData?.categories) && groceryHomeData.categories.length > 0) {
+      return groceryHomeData.categories;
     }
-    if (!raw || !raw.length) {
-      raw = groceryCatalog?.slice(16, 24);
+    if (Array.isArray(groceryCategories) && groceryCategories.length > 0) {
+      return groceryCategories;
     }
-    return (mapGroceryProducts(raw, isBengali) as unknown as UnileverProduct[]) || undefined;
-  }, [groceryHomeData, groceryCatalog, isBengali]);
+    return undefined;
+  }, [groceryHomeData, groceryCategories]);
 
-  const hotTrendingProducts = useMemo(() => {
-    const raw =
-      (Array.isArray(groceryHomeData?.hotTrending) && groceryHomeData.hotTrending.length > 0)
-        ? groceryHomeData.hotTrending
-        : (groceryHomeData?.staples || groceryCatalog?.slice(24, 32));
-    return (mapGroceryProducts(raw, isBengali) as unknown as HotTrendingProduct[]) || undefined;
-  }, [groceryHomeData, groceryCatalog, isBengali]);
+  // Live API collections with clean grocery catalog fallbacks
+  const recommendedItems = useMemo(() => {
+    if (Array.isArray(groceryHomeData?.freshDeals?.items) && groceryHomeData.freshDeals.items.length > 0) {
+      return groceryHomeData.freshDeals.items;
+    }
+    if (Array.isArray(groceryHomeData?.freshPicks) && groceryHomeData.freshPicks.length > 0) {
+      return groceryHomeData.freshPicks;
+    }
+    if (Array.isArray(groceryCatalog) && groceryCatalog.length > 0) {
+      return groceryCatalog.slice(0, 8);
+    }
+    return undefined;
+  }, [groceryHomeData, groceryCatalog]);
 
-  const todaysFeaturedProducts = useMemo(() => {
-    const raw =
-      (Array.isArray(groceryHomeData?.todayFeatured) && groceryHomeData.todayFeatured.length > 0)
-        ? groceryHomeData.todayFeatured
-        : (groceryHomeData?.dairyBakery || groceryCatalog?.slice(32, 40));
-    return (mapGroceryProducts(raw, isBengali) as unknown as TodaysFeaturedProduct[]) || undefined;
-  }, [groceryHomeData, groceryCatalog, isBengali]);
+  const unileverItems = useMemo(() => {
+    if (Array.isArray(groceryHomeData?.unileverWeek) && groceryHomeData.unileverWeek.length > 0) {
+      return groceryHomeData.unileverWeek;
+    }
+    if (Array.isArray(groceryHomeData?.cleaning) && groceryHomeData.cleaning.length > 0) {
+      return groceryHomeData.cleaning;
+    }
+    if (Array.isArray(groceryCatalog) && groceryCatalog.length > 8) {
+      return groceryCatalog.slice(8, 16);
+    }
+    return undefined;
+  }, [groceryHomeData, groceryCatalog]);
 
-  const freshPicksProducts = useMemo(() => {
-    const raw =
-      (Array.isArray(groceryHomeData?.freshPicks) && groceryHomeData.freshPicks.length > 0)
-        ? groceryHomeData.freshPicks
-        : (groceryHomeData?.freshProduce || groceryCatalog?.slice(0, 8));
-    return (mapGroceryProducts(raw, isBengali) as unknown as FreshPicksProduct[]) || undefined;
-  }, [groceryHomeData, groceryCatalog, isBengali]);
+  const cleaningItems = useMemo(() => {
+    if (Array.isArray(groceryHomeData?.cleaning) && groceryHomeData.cleaning.length > 0) {
+      return groceryHomeData.cleaning;
+    }
+    if (Array.isArray(groceryHomeData?.dailyEssentials) && groceryHomeData.dailyEssentials.length > 0) {
+      return groceryHomeData.dailyEssentials;
+    }
+    if (Array.isArray(groceryCatalog) && groceryCatalog.length > 16) {
+      return groceryCatalog.slice(16, 24);
+    }
+    return undefined;
+  }, [groceryHomeData, groceryCatalog]);
 
-  const dailyEssentialsProducts = useMemo(() => {
-    const raw =
-      (Array.isArray(groceryHomeData?.dailyEssentials) && groceryHomeData.dailyEssentials.length > 0)
-        ? groceryHomeData.dailyEssentials
-        : (groceryHomeData?.staples || groceryCatalog?.slice(10, 18));
-    return (mapGroceryProducts(raw, isBengali) as unknown as DailyEssentialsProduct[]) || undefined;
-  }, [groceryHomeData, groceryCatalog, isBengali]);
+  const snacksItems = useMemo(() => {
+    if (Array.isArray(groceryHomeData?.snacksNoodles) && groceryHomeData.snacksNoodles.length > 0) {
+      return groceryHomeData.snacksNoodles;
+    }
+    if (Array.isArray(groceryHomeData?.snacksBeverages) && groceryHomeData.snacksBeverages.length > 0) {
+      return groceryHomeData.snacksBeverages;
+    }
+    if (Array.isArray(groceryCatalog) && groceryCatalog.length > 24) {
+      return groceryCatalog.slice(24, 32);
+    }
+    return undefined;
+  }, [groceryHomeData, groceryCatalog]);
 
-  const specialSavingsData = useMemo(() => {
-    const settingsFd = groceryHomeData?.settings?.freshDeals || {};
-    const rawFd = groceryHomeData?.freshDeals || {};
-    const topBanner = rawFd.topBanner || {};
+  const hotTrendingItems = useMemo(() => {
+    if (Array.isArray(groceryHomeData?.hotTrending) && groceryHomeData.hotTrending.length > 0) {
+      return groceryHomeData.hotTrending;
+    }
+    if (Array.isArray(groceryHomeData?.staples) && groceryHomeData.staples.length > 0) {
+      return groceryHomeData.staples;
+    }
+    if (Array.isArray(groceryCatalog) && groceryCatalog.length > 32) {
+      return groceryCatalog.slice(32, 40);
+    }
+    return undefined;
+  }, [groceryHomeData, groceryCatalog]);
 
-    return {
-      title: 'Special Savings!',
-      titleBn: 'বিশেষ সঞ্চয়!',
-      subtitle: settingsFd.title || rawFd.title || topBanner.title,
-      subtitleBn: settingsFd.titleBn || rawFd.titleBn || topBanner.titleBn,
-      image: settingsFd.image || topBanner.image || rawFd.image,
-      discountUpTo: settingsFd.discountUpTo || rawFd.discountUpTo || 40,
-      badge: settingsFd.badge || rawFd.badge || 'BIG SALE',
-      badgeBn: settingsFd.badgeBn || rawFd.badgeBn || 'বিশাল ছাড়',
-      link: settingsFd.topBannerLink || topBanner.link,
-    };
-  }, [groceryHomeData]);
+  const todaysFeaturedItems = useMemo(() => {
+    if (Array.isArray(groceryHomeData?.todayFeatured) && groceryHomeData.todayFeatured.length > 0) {
+      return groceryHomeData.todayFeatured;
+    }
+    if (Array.isArray(groceryHomeData?.dairyBakery) && groceryHomeData.dairyBakery.length > 0) {
+      return groceryHomeData.dairyBakery;
+    }
+    if (Array.isArray(groceryCatalog) && groceryCatalog.length > 40) {
+      return groceryCatalog.slice(40, 48);
+    }
+    return undefined;
+  }, [groceryHomeData, groceryCatalog]);
+
+  const freshProduceItems = useMemo(() => {
+    if (Array.isArray(groceryHomeData?.freshProduce) && groceryHomeData.freshProduce.length > 0) {
+      return groceryHomeData.freshProduce;
+    }
+    if (Array.isArray(groceryHomeData?.freshPicks) && groceryHomeData.freshPicks.length > 0) {
+      return groceryHomeData.freshPicks;
+    }
+    return recommendedItems;
+  }, [groceryHomeData, recommendedItems]);
+
+  const cookingItems = useMemo(() => {
+    if (Array.isArray(groceryHomeData?.staples) && groceryHomeData.staples.length > 0) {
+      return groceryHomeData.staples;
+    }
+    if (Array.isArray(groceryHomeData?.dailyEssentials) && groceryHomeData.dailyEssentials.length > 0) {
+      return groceryHomeData.dailyEssentials;
+    }
+    return hotTrendingItems;
+  }, [groceryHomeData, hotTrendingItems]);
 
   if (isGroceryLoading && !groceryHomeData) {
     return <GrocerySkeleton />;
@@ -184,121 +339,204 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* 1. Grocery Hero Image Carousel (Only Hero Images from API) */}
-      <GroceryHeroCarousel bannerData={groceryHomeData?.banner || groceryHomeData?.settings?.heroBanner} />
+      {/* 1. Grocery Hero Carousel */}
+      <EcommerceHeroCarousel
+        bannerData={groceryHomeData?.banner || groceryHomeData?.settings?.heroBanner}
+        homeData={groceryHomeData}
+        fallbackBanners={GROCERY_HERO_BANNERS}
+        onBannerPress={handleExploreOffers}
+      />
 
-      {/* 2. Shop By Category Horizontal Section */}
-      <GroceryShopByCategory
-        categories={groceryHomeData?.categories || groceryCategories}
-        onCategoryPress={(catId) => {
-          if (onCategoryPress) onCategoryPress(catId);
-          handleCategoryClick(catId);
+      {/* 2. Favourite Categories 2-Row Unified Carousel */}
+      <FavouriteCategoriesCarousel
+        categories={resolvedCategories}
+        fallbackCategories={GROCERY_FALLBACK_CATEGORIES}
+        targetVertical="grocery"
+        onCategoryPress={(cat) => {
+          if (onCategoryPress) onCategoryPress(cat.id);
+          handleCategoryClick(cat.name);
         }}
-        onAllCategoriesPress={() => handleCategoryClick()}
       />
 
-      {/* 3 & 4. Special Savings & HAPPY HOUR Section (Responsive Row on wide screens, stacked on mobile) */}
-      {isWideScreen ? (
-        <View className="flex-row items-stretch mx-4 my-6 gap-4">
-          <View style={{ width: 310 }}>
-            <GrocerySpecialSavings
-              data={specialSavingsData}
-              noMargin
-              onViewAllPress={onViewAllSavingsPress || (() => handleCategoryClick())}
-            />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <GroceryHappyHour
-              products={happyHourProducts}
-              noMargin
-              onAddToCart={onAddToCart}
-              onViewAllPress={() => handleCategoryClick()}
-            />
-          </View>
-        </View>
-      ) : (
-        <>
-          {/* 3. Special Savings Promo Card Section */}
-          <GrocerySpecialSavings
-            data={specialSavingsData}
-            onViewAllPress={onViewAllSavingsPress || (() => handleCategoryClick())}
-          />
-
-          {/* 4. HAPPY HOUR Flash Deals Section */}
-          <GroceryHappyHour
-            products={happyHourProducts}
-            onAddToCart={onAddToCart}
-            onViewAllPress={() => handleCategoryClick()}
-          />
-        </>
-      )}
-
-      {/* 5. SNACKS, NOODLES & MORE Section */}
-      <GrocerySnacksNoodles
-        products={snacksProducts}
-        onAddToCart={onAddToCart}
-        onViewAllPress={() => handleCategoryClick('Snacks & Biscuits')}
+      {/* 3. Recommended for you Section */}
+      <FlashDeal
+        items={recommendedItems}
+        fallbackItems={groceryData?.freshPicks}
+        targetVertical="grocery"
+        title={isBangla ? 'আপনার জন্য প্রস্তাবিত' : 'Recommended for you'}
+        countdown={groceryHomeData?.freshDeals?.countdown}
       />
 
-      {/* 6. UNILEVER WEEK Section */}
-      <GroceryUnileverWeek
-        products={unileverProducts}
-        onAddToCart={onAddToCart}
-        onViewAllPress={() => handleCategoryClick('Household & Cleaning')}
+      {/* 4. Weekday Deals Section (Red Banner, Real Grocery Category Tabs, Countdown, Overlapping Cards) */}
+      <WeekdayDeals
+        title={isBangla ? 'উইকডে ডিলস!!!' : 'Weekday Deals!!!'}
+        targetVertical="grocery"
+        homeData={groceryHomeData}
+        categories={resolvedCategories}
+        fallbackCategories={GROCERY_FALLBACK_CATEGORIES}
+        fallbackCatalog={groceryCatalog}
+        items={freshProduceItems}
       />
 
-      {/* 7. Best Deals Banner Section (Only Image with 15px radius) */}
-      <GroceryBestDealsBanner
-        banner={groceryHomeData?.bestDealsBanner}
+      {/* 5. First Single Promo Banner Section */}
+      <PromoSingleBanner
+        banner={
+          groceryHomeData?.promoBanners?.[0] ||
+          groceryHomeData?.showcaseBanners?.himalayaBanner
+        }
         onPress={onBestDealsBannerPress || (() => handleCategoryClick())}
       />
 
-      {/* 8. HOT & TRENDING RIGHT NOW Section */}
-      <GroceryHotTrending
-        products={hotTrendingProducts}
-        onAddToCart={onAddToCart}
-        onViewAllPress={() => handleCategoryClick()}
+      {/* 6. Refresh with Himalaya Section */}
+      <ProductDealCarousel
+        title="Refresh with Himalaya"
+        titleBn="হিমালয়ার সাথে ফ্রেশ থাকুন"
+        items={unileverItems}
+        defaultProducts={GROCERY_HIMALAYA_PRODUCTS}
+        targetVertical="grocery"
+        seeAllSubCategory="Personal Care"
       />
 
-      {/* 9. TODAY'S FEATURED FINDS Dark Section */}
-      <GroceryTodaysFeatured
-        products={todaysFeaturedProducts}
-        onAddToCart={onAddToCart}
-        onViewAllPress={() => handleCategoryClick()}
+      {/* 7. Hot & Trending Right Now Section */}
+      <ProductDealCarousel
+        title="Hot & Trending Right Now 🔥"
+        titleBn="এই মুহূর্তে ট্রেন্ডিং 🔥"
+        items={hotTrendingItems}
+        defaultProducts={groceryData?.hotTrending}
+        targetVertical="grocery"
+        seeAllSubCategory="Trending"
       />
 
-      {/* 10. FRESH MEAT & FRESH FISH Promo Banners Section */}
-      <GroceryMeatFishBanners
-        banners={groceryHomeData?.showcaseBanners}
-        onMeatPress={onMeatBannerPress || (() => handleCategoryClick('Fish & Meat'))}
-        onFishPress={onFishBannerPress || (() => handleCategoryClick('Fish & Meat'))}
+      {/* 8. Second Single Promo Banner Section ("BEST DEALS!") */}
+      <PromoSingleBanner
+        banner={
+          groceryHomeData?.bestDealsBanner ||
+          groceryHomeData?.promoBanners?.[1]
+        }
+        localAsset={require('../../../assets/banners/best_deals_banner.png')}
+        height={145}
+        onPress={onBestDealsBannerPress || handleExploreOffers}
       />
 
-      {/* 11. STOCK UP ON ESSENTIALS Pantry Staples Banner */}
-      <GroceryEssentialsBanner
-        banner={groceryHomeData?.showcaseBanners?.essentialsBanner}
-        onPress={onEssentialsPress || (() => handleCategoryClick())}
+      {/* 9. Unilever Week Section */}
+      <ProductDealCarousel
+        title="Unilever Week"
+        titleBn="ইউনিলিভার সপ্তাহ"
+        items={unileverItems}
+        defaultProducts={groceryData?.unileverWeek}
+        showDiscountRibbon={false}
+        badgePattern={['Top Seller', 'New', 'Most Picked']}
+        targetVertical="grocery"
+        seeAllSubCategory="Personal Care"
       />
 
-      {/* 12. FRESH VEGETABLES & FRESH FRUITS Offers Cards */}
-      <GroceryVegFruitsOffers
-        offers={groceryHomeData?.promoBanners}
-        onShopVegPress={onShopVegPress || (() => handleCategoryClick('Fresh Vegetables'))}
-        onExploreFruitsPress={onExploreFruitsPress || (() => handleCategoryClick('Fresh Fruits'))}
+      {/* 10. Everyday Cleaning Essentials Section */}
+      <ProductDealCarousel
+        title="Everyday Cleaning Essentials"
+        titleBn="দৈনন্দিন পরিষ্কারের সামগ্রী"
+        items={cleaningItems}
+        defaultProducts={groceryData?.dailyEssentials}
+        showDiscountRibbon={false}
+        badgePattern={['Most Picked', 'Buy & Save', 'Most Picked']}
+        targetVertical="grocery"
+        seeAllSubCategory="Household & Cleaning"
       />
 
-      {/* 13. FRESH PICKS Section */}
-      <GroceryFreshPicks
-        products={freshPicksProducts}
-        onAddToCart={onAddToCart}
-        onViewAllPress={() => handleCategoryClick('Fresh Vegetables')}
+      {/* 11. Snacks, Noodles & More Section */}
+      <ProductDealCarousel
+        title="Snacks, Noodles & More"
+        titleBn="স্ন্যাকস, নুডলস ও আরও অনেক কিছু"
+        items={snacksItems}
+        defaultProducts={groceryData?.snacksNoodles}
+        showDiscountRibbon={false}
+        badgePattern={['Most Picked', 'B2G1', '']}
+        targetVertical="grocery"
+        seeAllSubCategory="Snacks & Biscuits"
       />
 
-      {/* 14. DAILY ESSENTIALS Section */}
-      <GroceryDailyEssentials
-        products={dailyEssentialsProducts}
-        onAddToCart={onAddToCart}
-        onViewAllPress={() => handleCategoryClick('Atta, Maida & Suji')}
+      {/* 12. Trending This Week 🚀 Section */}
+      <ProductDealCarousel
+        title="Trending This Week 🚀"
+        titleBn="এই সপ্তাহের ট্রেন্ডিং 🚀"
+        items={hotTrendingItems}
+        defaultProducts={groceryData?.hotTrending}
+        showDiscountRibbon={true}
+        badgePattern={['Most Picked']}
+        targetVertical="grocery"
+        seeAllSubCategory="Fresh Vegetables"
+      />
+
+      {/* 13. Today's Featured Finds Section (Dark Teal/Green Background) */}
+      <ProductDealCarousel
+        title="Today's Featured Finds"
+        titleBn="আজকের বিশেষ কালেকশন"
+        items={todaysFeaturedItems}
+        defaultProducts={groceryData?.todaysFeatured}
+        containerBgColor="#0D3B34"
+        titleColor="#FFFFFF"
+        showDiscountRibbon={true}
+        targetVertical="grocery"
+        seeAllSubCategory="Dairy & Eggs"
+      />
+
+      {/* 14. ✨ Spice Up Your Cooking Game Section */}
+      <ProductDealCarousel
+        title="✨ Spice Up Your Cooking Game"
+        titleBn="✨ রান্নার সেরা মশলা কালেকশন"
+        items={cookingItems}
+        defaultProducts={groceryData?.dailyEssentials}
+        showDiscountRibbon={true}
+        targetVertical="grocery"
+        seeAllSubCategory="Atta, Maida & Suji"
+      />
+
+      {/* 15. Fresh Produce & Fruits Section */}
+      <ProductDealCarousel
+        title="Fresh Produce & Fruits"
+        titleBn="তাজা সবজি ও ফলমূল"
+        items={freshProduceItems}
+        defaultProducts={groceryData?.freshPicks}
+        showDiscountRibbon={true}
+        targetVertical="grocery"
+        seeAllSubCategory="Fresh Vegetables"
+      />
+
+      {/* 16. Happy Hour Section (Red Banner, Grocery Categories, Countdown, Overlapping Cards) */}
+      <WeekdayDeals
+        title={isBangla ? 'হ্যাপি আওয়ার!!!' : 'Happy Hour!!!'}
+        hideDays={true}
+        initialCountdown={{ days: 0, hours: 13, minutes: 10, seconds: 34 }}
+        reverseCategories={true}
+        showCardBadge={false}
+        targetVertical="grocery"
+        homeData={groceryHomeData}
+        categories={resolvedCategories}
+        fallbackCategories={GROCERY_FALLBACK_CATEGORIES}
+        fallbackCatalog={groceryCatalog}
+        items={groceryHomeData?.happyHourDeals || freshProduceItems}
+      />
+
+      {/* 17. Highlighted Grocery Picks Strip (Soft Cyan-Blue Gradient Band) */}
+      <ProductDealCarousel
+        hideHeader={true}
+        containerGradientColors={
+          isDarkMode
+            ? ['#0F2933', '#133845', '#0B1F28']
+            : ['#F4FCFF', '#DCF6FE', '#A6E5FA']
+        }
+        items={cookingItems}
+        defaultProducts={groceryData?.dailyEssentials}
+        showDiscountRibbon={true}
+        badgePattern={['Most Picked']}
+        targetVertical="grocery"
+        seeAllSubCategory="Atta, Maida & Suji"
+      />
+
+      {/* 18. Bottom Showcase: Essentials Banner, Fresh Meat & Fresh Fish Cards, Grocery Company Logos & Trust Badges */}
+      <EcommerceBottomShowcase
+        homeData={groceryHomeData}
+        targetVertical="grocery"
+        onShopNowPress={() => handleCategoryClick()}
       />
     </View>
   );

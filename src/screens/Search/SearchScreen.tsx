@@ -7,12 +7,21 @@ import {
   Image,
   StyleSheet,
   Alert,
+  Animated,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory, CATEGORY_COLORS } from '../../context/CategoryContext';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { Header } from '../../components/common/Header/Header';
+import {
+  EcommerceStickyCategoryBar,
+  STICKY_CATEGORY_BAR_HEIGHT,
+  useStickyCategoryScroll,
+  stickyBarSharedStyles,
+} from '../../components/Ecommerce/EcommerceStickyCategoryBar';
 import { cartStore } from '../../store/cartStore';
 import { useProduct } from '../../context/ProductContext';
 import { useService } from '../../context/ServiceContext';
@@ -44,9 +53,18 @@ const POPULAR_SEARCH_TAGS = [
 export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
   const { theme, isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
-  const { activeCategory } = useCategory();
+  const { activeCategory, setActiveCategory } = useCategory();
   const { selectedProduct, openProductDetails, closeProductDetails } = useProduct();
   const { selectedService, openServiceDetails, closeServiceDetails } = useService();
+  const { menuTranslateY, resetStickyMenu, handleStickyScroll } = useStickyCategoryScroll();
+
+  const handleTopCategorySelect = (catId: string) => {
+    resetStickyMenu();
+    setActiveCategory(catId);
+    try {
+      rootNavigate('HomeTab');
+    } catch (e) {}
+  };
 
   const initialQuery = route?.params?.initialQuery || route?.params?.query || '';
   const [query, setQuery] = useState<string>(initialQuery);
@@ -157,53 +175,70 @@ export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* 1. Global Header Bar */}
-      <Header showSearchBar={false} />
+      <SafeAreaView edges={['top']} style={{ backgroundColor: theme.background, zIndex: 60 }} />
 
-      {/* 2. Main Body Container */}
-      <View style={styles.bodyContainer}>
-        {/* Search Input Box */}
-        <View
+      {/* 2. Main Body Container with 5-Category Sticky Top Bar */}
+      <View style={stickyBarSharedStyles.contentWrapper}>
+        <Animated.View
           style={[
-            styles.searchBar,
-            {
-              backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
-              borderColor: isDarkMode ? '#334155' : '#E2E8F0',
-            },
+            stickyBarSharedStyles.stickyWrapper,
+            { transform: [{ translateY: menuTranslateY }] },
           ]}
         >
-          <Ionicons
-            name="search-outline"
-            size={20}
-            color={isDarkMode ? '#64748B' : '#94A3B8'}
-            style={{ marginRight: 10 }}
-          />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t('searchPlaceholder')}
-            placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
-            style={[
-              styles.searchInput,
-              { color: isDarkMode ? '#F8FAFC' : '#0F172A' },
-            ]}
-          />
-          {query.length > 0 && (
-            <TouchableOpacity onPress={() => setQuery('')}>
-              <Ionicons
-                name="close-circle"
-                size={20}
-                color={isDarkMode ? '#64748B' : '#94A3B8'}
-              />
-            </TouchableOpacity>
-          )}
-        </View>
+          <EcommerceStickyCategoryBar onSelectCategory={handleTopCategorySelect} />
+        </Animated.View>
 
         {/* Dynamic Content Area */}
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingTop: STICKY_CATEGORY_BAR_HEIGHT + 12 },
+          ]}
+          onScroll={(e) => {
+            const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+            handleStickyScroll(contentOffset.y, layoutMeasurement.height, contentSize?.height);
+          }}
+          scrollEventThrottle={16}
         >
+          {/* Search Input Box */}
+          <View
+            style={[
+              styles.searchBar,
+              {
+                marginHorizontal: 0,
+                backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+                borderColor: isDarkMode ? '#334155' : '#E2E8F0',
+              },
+            ]}
+          >
+            <Ionicons
+              name="search-outline"
+              size={20}
+              color={isDarkMode ? '#64748B' : '#94A3B8'}
+              style={{ marginRight: 10 }}
+            />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t('searchPlaceholder')}
+              placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+              style={[
+                styles.searchInput,
+                { color: isDarkMode ? '#F8FAFC' : '#0F172A' },
+              ]}
+            />
+            {query.length > 0 && (
+              <TouchableOpacity onPress={() => setQuery('')}>
+                <Ionicons
+                  name="close-circle"
+                  size={20}
+                  color={isDarkMode ? '#64748B' : '#94A3B8'}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
+
           {/* EMPTY QUERY STATE: Show Popular Searches */}
           {!trimmedQuery && (
             <View style={styles.emptyQuerySection}>

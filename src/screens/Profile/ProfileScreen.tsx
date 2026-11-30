@@ -892,47 +892,36 @@ export const ProfileScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ padding: 16, paddingBottom: 120, gap: 16 }}
       >
-        {/* 1. TOP HEADER BAR CARD MATCHING SCREENSHOT */}
+        {/* 1. TOP HEADER BAR (Flat, Borderless, No Shadow) */}
         <View
-          className={`px-4 py-3.5 rounded-2xl border flex-row items-center justify-between shadow-sm ${
-            isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
+          className={`px-4 py-3 rounded-2xl flex-row items-center justify-between ${
+            isDarkMode ? 'bg-slate-800' : 'bg-white'
           }`}
         >
-          {/* Left Title with Icon */}
-          <View className="flex-row items-center gap-2.5">
-            {activeTab !== 'dashboard' ? (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => setActiveTab('dashboard')}
-                style={{
-                  backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
-                  borderColor: isDarkMode ? '#334155' : '#E2E8F0',
-                }}
-                className="w-8 h-8 rounded-full border items-center justify-center mr-1"
-                accessibilityLabel="Back"
-              >
-                <Ionicons name="arrow-back" size={17} color={isDarkMode ? '#F8FAFC' : '#1E293B'} />
-              </TouchableOpacity>
-            ) : null}
+          {/* Left Back Button & Title */}
+          <View className="flex-row items-center gap-2.5 flex-1 pr-2">
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => {
+                if (activeTab !== 'dashboard') {
+                  setActiveTab('dashboard');
+                } else if (navigation.canGoBack()) {
+                  navigation.goBack();
+                } else {
+                  rootNavigate('HomeTab');
+                }
+              }}
+              style={{
+                backgroundColor: isDarkMode ? '#0F172A' : '#F1F5F9',
+              }}
+              className="w-9 h-9 rounded-full items-center justify-center"
+              accessibilityLabel="Back"
+            >
+              <Ionicons name="arrow-back" size={18} color={isDarkMode ? '#F8FAFC' : '#0F172A'} />
+            </TouchableOpacity>
 
-            <Ionicons
-              name={
-                activeTab === 'dashboard'
-                  ? 'person-outline'
-                  : activeTab === 'delivery'
-                  ? 'bicycle-outline'
-                  : activeTab === 'addresses'
-                  ? 'location-outline'
-                  : activeTab === 'reviews'
-                  ? 'star-outline'
-                  : activeTab === 'notifications'
-                  ? 'notifications-outline'
-                  : 'settings-outline'
-              }
-              size={20}
-              color={activeTab === 'dashboard' ? '#3B82F6' : activeCategoryColor}
-            />
             <Text
+              numberOfLines={1}
               className={`text-lg font-black tracking-tight ${
                 isDarkMode ? 'text-slate-50' : 'text-slate-900'
               }`}
@@ -961,12 +950,12 @@ export const ProfileScreen: React.FC = () => {
             </Text>
           </View>
 
-          {/* Right Button: MENU */}
+          {/* Right Button: MENU (Flat, No Shadow) */}
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => openAccountSideDrawer(activeTab)}
             style={{ backgroundColor: '#2563EB' }}
-            className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-xl shadow-sm active:scale-95"
+            className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-xl active:scale-95"
           >
             <Ionicons name="menu" size={16} color="#FFFFFF" />
             <Text className="text-xs font-black text-white tracking-wide uppercase">
@@ -975,190 +964,256 @@ export const ProfileScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* ----------------- 2. DASHBOARD VIEW MATCHING SCREENSHOT ----------------- */}
+        {/* ----------------- 2. REDESIGNED USER DASHBOARD ----------------- */}
         {activeTab === 'dashboard' && (
           <>
-            {/* WELCOME BACK CARD */}
+            {/* HERO PROFILE SUMMARY BANNER */}
             <View
-              className={`p-6 rounded-3xl border shadow-sm ${
-                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
-              }`}
+              style={{
+                backgroundColor: isDarkMode ? '#1E293B' : '#0F172A',
+                borderRadius: 24,
+              }}
+              className="p-5"
             >
-              <Text
-                className={`text-2xl font-black tracking-tight mb-2 ${
-                  isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                }`}
-              >
-                Welcome Back, {user?.name || user?.firstName || 'Raju'}!
-              </Text>
-              <Text
-                className={`text-sm font-semibold leading-relaxed ${
-                  isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
-              >
-                Monitor your orders, coordinate upcoming service slots, and view favorited catalogs.
-              </Text>
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center gap-3.5 flex-1 pr-2">
+                  <View className="w-14 h-14 rounded-2xl overflow-hidden bg-white/10 items-center justify-center">
+                    {user?.avatar ? (
+                      <Image
+                        source={{ uri: resolveImageUrl(user.avatar) }}
+                        style={{ width: 56, height: 56 }}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <DefaultUserAvatar size={56} />
+                    )}
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                      {isBangla ? 'স্বাগতম' : 'Welcome Back'}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="text-xl font-black text-white mt-0.5"
+                    >
+                      {user?.name || user?.firstName || 'Customer'}
+                    </Text>
+                    {Boolean(user?.phone || user?.email) && (
+                      <Text numberOfLines={1} className="text-xs font-medium text-slate-300 mt-0.5">
+                        {user?.phone || user?.email}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setActiveTab('settings')}
+                  style={{ backgroundColor: 'rgba(255,255,255,0.14)' }}
+                  className="px-3 py-2 rounded-xl flex-row items-center gap-1.5"
+                >
+                  <Ionicons name="create-outline" size={14} color="#FFFFFF" />
+                  <Text className="text-xs font-bold text-white">
+                    {isBangla ? 'এডিট' : 'Edit'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Quick Action Shortcuts Row */}
+              <View className="flex-row justify-between gap-2 mt-4 pt-4 border-t border-white/10">
+                {[
+                  {
+                    label: isBangla ? 'অর্ডার' : 'Orders',
+                    icon: 'receipt-outline' as const,
+                    onPress: () => rootNavigate('OrdersTab'),
+                  },
+                  {
+                    label: isBangla ? 'ট্র্যাক' : 'Track',
+                    icon: 'navigate-outline' as const,
+                    onPress: () => navigation.navigate('OrderTrackingTab'),
+                  },
+                  {
+                    label: isBangla ? 'ঠিকানা' : 'Address',
+                    icon: 'location-outline' as const,
+                    onPress: () => setActiveTab('addresses'),
+                  },
+                  {
+                    label: isBangla ? 'রিভিউ' : 'Reviews',
+                    icon: 'star-outline' as const,
+                    onPress: () => setActiveTab('reviews'),
+                  },
+                ].map((act) => (
+                  <TouchableOpacity
+                    key={act.label}
+                    activeOpacity={0.8}
+                    onPress={act.onPress}
+                    style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}
+                    className="flex-1 py-2.5 rounded-2xl items-center justify-center gap-1"
+                  >
+                    <Ionicons name={act.icon} size={17} color="#FFFFFF" />
+                    <Text className="text-[11px] font-bold text-slate-200">{act.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
 
-            {/* 4 STATS CARDS GRID (2x2) */}
-            <View className="flex-row flex-wrap justify-between gap-y-3.5">
+            {/* 4 STATS CARDS GRID (2x2 Flat & Borderless) */}
+            <View className="flex-row flex-wrap justify-between gap-y-3">
               {/* Stat 1: TOTAL ORDERS */}
               <TouchableOpacity
-                activeOpacity={0.8}
+                activeOpacity={0.82}
                 onPress={() => rootNavigate('OrdersTab')}
-                className={`w-[48%] p-4 rounded-3xl border shadow-sm flex-row items-center gap-3 ${
-                  isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
+                className={`w-[48.5%] p-4 rounded-3xl flex-row items-center gap-3 ${
+                  isDarkMode ? 'bg-slate-800' : 'bg-white'
                 }`}
               >
                 <View
-                  className={`w-12 h-12 rounded-2xl items-center justify-center ${
-                    isDarkMode ? 'bg-emerald-950/60' : 'bg-[#E8FAF0]'
+                  className={`w-11 h-11 rounded-2xl items-center justify-center ${
+                    isDarkMode ? 'bg-emerald-950/60' : 'bg-emerald-50'
                   }`}
                 >
-                  <Ionicons name="clipboard-outline" size={22} color="#10B981" />
+                  <Ionicons name="clipboard-outline" size={20} color="#10B981" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-[10px] font-black text-slate-400 tracking-wider uppercase mb-1">
-                    TOTAL ORDERS
-                  </Text>
                   <Text
-                    className={`text-2xl font-black ${
+                    className={`text-xl font-black ${
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
                     {totalOrdersCount}
+                  </Text>
+                  <Text className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    {isBangla ? 'মোট অর্ডার' : 'Orders'}
                   </Text>
                 </View>
               </TouchableOpacity>
 
               {/* Stat 2: SERVICE BOOKINGS */}
               <TouchableOpacity
-                activeOpacity={0.8}
+                activeOpacity={0.82}
                 onPress={() => rootNavigate('OrdersTab', { filter: 'SERVICES' })}
-                className={`w-[48%] p-4 rounded-3xl border shadow-sm flex-row items-center gap-3 ${
-                  isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
+                className={`w-[48.5%] p-4 rounded-3xl flex-row items-center gap-3 ${
+                  isDarkMode ? 'bg-slate-800' : 'bg-white'
                 }`}
               >
                 <View
-                  className={`w-12 h-12 rounded-2xl items-center justify-center ${
-                    isDarkMode ? 'bg-indigo-950/60' : 'bg-[#EEF2FF]'
+                  className={`w-11 h-11 rounded-2xl items-center justify-center ${
+                    isDarkMode ? 'bg-indigo-950/60' : 'bg-indigo-50'
                   }`}
                 >
-                  <Ionicons name="book-outline" size={22} color="#6366F1" />
+                  <Ionicons name="construct-outline" size={20} color="#6366F1" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-[10px] font-black text-slate-400 tracking-wider uppercase mb-1">
-                    SERVICE BOOKINGS
-                  </Text>
                   <Text
-                    className={`text-2xl font-black ${
+                    className={`text-xl font-black ${
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
                     {serviceBookingsCount}
+                  </Text>
+                  <Text className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    {isBangla ? 'সার্ভিস' : 'Bookings'}
                   </Text>
                 </View>
               </TouchableOpacity>
 
               {/* Stat 3: WISHLISTED ITEMS */}
               <TouchableOpacity
-                activeOpacity={0.8}
+                activeOpacity={0.82}
                 onPress={() => rootNavigate('WishlistTab')}
-                className={`w-[48%] p-4 rounded-3xl border shadow-sm flex-row items-center gap-3 ${
-                  isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
+                className={`w-[48.5%] p-4 rounded-3xl flex-row items-center gap-3 ${
+                  isDarkMode ? 'bg-slate-800' : 'bg-white'
                 }`}
               >
                 <View
-                  className={`w-12 h-12 rounded-2xl items-center justify-center ${
-                    isDarkMode ? 'bg-rose-950/60' : 'bg-[#FEF2F2]'
+                  className={`w-11 h-11 rounded-2xl items-center justify-center ${
+                    isDarkMode ? 'bg-rose-950/60' : 'bg-rose-50'
                   }`}
                 >
-                  <Ionicons name="heart-outline" size={22} color="#EF4444" />
+                  <Ionicons name="heart-outline" size={20} color="#EF4444" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-[10px] font-black text-slate-400 tracking-wider uppercase mb-1">
-                    WISHLISTED ITEMS
-                  </Text>
                   <Text
-                    className={`text-2xl font-black ${
+                    className={`text-xl font-black ${
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
                     {effectiveWishlistCount}
+                  </Text>
+                  <Text className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    {isBangla ? 'উইশলিস্ট' : 'Wishlist'}
                   </Text>
                 </View>
               </TouchableOpacity>
 
               {/* Stat 4: SAVED ADDRESSES */}
               <TouchableOpacity
-                activeOpacity={0.8}
+                activeOpacity={0.82}
                 onPress={() => setActiveTab('addresses')}
-                className={`w-[48%] p-4 rounded-3xl border shadow-sm flex-row items-center gap-3 ${
-                  isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
+                className={`w-[48.5%] p-4 rounded-3xl flex-row items-center gap-3 ${
+                  isDarkMode ? 'bg-slate-800' : 'bg-white'
                 }`}
               >
                 <View
-                  className={`w-12 h-12 rounded-2xl items-center justify-center ${
-                    isDarkMode ? 'bg-amber-950/60' : 'bg-[#FEFCE8]'
+                  className={`w-11 h-11 rounded-2xl items-center justify-center ${
+                    isDarkMode ? 'bg-amber-950/60' : 'bg-amber-50'
                   }`}
                 >
-                  <Ionicons name="location-outline" size={22} color="#F59E0B" />
+                  <Ionicons name="location-outline" size={20} color="#F59E0B" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-[10px] font-black text-slate-400 tracking-wider uppercase mb-1">
-                    SAVED ADDRESSES
-                  </Text>
                   <Text
-                    className={`text-2xl font-black ${
+                    className={`text-xl font-black ${
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
                     {savedAddressesCount}
                   </Text>
+                  <Text className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    {isBangla ? 'ঠিকানা' : 'Addresses'}
+                  </Text>
                 </View>
               </TouchableOpacity>
             </View>
 
-            {/* 3. RECENT ORDERS CARD MATCHING SCREENSHOT */}
+            {/* 3. RECENT ORDERS CARD (Flat & Borderless) */}
             <View
-              className={`p-5 rounded-3xl border shadow-sm ${
-                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
+              className={`p-4 rounded-3xl ${
+                isDarkMode ? 'bg-slate-800' : 'bg-white'
               }`}
             >
-              {/* Card Header */}
-              <View className="flex-row items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-700/60">
-                <Text
-                  className={`text-sm font-black tracking-wider uppercase ${
-                    isDarkMode ? 'text-slate-200' : 'text-[#475569]'
-                  }`}
-                >
-                  RECENT ORDERS
-                </Text>
+              <View className="flex-row items-center justify-between mb-3">
+                <View className="flex-row items-center gap-2">
+                  <Ionicons name="bag-check-outline" size={18} color={activeCategoryColor} />
+                  <Text
+                    className={`text-sm font-black tracking-wide uppercase ${
+                      isDarkMode ? 'text-slate-100' : 'text-slate-800'
+                    }`}
+                  >
+                    {isBangla ? 'সাম্প্রতিক অর্ডার' : 'Recent Orders'}
+                  </Text>
+                </View>
                 <TouchableOpacity
                   activeOpacity={0.7}
                   onPress={() => rootNavigate('OrdersTab')}
                   className="flex-row items-center gap-1"
                 >
-                  <Text className="text-xs font-bold text-[#475569] dark:text-slate-400">
-                    View All →
+                  <Text style={{ color: activeCategoryColor }} className="text-xs font-extrabold">
+                    {isBangla ? 'সব দেখুন →' : 'View All →'}
                   </Text>
                 </TouchableOpacity>
               </View>
 
-              {/* Order Items */}
-              <View className="pt-3.5 gap-3">
+              <View className="gap-2.5">
                 {recentOrdersList.map((order: any) => (
                   <TouchableOpacity
                     key={order.id}
                     activeOpacity={0.8}
                     onPress={() => rootNavigate('OrdersTab')}
-                    className={`p-4 rounded-2xl border ${
-                      isDarkMode
-                        ? 'bg-slate-900/70 border-slate-800'
-                        : 'bg-[#F8FAFC] border-slate-100'
+                    className={`p-3.5 rounded-2xl ${
+                      isDarkMode ? 'bg-slate-900/70' : 'bg-slate-50'
                     }`}
                   >
-                    {/* Top line: Order ID & Date */}
                     <View className="flex-row items-center justify-between">
                       <Text
                         className={`text-sm font-black ${
@@ -1176,7 +1231,6 @@ export const ProfileScreen: React.FC = () => {
                       </Text>
                     </View>
 
-                    {/* Middle line: Items summary */}
                     <Text
                       numberOfLines={1}
                       className={`text-xs font-medium mt-1 mb-2.5 ${
@@ -1186,7 +1240,6 @@ export const ProfileScreen: React.FC = () => {
                       {order.summary}
                     </Text>
 
-                    {/* Bottom line: Price & Status badge */}
                     <View className="flex-row items-center justify-between">
                       <Text
                         className={`text-base font-black ${
@@ -1201,11 +1254,9 @@ export const ProfileScreen: React.FC = () => {
                           <View
                             style={{
                               backgroundColor: badge.bg,
-                              borderColor: badge.border,
-                              borderWidth: 1,
                               borderRadius: 9999,
-                              paddingHorizontal: 12,
-                              paddingVertical: 4.5,
+                              paddingHorizontal: 10,
+                              paddingVertical: 4,
                               alignItems: 'center',
                               justifyContent: 'center',
                             }}
@@ -1230,67 +1281,67 @@ export const ProfileScreen: React.FC = () => {
               </View>
             </View>
 
-            {/* 4. ACTIVE BOOKINGS CARD MATCHING SCREENSHOT */}
+            {/* 4. ACTIVE BOOKINGS CARD (Flat & Borderless) */}
             <View
-              className={`p-5 rounded-3xl border shadow-sm ${
-                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'
+              className={`p-4 rounded-3xl ${
+                isDarkMode ? 'bg-slate-800' : 'bg-white'
               }`}
             >
-              {/* Card Header */}
-              <View className="flex-row items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-700/60">
-                <Text
-                  className={`text-sm font-black tracking-wider uppercase ${
-                    isDarkMode ? 'text-slate-200' : 'text-[#475569]'
-                  }`}
-                >
-                  ACTIVE BOOKINGS
-                </Text>
+              <View className="flex-row items-center justify-between mb-3">
+                <View className="flex-row items-center gap-2">
+                  <Ionicons name="calendar-outline" size={18} color="#5B50E6" />
+                  <Text
+                    className={`text-sm font-black tracking-wide uppercase ${
+                      isDarkMode ? 'text-slate-100' : 'text-slate-800'
+                    }`}
+                  >
+                    {isBangla ? 'চলমান সার্ভিস' : 'Active Bookings'}
+                  </Text>
+                </View>
                 <TouchableOpacity
                   activeOpacity={0.7}
                   onPress={() => rootNavigate('OrdersTab', { filter: 'SERVICES' })}
                   className="flex-row items-center gap-1"
                 >
-                  <Text className="text-xs font-bold text-[#475569] dark:text-slate-400">
-                    View All →
+                  <Text className="text-xs font-extrabold text-[#5B50E6]">
+                    {isBangla ? 'সব দেখুন →' : 'View All →'}
                   </Text>
                 </TouchableOpacity>
               </View>
 
-              {/* Content / Empty state */}
               {activeBookingsList.length === 0 ? (
-                <View className="py-7 items-center justify-center">
+                <View className="py-6 items-center justify-center">
                   <Text
-                    className={`text-sm font-semibold mb-2 ${
+                    className={`text-xs font-semibold mb-2 ${
                       isDarkMode ? 'text-slate-500' : 'text-slate-400'
                     }`}
                   >
-                    No active service bookings.
+                    {isBangla ? 'কোনো চলমান সার্ভিস বুকিং নেই।' : 'No active service bookings.'}
                   </Text>
                   <TouchableOpacity
-                    activeOpacity={0.7}
+                    activeOpacity={0.8}
                     onPress={() =>
                       rootNavigate('MainTabs', {
                         screen: 'HomeTab',
                         params: { category: 'services' },
                       })
                     }
+                    className="px-4 py-2 rounded-full bg-indigo-50 dark:bg-indigo-950"
                   >
-                    <Text className="text-sm font-black text-[#4F46E5] dark:text-indigo-400">
-                      Explore Services
+                    <Text className="text-xs font-black text-[#4F46E5] dark:text-indigo-400">
+                      {isBangla ? 'সার্ভিস দেখুন' : 'Explore Services'}
                     </Text>
                   </TouchableOpacity>
                 </View>
               ) : (
-                <View className="pt-3.5 gap-3">
+                <View className="gap-2.5">
                   {activeBookingsList.slice(0, 2).map((booking: any, idx: number) => (
                     <TouchableOpacity
                       key={booking.id || idx}
                       activeOpacity={0.8}
                       onPress={() => rootNavigate('OrdersTab', { filter: 'SERVICES' })}
-                      className={`p-4 rounded-2xl border ${
-                        isDarkMode
-                          ? 'bg-slate-900/70 border-slate-800'
-                          : 'bg-[#F8FAFC] border-slate-100'
+                      className={`p-3.5 rounded-2xl ${
+                        isDarkMode ? 'bg-slate-900/70' : 'bg-slate-50'
                       }`}
                     >
                       <View className="flex-row items-center justify-between">
@@ -1325,7 +1376,7 @@ export const ProfileScreen: React.FC = () => {
                         >
                           ৳{booking.grandTotal || booking.totalAmount || 0}
                         </Text>
-                        <View className="px-3 py-1 rounded-full border border-indigo-300 dark:border-indigo-700/60 bg-indigo-50 dark:bg-indigo-950/40">
+                        <View className="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60">
                           <Text className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 tracking-wider uppercase">
                             {booking.status || 'ACTIVE'}
                           </Text>
@@ -1340,46 +1391,19 @@ export const ProfileScreen: React.FC = () => {
         )}
 
 
-        {/* ----------------- PROFILE SETTINGS VIEW ----------------- */}
+        {/* ----------------- REDESIGNED PROFILE SETTINGS VIEW ----------------- */}
         {activeTab === 'settings' && (
-          <View
-            className={`p-5 rounded-2xl border shadow-sm ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'
-            }`}
-          >
-            {/* Header Row: Title & Badge */}
-            <View className="flex-row items-center justify-between mb-4">
-              <Text
-                className={`text-lg font-black tracking-tight ${
-                  isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                }`}
-              >
-                {isBangla ? 'প্রোফাইল সেটিংস' : 'PROFILE SETTINGS'}
-              </Text>
-              <View
-                className={`flex-row items-center gap-1 px-2.5 py-0.5 rounded-md border ${
-                  isDarkMode
-                    ? 'bg-emerald-950/60 border-emerald-800'
-                    : 'bg-emerald-50 border-emerald-200'
-                }`}
-              >
-                <Ionicons name="checkmark-circle" size={13} color="#10B981" />
-                <Text
-                  className={`text-[10px] font-black tracking-wider uppercase ${
-                    isDarkMode ? 'text-emerald-400' : 'text-emerald-600'
-                  }`}
-                >
-                  VERIFIED USER
-                </Text>
-              </View>
-            </View>
-
-            {/* Profile Avatar with Default SVG Icon and Camera Badge */}
-            <View className="items-center justify-center mb-6">
+          <View className="gap-4">
+            {/* Avatar & Identity Card (Flat & Borderless) */}
+            <View
+              className={`p-5 rounded-3xl items-center ${
+                isDarkMode ? 'bg-slate-800' : 'bg-white'
+              }`}
+            >
               <View className="relative">
                 <DefaultUserAvatar
                   uri={user.avatar}
-                  size={84}
+                  size={86}
                   isDarkMode={isDarkMode}
                   borderColor="#F59E0B"
                 />
@@ -1387,17 +1411,17 @@ export const ProfileScreen: React.FC = () => {
                   activeOpacity={0.85}
                   disabled={isUploadingAvatar}
                   onPress={handleOpenPhotoOptions}
-                  className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-amber-500 items-center justify-center border-2 border-white shadow-sm"
+                  className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-amber-500 items-center justify-center"
                 >
                   {isUploadingAvatar ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
-                    <Ionicons name="camera" size={13} color="#FFFFFF" />
+                    <Ionicons name="camera" size={14} color="#FFFFFF" />
                   )}
                 </TouchableOpacity>
               </View>
               <Text
-                className={`text-base font-black mt-2.5 ${
+                className={`text-lg font-black mt-3 ${
                   isDarkMode ? 'text-slate-50' : 'text-slate-900'
                 }`}
               >
@@ -1407,13 +1431,41 @@ export const ProfileScreen: React.FC = () => {
                   ? user.email.split('@')[0]
                   : (isBangla ? 'নাম নির্ধারণ করা হয়নি' : 'No Name Set')}
               </Text>
-              <Text className="text-xs font-semibold text-slate-400">
+              <Text className="text-xs font-semibold text-slate-400 mt-0.5">
                 {user.email || user.phone || (isBangla ? 'ইমেইল বা ফোন নেই' : 'No Email or Phone')}
               </Text>
+              <View
+                className={`flex-row items-center gap-1 px-3 py-1 rounded-full mt-2.5 ${
+                  isDarkMode ? 'bg-emerald-950/60' : 'bg-emerald-50'
+                }`}
+              >
+                <Ionicons name="checkmark-circle" size={13} color="#10B981" />
+                <Text
+                  className={`text-[10px] font-black tracking-wider uppercase ${
+                    isDarkMode ? 'text-emerald-400' : 'text-emerald-600'
+                  }`}
+                >
+                  {isBangla ? 'ভেরিফাইড ইউজার' : 'VERIFIED USER'}
+                </Text>
+              </View>
             </View>
 
-            {/* Form Fields Container */}
-            <View className="gap-4">
+            {/* Personal Details Form Card (Flat & Borderless) */}
+            <View
+              className={`p-5 rounded-3xl ${
+                isDarkMode ? 'bg-slate-800' : 'bg-white'
+              }`}
+            >
+              <Text
+                className={`text-sm font-black uppercase tracking-wider mb-4 ${
+                  isDarkMode ? 'text-slate-200' : 'text-slate-800'
+                }`}
+              >
+                {isBangla ? 'ব্যক্তিগত তথ্য' : 'Personal Information'}
+              </Text>
+
+              {/* Form Fields Container */}
+              <View className="gap-3.5">
               {/* Field 1: Full Name */}
               <View>
                 <Text
@@ -1424,10 +1476,8 @@ export const ProfileScreen: React.FC = () => {
                   {isBangla ? 'সম্পূর্ণ নাম' : 'Full Name'}
                 </Text>
                 <View
-                  className={`flex-row items-center px-3.5 h-12 rounded-xl border ${
-                    isDarkMode
-                      ? 'bg-slate-950 border-slate-800'
-                      : 'bg-white border-slate-200 shadow-sm'
+                  className={`flex-row items-center px-3.5 h-12 rounded-2xl ${
+                    isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
                   }`}
                 >
                   <Ionicons
@@ -1458,10 +1508,8 @@ export const ProfileScreen: React.FC = () => {
                   {isBangla ? 'ইমেইল অ্যাড্রেস' : 'Email Address'}
                 </Text>
                 <View
-                  className={`flex-row items-center px-3.5 h-12 rounded-xl border ${
-                    isDarkMode
-                      ? 'bg-slate-950 border-slate-800'
-                      : 'bg-white border-slate-200 shadow-sm'
+                  className={`flex-row items-center px-3.5 h-12 rounded-2xl ${
+                    isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
                   }`}
                 >
                   <Ionicons
@@ -1493,10 +1541,8 @@ export const ProfileScreen: React.FC = () => {
                   {isBangla ? 'ফোন নম্বর' : 'Phone Number'}
                 </Text>
                 <View
-                  className={`flex-row items-center px-3.5 h-12 rounded-xl border ${
-                    isDarkMode
-                      ? 'bg-slate-950 border-slate-800'
-                      : 'bg-white border-slate-200 shadow-sm'
+                  className={`flex-row items-center px-3.5 h-12 rounded-2xl ${
+                    isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
                   }`}
                 >
                   <Ionicons
@@ -1528,10 +1574,8 @@ export const ProfileScreen: React.FC = () => {
                   {isBangla ? 'জন্ম তারিখ' : 'Date of Birth'}
                 </Text>
                 <View
-                  className={`flex-row items-center px-3.5 h-12 rounded-xl border ${
-                    isDarkMode
-                      ? 'bg-slate-950 border-slate-800'
-                      : 'bg-white border-slate-200 shadow-sm'
+                  className={`flex-row items-center px-3.5 h-12 rounded-2xl ${
+                    isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
                   }`}
                 >
                   <Ionicons
@@ -1563,10 +1607,8 @@ export const ProfileScreen: React.FC = () => {
                   {isBangla ? 'ডেলিভারি ঠিকানা' : 'Delivery Address'}
                 </Text>
                 <View
-                  className={`flex-row items-center px-3.5 h-12 rounded-xl border ${
-                    isDarkMode
-                      ? 'bg-slate-950 border-slate-800'
-                      : 'bg-white border-slate-200 shadow-sm'
+                  className={`flex-row items-center px-3.5 h-12 rounded-2xl ${
+                    isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
                   }`}
                 >
                   <Ionicons
@@ -1592,7 +1634,7 @@ export const ProfileScreen: React.FC = () => {
                 activeOpacity={0.85}
                 disabled={isSavingProfile}
                 onPress={handleSaveProfile}
-                className="w-full py-4 rounded-2xl bg-[#F59E0B] active:bg-amber-600 items-center justify-center shadow-lg shadow-amber-500/20 active:scale-[0.99] mt-2 flex-row gap-2"
+                className="w-full py-3.5 rounded-2xl bg-[#F59E0B] active:bg-amber-600 items-center justify-center active:scale-[0.99] mt-2 flex-row gap-2"
               >
                 {isSavingProfile ? (
                   <>
@@ -1612,10 +1654,8 @@ export const ProfileScreen: React.FC = () => {
               <TouchableOpacity
                 activeOpacity={0.85}
                 onPress={() => setIsChangePasswordModalVisible(true)}
-                className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 border mt-1 ${
-                  isDarkMode
-                    ? 'bg-slate-800/80 border-slate-700'
-                    : 'bg-slate-100 border-slate-200'
+                className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 mt-1 ${
+                  isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
                 }`}
               >
                 <Ionicons name="key-outline" size={16} color={isDarkMode ? '#E2E8F0' : '#334155'} />
@@ -1642,8 +1682,8 @@ export const ProfileScreen: React.FC = () => {
                       );
                     });
                   }}
-                  className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 border ${
-                    isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'
+                  className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 ${
+                    isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
                   }`}
                 >
                   <Ionicons name="shield-checkmark-outline" size={16} color={isDarkMode ? '#38BDF8' : '#0284C7'} />
@@ -1692,8 +1732,8 @@ export const ProfileScreen: React.FC = () => {
                       ]
                     );
                   }}
-                  className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 border ${
-                    isDarkMode ? 'bg-rose-950/30 border-rose-900/60' : 'bg-rose-50 border-rose-200'
+                  className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 ${
+                    isDarkMode ? 'bg-rose-950/30' : 'bg-rose-50'
                   }`}
                 >
                   {isDeletingAccount ? (
@@ -1709,14 +1749,15 @@ export const ProfileScreen: React.FC = () => {
                 </TouchableOpacity>
               </View>
             </View>
+            </View>
           </View>
         )}
 
-        {/* ----------------- SAVED ADDRESSES VIEW (Matching User Screenshot Exactly) ----------------- */}
+        {/* ----------------- REDESIGNED SAVED ADDRESSES VIEW ----------------- */}
         {activeTab === 'addresses' && (
           <View
-            className={`p-5 rounded-3xl border shadow-sm ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'
+            className={`p-5 rounded-3xl ${
+              isDarkMode ? 'bg-slate-800' : 'bg-white'
             }`}
           >
             {/* Title & Description Header */}
@@ -1732,8 +1773,8 @@ export const ProfileScreen: React.FC = () => {
                 activeOpacity={0.7}
                 onPress={loadAddresses}
                 disabled={isAddressLoading}
-                className={`p-1.5 rounded-lg border ${
-                  isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
+                className={`p-2 rounded-xl ${
+                  isDarkMode ? 'bg-slate-700' : 'bg-slate-100'
                 }`}
               >
                 {isAddressLoading ? (
@@ -1768,13 +1809,13 @@ export const ProfileScreen: React.FC = () => {
                 </View>
               ) : savedAddresses.length === 0 && !isAddingAddress ? (
                 <View
-                  className={`p-6 rounded-2xl border items-center justify-center text-center ${
-                    isDarkMode ? 'bg-slate-950/40 border-slate-800' : 'bg-slate-50 border-slate-200'
+                  className={`p-6 rounded-2xl items-center justify-center text-center ${
+                    isDarkMode ? 'bg-slate-900/60' : 'bg-slate-50'
                   }`}
                 >
                   <View
-                    className={`w-12 h-12 rounded-2xl items-center justify-center mb-2.5 border ${
-                      isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                    className={`w-12 h-12 rounded-2xl items-center justify-center mb-2.5 ${
+                      isDarkMode ? 'bg-slate-800' : 'bg-white'
                     }`}
                   >
                     <Ionicons name="location-outline" size={24} color="#94A3B8" />
@@ -2121,11 +2162,11 @@ export const ProfileScreen: React.FC = () => {
           </View>
         )}
 
-        {/* ----------------- MY REVIEWS VIEW ----------------- */}
+        {/* ----------------- REDESIGNED MY REVIEWS VIEW ----------------- */}
         {activeTab === 'reviews' && (
           <View
-            className={`p-5 rounded-3xl border shadow-sm ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'
+            className={`p-5 rounded-3xl ${
+              isDarkMode ? 'bg-slate-800' : 'bg-white'
             }`}
           >
             {/* Title & Description Header */}
@@ -2149,13 +2190,13 @@ export const ProfileScreen: React.FC = () => {
             <View className="gap-3.5">
               {userReviews.length === 0 ? (
                 <View
-                  className={`p-8 rounded-2xl border items-center justify-center text-center ${
-                    isDarkMode ? 'bg-slate-950/40 border-slate-800' : 'bg-slate-50 border-slate-200'
+                  className={`p-8 rounded-2xl items-center justify-center text-center ${
+                    isDarkMode ? 'bg-slate-900/60' : 'bg-slate-50'
                   }`}
                 >
                   <View
-                    className={`w-14 h-14 rounded-2xl items-center justify-center mb-3 border ${
-                      isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-amber-50 border-amber-200'
+                    className={`w-14 h-14 rounded-2xl items-center justify-center mb-3 ${
+                      isDarkMode ? 'bg-slate-800' : 'bg-amber-50'
                     }`}
                   >
                     <Ionicons name="star-outline" size={26} color="#F59E0B" />
@@ -2181,8 +2222,8 @@ export const ProfileScreen: React.FC = () => {
                 userReviews.map((review) => (
                   <View
                     key={review.id}
-                    className={`p-4 rounded-2xl border ${
-                      isDarkMode ? 'bg-slate-950/70 border-slate-700' : 'bg-white border-slate-900'
+                    className={`p-4 rounded-2xl ${
+                      isDarkMode ? 'bg-slate-900/70' : 'bg-slate-50'
                     }`}
                   >
                     <View className="flex-row items-center justify-between">
@@ -2215,8 +2256,8 @@ export const ProfileScreen: React.FC = () => {
 
                     {/* Quote Box */}
                     <View
-                      className={`p-3.5 rounded-2xl border flex-row items-start gap-2.5 ${
-                        isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-100'
+                      className={`p-3.5 rounded-2xl flex-row items-start gap-2.5 ${
+                        isDarkMode ? 'bg-slate-800' : 'bg-white'
                       }`}
                     >
                       <Ionicons name="chatbubble-outline" size={16} color="#64748B" style={{ marginTop: 2 }} />
@@ -2235,11 +2276,11 @@ export const ProfileScreen: React.FC = () => {
           </View>
         )}
 
-        {/* ----------------- NOTIFICATIONS VIEW ----------------- */}
+        {/* ----------------- REDESIGNED NOTIFICATIONS VIEW ----------------- */}
         {activeTab === 'notifications' && (
           <View
-            className={`p-5 rounded-3xl border shadow-sm ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/80'
+            className={`p-5 rounded-3xl ${
+              isDarkMode ? 'bg-slate-800' : 'bg-white'
             }`}
           >
             {/* Title & Description Header */}
@@ -2263,13 +2304,13 @@ export const ProfileScreen: React.FC = () => {
             <View className="gap-3.5">
               {notifications.length === 0 ? (
                 <View
-                  className={`p-8 rounded-2xl border items-center justify-center text-center ${
-                    isDarkMode ? 'bg-slate-950/40 border-slate-800' : 'bg-slate-50 border-slate-200'
+                  className={`p-8 rounded-2xl items-center justify-center text-center ${
+                    isDarkMode ? 'bg-slate-900/60' : 'bg-slate-50'
                   }`}
                 >
                   <View
-                    className={`w-14 h-14 rounded-2xl items-center justify-center mb-3 border ${
-                      isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-blue-50 border-blue-200'
+                    className={`w-14 h-14 rounded-2xl items-center justify-center mb-3 ${
+                      isDarkMode ? 'bg-slate-800' : 'bg-blue-50'
                     }`}
                   >
                     <Ionicons name="notifications-outline" size={26} color="#60A5FA" />
@@ -2295,16 +2336,14 @@ export const ProfileScreen: React.FC = () => {
                 notifications.map((notif) => (
                   <View
                     key={notif.id}
-                    className={`p-4 rounded-2xl border flex-row items-start ${
-                      isDarkMode ? 'bg-slate-950/70 border-slate-700' : 'bg-white border-slate-900'
+                    className={`p-4 rounded-2xl flex-row items-start ${
+                      isDarkMode ? 'bg-slate-900/70' : 'bg-slate-50'
                     }`}
                   >
                     {/* Left Icon Container */}
                     <View
-                      className={`w-12 h-16 rounded-2xl border items-center justify-center mr-3.5 ${
-                        isDarkMode
-                          ? 'bg-amber-950/60 border-amber-800'
-                          : 'bg-amber-100/70 border-amber-200'
+                      className={`w-12 h-12 rounded-2xl items-center justify-center mr-3.5 ${
+                        isDarkMode ? 'bg-amber-950/60' : 'bg-amber-100/80'
                       }`}
                     >
                       <Ionicons name={notif.icon || 'notifications-outline'} size={22} color={isDarkMode ? '#FBBF24' : '#D97706'} />

@@ -37,6 +37,7 @@ export const API_ENDPOINTS = {
 
   // Offers & Promotions
   OFFERS: '/offers',
+  POPUP_BANNER: '/popup-banner',
 
   // Global Unified Search: (GET /api/ecommerce/search)
   SEARCH: {

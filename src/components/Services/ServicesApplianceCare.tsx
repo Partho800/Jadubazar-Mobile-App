@@ -38,11 +38,13 @@ const FALLBACK_APPLIANCE_SERVICES: ApplianceServiceItem[] = ((servicesData as an
 interface ServicesApplianceCareProps {
   items?: any[];
   onServicePress?: (service: any) => void;
+  onDirectCheckoutPress?: (service: any) => void;
 }
 
 export const ServicesApplianceCare: React.FC<ServicesApplianceCareProps> = ({
   items,
   onServicePress,
+  onDirectCheckoutPress,
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla, t } = useLanguage();
@@ -203,8 +205,21 @@ export const ServicesApplianceCare: React.FC<ServicesApplianceCareProps> = ({
                     </Text>
                   </View>
 
-                  {/* Right Arrow Icon */}
-                  <Ionicons name="arrow-forward" size={16} color="#5B50E6" />
+                  {/* Direct Checkout Cart Button */}
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={(e) => {
+                      e?.stopPropagation?.();
+                      if (onDirectCheckoutPress) {
+                        onDirectCheckoutPress(item);
+                      } else {
+                        onServicePress?.(item);
+                      }
+                    }}
+                    className="w-8 h-8 rounded-full bg-[#5B50E6] items-center justify-center shadow-xs"
+                  >
+                    <Ionicons name="cart-outline" size={15} color="#FFFFFF" />
+                  </TouchableOpacity>
                 </View>
               </View>
             </TouchableOpacity>

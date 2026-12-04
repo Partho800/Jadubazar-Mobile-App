@@ -500,14 +500,23 @@ export const LoginScreen: React.FC = () => {
 
   return (
     <KeyboardAvoidingView
-      className="flex-1"
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={{ flex: 1 }}
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
     >
       <ScrollView
-        className={`flex-1 ${bg}`}
-        contentContainerClassName="flex-grow justify-center px-6 py-10"
+        style={{ flex: 1 }}
+        className={bg}
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: 'center',
+          paddingHorizontal: 24,
+          paddingVertical: 40,
+        }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
       >
         {/* Back Button */}
         {navigation.canGoBack() && (

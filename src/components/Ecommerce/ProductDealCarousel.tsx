@@ -15,6 +15,12 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useProduct } from '../../context/ProductContext';
 import { useCategory } from '../../context/CategoryContext';
 import { AppText as Text } from '../common/AppText';
+import { useCartQuantities } from '../../hooks/useCartQuantities';
+import { CardCartStepper } from '../common/CardCartStepper';
+import { useFlyToCart } from '../../context/FlyToCartContext';
+import { isProductOutOfStock } from '../../utils/stock';
+import { extractProductVariants, ProductVariantOption } from '../../utils/productVariants';
+import { openVariantPicker } from '../common/VariantPickerModal';
 import { cartStore } from '../../store/cartStore';
 import { mapRetailProduct } from '../../api/services/retail.service';
 import { rootNavigate } from '../../navigation/navigationRef';
@@ -87,8 +93,10 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
-  const { openProductDetails } = useProduct();
+  const { openProductDetails, closeProductDetails } = useProduct();
   const { setActiveCategory, setActiveSubCategory } = useCategory();
+  const { getQty, decrement } = useCartQuantities();
+  const { triggerFlyToCart } = useFlyToCart();
   const { width } = useWindowDimensions();
 
   const [addedId, setAddedId] = useState<string | null>(null);
@@ -169,6 +177,7 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
           salePriceNumber: priceNum,
           image: norm.imageUrl || fallbackImg,
           brand: norm.brand,
+          variants: extractProductVariants({ ...prod, ...norm }),
         };
       });
     }
@@ -176,13 +185,47 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
     return defaultProducts || [];
   }, [items, defaultProducts, isBangla, badgePattern]);
 
-  const handleAddToCart = (e: any, prod: DealCarouselProduct) => {
+  const handleAddToCart = (e: any, prod: DealCarouselProduct & { variants?: ProductVariantOption[] }) => {
     e.stopPropagation();
-    cartStore.addItem({
-      id: prod.id,
-      name: prod.name,
-      price: prod.salePriceNumber || 0,
-      image: prod.image,
+    const variants = prod.variants || [];
+    if (variants.length > 1 && getQty(prod.id) === 0) {
+      openVariantPicker({
+        product: prod,
+        title: prod.name,
+        basePrice: prod.salePriceNumber || 0,
+        imageUrl: prod.image,
+        accentColor,
+        variants,
+        onConfirm: (selected) => {
+          cartStore.addItem({
+            id: prod.id,
+            name: `${prod.name} (${selected.label})`,
+            price: selected.price ?? (prod.salePriceNumber || 0),
+            image: prod.image,
+            category: targetVertical,
+            selectedSize: selected.size,
+            selectedColor: selected.color,
+          });
+        },
+      });
+      return;
+    }
+
+    const pageX = e?.nativeEvent?.pageX || 100;
+    const pageY = e?.nativeEvent?.pageY || 200;
+    triggerFlyToCart({
+      startX: pageX - 18,
+      startY: pageY - 18,
+      imageUrl: prod.image,
+      onComplete: () => {
+        cartStore.addItem({
+          id: prod.id,
+          name: prod.name,
+          price: prod.salePriceNumber || 0,
+          image: prod.image,
+          category: targetVertical,
+        });
+      },
     });
     setAddedId(prod.id);
     setTimeout(() => {
@@ -190,7 +233,7 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
     }, 1200);
   };
 
-  const handleCardPress = (prod: DealCarouselProduct) => {
+  const handleCardPress = (prod: DealCarouselProduct & { variants?: ProductVariantOption[] }) => {
     openProductDetails({
       id: prod.id,
       title: prod.name,
@@ -199,11 +242,13 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
       oldPrice: prod.originalPrice,
       imageUrl: prod.image,
       weight: prod.unit,
+      variants: prod.variants as any,
       discountBadge: prod.badges?.[0],
     });
   };
 
   const handleViewAll = () => {
+    closeProductDetails();
     setActiveCategory(targetVertical);
     setActiveSubCategory(seeAllSubCategory || null);
     try {
@@ -351,25 +396,16 @@ export const ProductDealCarousel: React.FC<ProductDealCarouselProps> = ({
                   ) : null}
                 </View>
 
-                {/* Floating Circular Add Button (+) */}
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={(e) => handleAddToCart(e, prod)}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                  style={[
-                    styles.floatingAddBtn,
-                    {
-                      backgroundColor: isAdded ? '#10B981' : '#FFFFFF',
-                      borderColor: isAdded ? '#10B981' : '#F3F4F6',
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={isAdded ? 'checkmark' : 'add'}
-                    size={20}
-                    color={isAdded ? '#FFFFFF' : accentColor}
-                  />
-                </TouchableOpacity>
+                {/* Floating Circular Add Button (+) / Cart Stepper (- qty +) */}
+                <CardCartStepper
+                  quantity={getQty(prod.id)}
+                  accentColor={accentColor}
+                  onAdd={(e) => handleAddToCart(e, prod)}
+                  onDecrement={() => decrement(prod.id)}
+                  outOfStock={isProductOutOfStock(prod)}
+                  isBangla={isBangla}
+                  style={{ position: 'absolute', bottom: -8, right: 8 }}
+                />
               </View>
 
               {/* Card Content Body */}

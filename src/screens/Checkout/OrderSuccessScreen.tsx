@@ -6,6 +6,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Header } from '../../components/common/Header/Header';
 import { AppText as Text } from '../../components/common/AppText';
+import { formatAmount } from '../../utils/formatPrice';
 
 export const OrderSuccessScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -137,7 +138,7 @@ export const OrderSuccessScreen: React.FC = () => {
                     isDarkMode ? 'text-slate-100' : 'text-slate-900'
                   }`}
                 >
-                  ৳{totalAmount}
+                  ৳{formatAmount(totalAmount)}
                 </Text>
               </View>
 

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { Header } from '../../components/common/Header/Header';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText as Text } from '../../components/common/AppText';
 import { useGetNotificationsQuery } from '../../api/rtk/notificationApi';
 import {
@@ -114,7 +114,7 @@ export const NotificationsScreen: React.FC = () => {
 
   return (
     <View className={`flex-1 ${isDarkMode ? 'bg-slate-950' : 'bg-[#F8FAFC]'}`}>
-      <Header />
+      <SafeAreaView edges={['top']} style={{ backgroundColor: isDarkMode ? '#020617' : '#F8FAFC' }} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}

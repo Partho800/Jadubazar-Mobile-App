@@ -3,6 +3,7 @@ import { getIsUserLoggedIn } from '../context/UserContext';
 import { openGlobalMenuDrawer } from '../context/MenuDrawerContext';
 import { store } from './index';
 import { hydrateCart, addItem as rtkAddItem, removeItem as rtkRemoveItem, updateQuantity as rtkUpdateQuantity, clearCart as rtkClearCart } from './slices/cartSlice';
+import { isProductOutOfStock } from '../utils/stock';
 
 export interface CartItem {
   id: string;
@@ -73,7 +74,10 @@ class CartStore {
     this.save();
   }
 
-  addItem(item: Omit<CartItem, 'quantity'>): boolean {
+  addItem(item: Omit<CartItem, 'quantity'> & { outOfStock?: boolean; isOutOfStock?: boolean; inStock?: boolean; availableStock?: number }): boolean {
+    if (isProductOutOfStock(item)) {
+      return false;
+    }
     const existingIndex = this.items.findIndex((i) => i.id === item.id);
     if (existingIndex > -1) {
       this.items = this.items.map((i, idx) =>

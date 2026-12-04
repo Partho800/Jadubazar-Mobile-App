@@ -17,7 +17,13 @@ import { useFlyToCart } from '../../context/FlyToCartContext';
 import { cartStore } from '../../store/cartStore';
 import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
+import { useCartQuantities } from '../../hooks/useCartQuantities';
+import { isProductOutOfStock } from '../../utils/stock';
+import { CardCartStepper } from '../common/CardCartStepper';
+import { extractProductVariants } from '../../utils/productVariants';
+import { openVariantPicker } from '../common/VariantPickerModal';
 import { PharmacyProduct } from '../../api/services/pharmacy.service';
+import { formatAmount } from '../../utils/formatPrice';
 
 export interface PharmacyProductItem {
   id: string;
@@ -57,6 +63,7 @@ interface PharmacyProductSectionProps {
 
 const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section }) => {
   const { setActiveCategory, setActiveSubCategory } = useCategory();
+  const { getQty, decrement } = useCartQuantities();
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { openProductDetails } = useProduct();
@@ -243,8 +250,8 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
                 openProductDetails({
                   id: prod.id,
                   title: title,
-                  price: `৳${prod.price}`,
-                  oldPrice: prod.oldPrice ? `৳${prod.oldPrice}` : undefined,
+                  price: `৳${formatAmount(prod.price)}`,
+                  oldPrice: prod.oldPrice ? `৳${formatAmount(prod.oldPrice)}` : undefined,
                   imageUrl: prod.imageUrl || '',
                   category: prod.categoryName,
                   rating: prod.rating,
@@ -347,7 +354,7 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
                   <View className="justify-center">
                     {prod.oldPrice ? (
                       <Text className="text-[10px] sm:text-xs text-slate-400 line-through">
-                        ৳{prod.oldPrice}
+                        ৳{formatAmount(prod.oldPrice)}
                       </Text>
                     ) : null}
                     <Text
@@ -355,16 +362,42 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
                         isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
                       }`}
                     >
-                      ৳{prod.price}
+                      ৳{formatAmount(prod.price)}
                     </Text>
                   </View>
 
-                  {/* Add to Cart Button with Fly Animation */}
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={(e) => {
-                      const pageX = e.nativeEvent.pageX || 100;
-                      const pageY = e.nativeEvent.pageY || 200;
+                  {/* Add to Cart / Quantity Stepper (- qty +) */}
+                  <CardCartStepper
+                    quantity={getQty(prod.id)}
+                    accentColor="#009689"
+                    outOfStock={isProductOutOfStock(prod)}
+                    isBangla={isBangla}
+                    onAdd={(e) => {
+                      const variants = extractProductVariants(prod);
+                      if (variants.length > 1 && getQty(prod.id) === 0) {
+                        openVariantPicker({
+                          product: prod,
+                          title,
+                          basePrice: prod.price,
+                          imageUrl: prod.imageUrl,
+                          accentColor: '#009689',
+                          variants,
+                          onConfirm: (selected) => {
+                            cartStore.addItem({
+                              id: prod.id,
+                              name: `${title} (${selected.label})`,
+                              price: selected.price ?? prod.price,
+                              image: prod.imageUrl || '',
+                              category: 'pharmacy',
+                              prescriptionRequired: Boolean(prod.prescriptionRequired),
+                              selectedSize: selected.size,
+                            });
+                          },
+                        });
+                        return;
+                      }
+                      const pageX = e?.nativeEvent?.pageX || 100;
+                      const pageY = e?.nativeEvent?.pageY || 200;
                       triggerFlyToCart({
                         startX: pageX - 18,
                         startY: pageY - 18,
@@ -374,19 +407,8 @@ const SingleSectionCarousel: React.FC<PharmacyProductSectionProps> = ({ section 
                         },
                       });
                     }}
-                    className={`flex-row items-center justify-center px-3 py-1.5 rounded-xl shadow-xs gap-1 ${
-                      isAdded ? 'bg-emerald-600' : 'bg-[#009688] active:bg-teal-700'
-                    }`}
-                  >
-                    <Ionicons
-                      name={isAdded ? 'checkmark' : 'cart-outline'}
-                      size={14}
-                      color="#FFFFFF"
-                    />
-                    <Text className="text-white font-black text-[11px] sm:text-xs">
-                      {isAdded ? (isBangla ? 'যুক্ত হয়েছে' : 'Added') : (isBangla ? 'যোগ করুন' : 'Add')}
-                    </Text>
-                  </TouchableOpacity>
+                    onDecrement={() => decrement(prod.id)}
+                  />
                 </View>
               </View>
             </TouchableOpacity>

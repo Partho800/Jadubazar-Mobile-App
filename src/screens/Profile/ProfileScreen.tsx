@@ -21,7 +21,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useMenuDrawer } from '../../context/MenuDrawerContext';
 import { useUser } from '../../context/UserContext';
 import { useCategory } from '../../context/CategoryContext';
-import { Header } from '../../components/common/Header/Header';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText as Text } from '../../components/common/AppText';
 import { RiderChatModal } from '../../components/order/RiderChatModal';
 import { startGlobalSupportCall } from '../../components/common/SupportChatFloatingButton';
@@ -45,6 +45,7 @@ import {
 } from '../../api/rtk/addressApi';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadService } from '../../api/services/upload.service';
+import { formatAmount } from '../../utils/formatPrice';
 
 export interface SavedAddressItem {
   id: string;
@@ -885,8 +886,7 @@ export const ProfileScreen: React.FC = () => {
 
   return (
     <View className={`flex-1 ${isDarkMode ? 'bg-slate-950' : 'bg-[#F8FAFC]'}`}>
-      {/* Top App Header */}
-      <Header />
+      <SafeAreaView edges={['top']} style={{ backgroundColor: isDarkMode ? '#020617' : '#F8FAFC' }} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -949,19 +949,6 @@ export const ProfileScreen: React.FC = () => {
                 : 'Profile Settings'}
             </Text>
           </View>
-
-          {/* Right Button: MENU (Flat, No Shadow) */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => openAccountSideDrawer(activeTab)}
-            style={{ backgroundColor: '#2563EB' }}
-            className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-xl active:scale-95"
-          >
-            <Ionicons name="menu" size={16} color="#FFFFFF" />
-            <Text className="text-xs font-black text-white tracking-wide uppercase">
-              {isBangla ? 'মেনু' : 'MENU'}
-            </Text>
-          </TouchableOpacity>
         </View>
 
         {/* ----------------- 2. REDESIGNED USER DASHBOARD ----------------- */}
@@ -1246,7 +1233,7 @@ export const ProfileScreen: React.FC = () => {
                           isDarkMode ? 'text-slate-50' : 'text-slate-900'
                         }`}
                       >
-                        ৳{order.totalAmount}
+                        ৳{formatAmount(order.totalAmount)}
                       </Text>
                       {(() => {
                         const badge = getOrderBadgeStyle(order.status, isDarkMode);
@@ -1374,7 +1361,7 @@ export const ProfileScreen: React.FC = () => {
                             isDarkMode ? 'text-slate-50' : 'text-slate-900'
                           }`}
                         >
-                          ৳{booking.grandTotal || booking.totalAmount || 0}
+                          ৳{formatAmount(booking.grandTotal || booking.totalAmount || 0)}
                         </Text>
                         <View className="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60">
                           <Text className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 tracking-wider uppercase">
@@ -1629,124 +1616,164 @@ export const ProfileScreen: React.FC = () => {
                 </View>
               </View>
 
-              {/* Save Profile Button */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                disabled={isSavingProfile}
-                onPress={handleSaveProfile}
-                className="w-full py-3.5 rounded-2xl bg-[#F59E0B] active:bg-amber-600 items-center justify-center active:scale-[0.99] mt-2 flex-row gap-2"
-              >
-                {isSavingProfile ? (
-                  <>
-                    <ActivityIndicator size="small" color="#0F172A" />
-                    <Text className="text-sm font-black text-slate-900 tracking-wide">
-                      {isBangla ? 'সংরক্ষণ করা হচ্ছে...' : 'Saving Details...'}
-                    </Text>
-                  </>
-                ) : (
-                  <Text className="text-sm font-black text-slate-900 tracking-wide">
-                    {isBangla ? 'প্রোফাইল বিবরণ সংরক্ষণ করুন' : 'Save Profile Details'}
-                  </Text>
-                )}
-              </TouchableOpacity>
-
-              {/* Change Password Button */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => setIsChangePasswordModalVisible(true)}
-                className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 mt-1 ${
-                  isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
-                }`}
-              >
-                <Ionicons name="key-outline" size={16} color={isDarkMode ? '#E2E8F0' : '#334155'} />
-                <Text
-                  className={`text-sm font-bold ${
-                    isDarkMode ? 'text-slate-200' : 'text-slate-700'
-                  }`}
-                >
-                  {isBangla ? 'পাসওয়ার্ড পরিবর্তন করুন' : 'Change Password'}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Privacy Policy & Account Deletion (Play Store Mandatory) */}
-              <View className="pt-3 mt-2 border-t border-slate-200/70 dark:border-slate-800 gap-2.5">
+              {/* Compact Bottom Action Buttons */}
+              <View className="mt-2 gap-2.5">
+                {/* 1. Primary Save Button */}
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  onPress={() => {
-                    Linking.openURL('https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer').catch(() => {
-                      Alert.alert(
-                        isBangla ? 'প্রাইভেসি পলিসি' : 'Privacy Policy',
-                        isBangla
-                          ? 'বিস্তারিত জানতে ভিজিট করুন: https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer'
-                          : 'Visit https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer to view our Privacy Policy.'
-                      );
-                    });
-                  }}
-                  className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 ${
-                    isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
-                  }`}
+                  disabled={isSavingProfile}
+                  onPress={handleSaveProfile}
+                  className="w-full py-2.5 rounded-xl bg-[#F59E0B] active:bg-amber-600 items-center justify-center flex-row gap-1.5"
                 >
-                  <Ionicons name="shield-checkmark-outline" size={16} color={isDarkMode ? '#38BDF8' : '#0284C7'} />
-                  <Text className={`text-sm font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>
-                    {isBangla ? 'প্রাইভেসি পলিসি ও শর্তাবলী' : 'Privacy Policy & Terms'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  disabled={isDeletingAccount}
-                  onPress={() => {
-                    Alert.alert(
-                      isBangla ? 'অ্যাকাউন্ট ডিলিট করুন' : 'Delete Account',
-                      isBangla
-                        ? 'আপনি কি নিশ্চিত যে আপনি আপনার JaduBazar অ্যাকাউন্ট এবং ব্যক্তিগত তথ্য স্থায়ীভাবে মুছে ফেলতে চান? এই কাজটি পূর্বাবস্থায় ফেরানো যাবে না।'
-                        : 'Are you sure you want to permanently delete your JaduBazar account and personal data? This action cannot be undone.',
-                      [
-                        { text: isBangla ? 'বাতিল' : 'Cancel', style: 'cancel' },
-                        {
-                          text: isBangla ? 'হ্যাঁ, ডিলিট করুন' : 'Yes, Delete Account',
-                          style: 'destructive',
-                          onPress: async () => {
-                            try {
-                              const res = await deleteAccountMutation({ reason: 'Customer requested account deletion from mobile app' }).unwrap();
-                              if (res?.success) {
-                                await logoutUser();
-                                Alert.alert(
-                                  isBangla ? 'অ্যাকাউন্ট মুছে ফেলা হয়েছে' : 'Account Deleted',
-                                  res.message || (isBangla
-                                    ? 'আপনার অ্যাকাউন্ট ও ব্যক্তিগত তথ্য সফলভাবে মুছে ফেলা হয়েছে।'
-                                    : 'Your account and personal data have been successfully deleted.')
-                                );
-                              } else {
-                                Alert.alert(
-                                  isBangla ? 'অনুরোধ ব্যর্থ হয়েছে' : 'Request Failed',
-                                  res?.message || (isBangla ? 'অ্যাকাউন্ট ডিলিট করা সম্ভব হয়নি।' : 'Could not delete account.')
-                                );
-                              }
-                            } catch (err: any) {
-                              const errMsg = err?.data?.message || err?.message || (isBangla ? 'অ্যাকাউন্ট মুছতে সমস্যা হয়েছে।' : 'Failed to delete account.');
-                              Alert.alert(isBangla ? 'সতর্কতা' : 'Notice', errMsg);
-                            }
-                          },
-                        },
-                      ]
-                    );
-                  }}
-                  className={`w-full py-3.5 rounded-2xl items-center justify-center flex-row gap-2 ${
-                    isDarkMode ? 'bg-rose-950/30' : 'bg-rose-50'
-                  }`}
-                >
-                  {isDeletingAccount ? (
-                    <ActivityIndicator size="small" color="#FB7185" />
+                  {isSavingProfile ? (
+                    <>
+                      <ActivityIndicator size="small" color="#0F172A" />
+                      <Text className="text-xs font-black text-slate-900">
+                        {isBangla ? 'সংরক্ষণ হচ্ছে...' : 'Saving...'}
+                      </Text>
+                    </>
                   ) : (
-                    <Ionicons name="trash-outline" size={16} color={isDarkMode ? '#FB7185' : '#E11D48'} />
+                    <>
+                      <Ionicons name="checkmark-circle-outline" size={16} color="#0F172A" />
+                      <Text className="text-xs font-black text-slate-900">
+                        {isBangla ? 'সেভ করুন' : 'Save Changes'}
+                      </Text>
+                    </>
                   )}
-                  <Text className={`text-sm font-bold ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`}>
-                    {isDeletingAccount
-                      ? (isBangla ? 'মুছে ফেলা হচ্ছে...' : 'Deleting Account...')
-                      : (isBangla ? 'অ্যাকাউন্ট ডিলিট করুন' : 'Delete Account')}
-                  </Text>
                 </TouchableOpacity>
+
+                {/* 2. Compact 2-Column Row: Change Password & Log Out */}
+                <View className="flex-row gap-2">
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => setIsChangePasswordModalVisible(true)}
+                    className={`flex-1 py-2.5 px-2.5 rounded-xl items-center justify-center flex-row gap-1.5 ${
+                      isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
+                    }`}
+                  >
+                    <Ionicons name="key-outline" size={15} color={isDarkMode ? '#E2E8F0' : '#334155'} />
+                    <Text
+                      numberOfLines={1}
+                      className={`text-xs font-bold ${
+                        isDarkMode ? 'text-slate-200' : 'text-slate-700'
+                      }`}
+                    >
+                      {isBangla ? 'পাসওয়ার্ড' : 'Password'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      Alert.alert(
+                        isBangla ? 'লগ আউট' : 'Log Out',
+                        isBangla ? 'আপনি কি লগ আউট করতে চান?' : 'Are you sure you want to log out?',
+                        [
+                          { text: isBangla ? 'না' : 'Cancel', style: 'cancel' },
+                          {
+                            text: isBangla ? 'লগ আউট' : 'Log Out',
+                            style: 'destructive',
+                            onPress: async () => {
+                              await logoutUser();
+                              try {
+                                rootNavigate('HomeTab');
+                              } catch (e) {}
+                            },
+                          },
+                        ]
+                      );
+                    }}
+                    className={`flex-1 py-2.5 px-2.5 rounded-xl items-center justify-center flex-row gap-1.5 ${
+                      isDarkMode ? 'bg-amber-950/40' : 'bg-amber-50'
+                    }`}
+                  >
+                    <Ionicons name="log-out-outline" size={15} color="#D97706" />
+                    <Text className="text-xs font-black text-amber-600 dark:text-amber-400">
+                      {isBangla ? 'লগ আউট' : 'Log Out'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* 3. Compact 2-Column Row: Privacy Policy & Delete Account */}
+                <View className="flex-row gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800">
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      Linking.openURL('https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer').catch(() => {
+                        Alert.alert(
+                          isBangla ? 'প্রাইভেসি পলিসি' : 'Privacy Policy',
+                          isBangla
+                            ? 'বিস্তারিত জানতে ভিজিট করুন: https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer'
+                            : 'Visit https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer to view our Privacy Policy.'
+                        );
+                      });
+                    }}
+                    className={`flex-1 py-2 px-2 rounded-xl items-center justify-center flex-row gap-1 ${
+                      isDarkMode ? 'bg-slate-900' : 'bg-slate-100'
+                    }`}
+                  >
+                    <Ionicons name="shield-checkmark-outline" size={14} color={isDarkMode ? '#38BDF8' : '#0284C7'} />
+                    <Text numberOfLines={1} className={`text-[11px] font-bold ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                      {isBangla ? 'প্রাইভেসি পলিসি' : 'Privacy Policy'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    disabled={isDeletingAccount}
+                    onPress={() => {
+                      Alert.alert(
+                        isBangla ? 'অ্যাকাউন্ট ডিলিট করুন' : 'Delete Account',
+                        isBangla
+                          ? 'আপনি কি নিশ্চিত যে আপনি আপনার JaduBazar অ্যাকাউন্ট এবং ব্যক্তিগত তথ্য স্থায়ীভাবে মুছে ফেলতে চান? এই কাজটি পূর্বাবস্থায় ফেরানো যাবে না।'
+                          : 'Are you sure you want to permanently delete your JaduBazar account and personal data? This action cannot be undone.',
+                        [
+                          { text: isBangla ? 'বাতিল' : 'Cancel', style: 'cancel' },
+                          {
+                            text: isBangla ? 'হ্যাঁ, ডিলিট করুন' : 'Yes, Delete Account',
+                            style: 'destructive',
+                            onPress: async () => {
+                              try {
+                                const res = await deleteAccountMutation({ reason: 'Customer requested account deletion from mobile app' }).unwrap();
+                                if (res?.success) {
+                                  await logoutUser();
+                                  Alert.alert(
+                                    isBangla ? 'অ্যাকাউন্ট মুছে ফেলা হয়েছে' : 'Account Deleted',
+                                    res.message || (isBangla
+                                      ? 'আপনার অ্যাকাউন্ট ও ব্যক্তিগত তথ্য সফলভাবে মুছে ফেলা হয়েছে।'
+                                      : 'Your account and personal data have been successfully deleted.')
+                                  );
+                                } else {
+                                  Alert.alert(
+                                    isBangla ? 'অনুরোধ ব্যর্থ হয়েছে' : 'Request Failed',
+                                    res?.message || (isBangla ? 'অ্যাকাউন্ট ডিলিট করা সম্ভব হয়নি।' : 'Could not delete account.')
+                                  );
+                                }
+                              } catch (err: any) {
+                                const errMsg = err?.data?.message || err?.message || (isBangla ? 'অ্যাকাউন্ট মুছতে সমস্যা হয়েছে।' : 'Failed to delete account.');
+                                Alert.alert(isBangla ? 'সতর্কতা' : 'Notice', errMsg);
+                              }
+                            },
+                          },
+                        ]
+                      );
+                    }}
+                    className={`flex-1 py-2 px-2 rounded-xl items-center justify-center flex-row gap-1 ${
+                      isDarkMode ? 'bg-rose-950/30' : 'bg-rose-50'
+                    }`}
+                  >
+                    {isDeletingAccount ? (
+                      <ActivityIndicator size="small" color="#FB7185" />
+                    ) : (
+                      <Ionicons name="trash-outline" size={14} color={isDarkMode ? '#FB7185' : '#E11D48'} />
+                    )}
+                    <Text numberOfLines={1} className={`text-[11px] font-bold ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`}>
+                      {isDeletingAccount
+                        ? (isBangla ? 'মুছে ফেলা হচ্ছে...' : 'Deleting...')
+                        : (isBangla ? 'অ্যাকাউন্ট ডিলিট' : 'Delete Account')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
             </View>
@@ -2699,7 +2726,7 @@ export const ProfileScreen: React.FC = () => {
                       >
                         Total:{' '}
                         <Text className="font-black text-slate-900 dark:text-slate-50 text-base">
-                          ৳{order.totalAmount}
+                          ৳{formatAmount(order.totalAmount)}
                         </Text>
                       </Text>
 

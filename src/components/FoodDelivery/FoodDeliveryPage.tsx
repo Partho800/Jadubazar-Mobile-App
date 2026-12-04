@@ -10,12 +10,8 @@ import { useGetFoodPageFeedQuery } from '../../api/rtk/foodApi';
 import { FoodHeroCarousel } from './FoodHeroCarousel';
 import { FoodFavouriteCuisines } from './FoodFavouriteCuisines';
 import { FoodYourDailyDeals } from './FoodYourDailyDeals';
-import { FoodPopularKitchens } from './FoodPopularKitchens';
 import { FoodPopularSpecials } from './FoodPopularSpecials';
 import { FoodPreOrderPlatters } from './FoodPreOrderPlatters';
-import { FoodAuthenticKacchi } from './FoodAuthenticKacchi';
-import { FoodGourmetBurgers } from './FoodGourmetBurgers';
-import { FoodDessertsShakes } from './FoodDessertsShakes';
 import { FoodDeliverySkeleton } from '../common/Skeleton';
 
 interface FoodDeliveryPageProps {
@@ -122,46 +118,21 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
       {/* 5. Special 24h Advance Pre-Order Platters (moved up after offers) */}
       <FoodPreOrderPlatters
         platters={foodFeed?.preorderDishes}
-        suggestedProducts={
-          foodFeed?.specialDishes || foodFeed?.kacchiDishes || foodFeed?.dessertDishes
-        }
+        suggestedProducts={[
+          ...(foodFeed?.specialDishes || []),
+          ...(foodFeed?.kacchiDishes || []),
+          ...(foodFeed?.burgerDishes || []),
+          ...(foodFeed?.dessertDishes || []),
+        ]}
         onPreOrderPress={handleAddToCart}
         onViewAllPress={() => handleFoodCategoryClick('Pre-Order Platters')}
       />
 
-      {/* 6. Popular Kitchens & Restaurants (From GET /api/ecommerce/food/restaurants) */}
-      <FoodPopularKitchens
-        restaurants={foodFeed?.restaurants}
-        onKitchenPress={(kitchen) => handleFoodCategoryClick(kitchen.name)}
-        onMenuPress={(kitchen) => handleFoodCategoryClick(kitchen.name)}
-      />
-
-      {/* 7. Popular Dishes & Chef Specials (From GET /api/ecommerce/food/dishes) */}
+      {/* Popular Dishes & Chef Specials (From GET /api/ecommerce/food/dishes) */}
       <FoodPopularSpecials
         dishes={foodFeed?.specialDishes}
         onAddToCart={handleAddToCart}
         onViewAllPress={() => handleFoodCategoryClick()}
-      />
-
-      {/* 9. Authentic Kacchi, Biryani & Mughlai Platters */}
-      <FoodAuthenticKacchi
-        items={foodFeed?.kacchiDishes}
-        onAddToCart={handleAddToCart}
-        onViewAllPress={() => handleFoodCategoryClick('Biriyani')}
-      />
-
-      {/* 10. Gourmet Smash Burgers, Pizza & Italian */}
-      <FoodGourmetBurgers
-        items={foodFeed?.burgerDishes}
-        onAddToCart={handleAddToCart}
-        onViewAllPress={() => handleFoodCategoryClick('Burger')}
-      />
-
-      {/* 11. Desserts, Shakes & Sweet Treats */}
-      <FoodDessertsShakes
-        items={foodFeed?.dessertDishes}
-        onAddToCart={handleAddToCart}
-        onViewAllPress={() => handleFoodCategoryClick('Desserts & Shakes')}
       />
     </View>
   );

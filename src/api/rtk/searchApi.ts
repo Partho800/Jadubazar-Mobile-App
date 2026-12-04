@@ -6,6 +6,8 @@
 import { baseApi } from './baseApi';
 import { API_ENDPOINTS } from '../endpoints';
 import { resolveImageUrl } from '../config';
+import { formatAmount } from '../../utils/formatPrice';
+import { isProductOutOfStock } from '../../utils/stock';
 
 export interface SearchProductItem {
   id: string;
@@ -21,6 +23,7 @@ export interface SearchProductItem {
   brand?: string;
   description: string;
   badge?: string;
+  outOfStock?: boolean;
   rawItem?: any;
 }
 
@@ -31,12 +34,15 @@ export interface SearchQueryParams {
 }
 
 function resolveVerticalKey(raw: any, fallbackKey: SearchProductItem['categoryKey']): SearchProductItem['categoryKey'] {
-  const mode = String(raw?.mode || raw?.vertical || raw?.categoryKey || '').toLowerCase();
-  if (mode.includes('groc')) return 'grocery';
-  if (mode.includes('food') || mode.includes('dish') || mode.includes('rest')) return 'food';
-  if (mode.includes('phar') || mode.includes('med')) return 'pharmacy';
-  if (mode.includes('serv')) return 'services';
-  if (mode.includes('ecom') || mode.includes('ret')) return 'ecommerce';
+  const mode = String(
+    raw?.businessType || raw?.mode || raw?.vertical || raw?.categoryKey || ''
+  ).toLowerCase();
+  const code = String(raw?.code || '').toUpperCase();
+  if (mode.includes('groc') || code.startsWith('GROC-')) return 'grocery';
+  if (mode.includes('food') || mode.includes('dish') || mode.includes('rest') || code.startsWith('FOOD-')) return 'food';
+  if (mode.includes('phar') || mode.includes('med') || code.startsWith('PHAR-')) return 'pharmacy';
+  if (mode.includes('serv') || code.startsWith('SERV-')) return 'services';
+  if (mode.includes('ecom') || mode.includes('ret') || code.startsWith('ECOM-')) return 'ecommerce';
   return fallbackKey;
 }
 
@@ -50,7 +56,7 @@ function normalizeVerticalItem(
   const name = raw?.name || raw?.title || raw?.titleBn || 'Product';
   const price = Number(raw?.price ?? raw?.salesPrice ?? 0);
   const oldPriceVal = raw?.prevPrice ?? raw?.oldPrice;
-  const oldPriceFormatted = oldPriceVal ? `৳${oldPriceVal}` : undefined;
+  const oldPriceFormatted = oldPriceVal ? `৳${formatAmount(oldPriceVal)}` : undefined;
 
   let rawImg =
     raw?.featuredImage ||
@@ -86,7 +92,7 @@ function normalizeVerticalItem(
     categoryKey: catKey,
     categoryLabel: catLabel,
     price,
-    priceFormatted: `৳${price}`,
+    priceFormatted: `৳${formatAmount(price)}`,
     oldPriceFormatted,
     imageUrl,
     rating,
@@ -94,6 +100,7 @@ function normalizeVerticalItem(
     brand,
     description,
     badge,
+    outOfStock: isProductOutOfStock(raw),
     rawItem: raw,
   };
 }
@@ -112,35 +119,34 @@ export const searchApi = baseApi.injectEndpoints({
           return { data: [] };
         }
 
-        // 1. Attempt GET /api/ecommerce/search
-        try {
-          const endpointUrl = API_ENDPOINTS.SEARCH.QUERY(
-            trimmed,
-            vertical !== 'all' ? vertical : undefined
-          );
-          const searchRes = await fetchWithBQ(endpointUrl);
+        // 1. Attempt GET /api/ecommerce/search only when vertical === 'all'
+        if (vertical === 'all') {
+          try {
+            const endpointUrl = API_ENDPOINTS.SEARCH.QUERY(trimmed, undefined);
+            const searchRes = await fetchWithBQ(endpointUrl);
 
-          if (searchRes.data && !searchRes.error) {
-            const raw = searchRes.data as any;
-            const items = Array.isArray(raw)
-              ? raw
-              : Array.isArray(raw?.products)
-              ? raw.products
-              : Array.isArray(raw?.data)
-              ? raw.data
-              : Array.isArray(raw?.results)
-              ? raw.results
-              : [];
+            if (searchRes.data && !searchRes.error) {
+              const raw = searchRes.data as any;
+              const items = Array.isArray(raw)
+                ? raw
+                : Array.isArray(raw?.products)
+                ? raw.products
+                : Array.isArray(raw?.data)
+                ? raw.data
+                : Array.isArray(raw?.results)
+                ? raw.results
+                : [];
 
-            if (items.length > 0) {
-              const mapped = items.map((it: any) =>
-                normalizeVerticalItem(it, 'ecommerce')
-              );
-              return { data: mapped };
+              if (items.length > 0) {
+                const mapped = items.map((it: any) =>
+                  normalizeVerticalItem(it, 'ecommerce')
+                );
+                return { data: mapped };
+              }
             }
+          } catch {
+            // Fall through to multi-vertical live query
           }
-        } catch {
-          // Fall through to multi-vertical live query
         }
 
         // 2. Concurrently query live ERP vertical endpoints
@@ -155,7 +161,19 @@ export const searchApi = baseApi.injectEndpoints({
             try {
               const res = await fetchWithBQ(url);
               const dataObj = res.data as any;
-              const items = Array.isArray(dataObj?.[dataKey]) ? dataObj[dataKey] : [];
+              const items = Array.isArray(dataObj?.[dataKey])
+                ? dataObj[dataKey]
+                : Array.isArray(dataObj?.products)
+                ? dataObj.products
+                : Array.isArray(dataObj?.dishes)
+                ? dataObj.dishes
+                : Array.isArray(dataObj?.services)
+                ? dataObj.services
+                : Array.isArray(dataObj?.data)
+                ? dataObj.data
+                : Array.isArray(dataObj)
+                ? dataObj
+                : [];
               return { vertical: vKey, data: items };
             } catch {
               return { vertical: vKey, data: [] };

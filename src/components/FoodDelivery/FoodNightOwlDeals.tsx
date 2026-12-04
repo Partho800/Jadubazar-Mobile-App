@@ -16,6 +16,7 @@ import { cartStore } from '../../store/cartStore';
 import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
+import { formatAmount } from '../../utils/formatPrice';
 
 export interface FoodItem {
   id: string;
@@ -151,8 +152,8 @@ export const FoodNightOwlDeals: React.FC<FoodNightOwlDealsProps> = ({
                 title: item.title,
                 brand: item.brand,
                 category: 'ECOMMERCE',
-                price: `৳${item.price}`,
-                oldPrice: item.oldPrice ? `৳${item.oldPrice}` : undefined,
+                price: `৳${formatAmount(item.price)}`,
+                oldPrice: item.oldPrice ? `৳${formatAmount(item.oldPrice)}` : undefined,
                 imageUrl: item.imageUrl,
                 rating: item.rating,
                 reviewsCount: item.reviewsCount,
@@ -231,11 +232,11 @@ export const FoodNightOwlDeals: React.FC<FoodNightOwlDealsProps> = ({
                 <View>
                   {item.oldPrice ? (
                     <Text className="text-[10px] sm:text-xs font-semibold text-slate-400 line-through">
-                      ৳{item.oldPrice}
+                      ৳{formatAmount(item.oldPrice)}
                     </Text>
                   ) : null}
                   <Text className="text-sm sm:text-base font-black text-slate-900">
-                    ৳{item.price}
+                    ৳{formatAmount(item.price)}
                   </Text>
                 </View>
 

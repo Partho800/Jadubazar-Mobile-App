@@ -64,7 +64,7 @@ export const HomeScreen: React.FC = () => {
       if (isMenuVisibleRef.current === visible) return;
       isMenuVisibleRef.current = visible;
       Animated.timing(menuTranslateY, {
-        toValue: visible ? 0 : -(STICKY_CATEGORY_BAR_HEIGHT + HOME_TOP_BAR_HEIGHT + 6),
+        toValue: visible ? 0 : -HOME_TOP_BAR_HEIGHT,
         duration: visible ? 180 : 200,
         useNativeDriver: true,
       }).start();
@@ -111,7 +111,7 @@ export const HomeScreen: React.FC = () => {
   }, [selectedProduct, selectedService]);
 
   const showDetailView = !!selectedProduct || !!selectedService;
-  const isCategoryHome = !showDetailView;
+  const isCategoryHome = true;
   const isActive = (cat: CategoryKey) => activeCategory === cat && !showDetailView;
   const catColor = CATEGORY_COLORS[activeCategory] || '#2563EB';
 

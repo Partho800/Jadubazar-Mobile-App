@@ -1,23 +1,35 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useCallback } from 'react';
 import {
   View,
   TouchableOpacity,
   ScrollView,
   TextInput,
   StyleSheet,
-  SafeAreaView,
   Clipboard,
   Alert,
   RefreshControl,
   ActivityIndicator,
+  Animated,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { Header } from '../../components/common/Header/Header';
+import { useCategory } from '../../context/CategoryContext';
+import { useScrollNotifier } from '../../context/ScrollContext';
+import { useMenuDrawer } from '../../context/MenuDrawerContext';
+import { rootNavigate } from '../../navigation/navigationRef';
+import { HeaderLogo } from '../../components/common/Header/HeaderLogo';
+import {
+  EcommerceStickyCategoryBar,
+  STICKY_CATEGORY_BAR_HEIGHT,
+} from '../../components/Ecommerce/EcommerceStickyCategoryBar';
 import { AppText as Text } from '../../components/common/AppText';
 import { useValidateCouponMutation } from '../../api/rtk/orderApi';
 import { useGetOffersQuery } from '../../api/rtk/offersApi';
+import { formatAmount } from '../../utils/formatPrice';
+
+const HOME_TOP_BAR_HEIGHT = 54;
 
 export interface OfferCouponItem {
   id: string;
@@ -63,14 +75,14 @@ const parseOfferItem = (item: any): OfferCouponItem => {
       discountVal = 'FREE';
       discountSub = 'SHIP';
     } else if (item.discountValue || item.discount || item.amount) {
-      discountVal = `৳${item.discountValue || item.discount || item.amount}`;
+      discountVal = `৳${formatAmount(item.discountValue || item.discount || item.amount)}`;
     } else {
       discountVal = 'OFFER';
     }
   }
 
   const rawMinOrder = item.minOrder || item.minOrderAmount || item.minSpend;
-  const minOrder = typeof rawMinOrder === 'number' ? `৳${rawMinOrder}` : (rawMinOrder || '৳0');
+  const minOrder = typeof rawMinOrder === 'number' ? `৳${formatAmount(rawMinOrder)}` : (rawMinOrder || '৳0');
 
   const expiry = item.expiry || item.expiryDate || item.validUntil || 'Active';
 
@@ -195,8 +207,39 @@ const CATEGORY_TABS = [
 ];
 
 export const OffersScreen: React.FC = () => {
-  const { isDarkMode } = useTheme();
+  const { theme, isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
+  const { setActiveCategory } = useCategory();
+  const { notifyScroll } = useScrollNotifier();
+  const { openMenuDrawer } = useMenuDrawer();
+
+  const scrollViewRef = useRef<any>(null);
+  const lastScrollY = useRef(0);
+  const isMenuVisibleRef = useRef(true);
+  const menuTranslateY = useRef(new Animated.Value(0)).current;
+
+  const setStickyMenuVisible = useCallback(
+    (visible: boolean) => {
+      if (isMenuVisibleRef.current === visible) return;
+      isMenuVisibleRef.current = visible;
+      Animated.timing(menuTranslateY, {
+        toValue: visible ? 0 : -HOME_TOP_BAR_HEIGHT,
+        duration: visible ? 180 : 200,
+        useNativeDriver: true,
+      }).start();
+    },
+    [menuTranslateY]
+  );
+
+  const handleCategoryChange = useCallback(
+    (catId: string) => {
+      setActiveCategory(catId);
+      try {
+        rootNavigate('HomeTab');
+      } catch (e) {}
+    },
+    [setActiveCategory]
+  );
 
   const [validateCoupon] = useValidateCouponMutation();
   const { data: offersResponse, isLoading, isFetching, refetch } = useGetOffersQuery();
@@ -266,30 +309,124 @@ export const OffersScreen: React.FC = () => {
 
   const apiStats = offersResponse?.stats || (offersResponse as any)?.data?.stats;
   const totalOffersCount = apiStats?.activeOffersCount ?? activeOffers.length;
-  const totalSavingsText = apiStats?.totalSavingsText || (apiStats?.totalSavings ? `৳${apiStats.totalSavings}+` : '1025+');
+  const totalSavingsText = apiStats?.totalSavingsText || (apiStats?.totalSavings ? `৳${formatAmount(apiStats.totalSavings)}+` : '1025+');
 
   return (
     <View
       style={[
         styles.safeArea,
-        { backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC' },
+        { backgroundColor: theme.background },
       ]}
     >
-      <Header />
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={isFetching}
-            onRefresh={() => {
-              refetch();
+      <SafeAreaView edges={['top']} style={{ backgroundColor: theme.background, zIndex: 60 }} />
+      <View style={styles.contentWrapper}>
+        <Animated.View
+          style={[
+            styles.stickyCategoryWrapper,
+            { transform: [{ translateY: menuTranslateY }] },
+          ]}
+        >
+          <View
+            style={{
+              height: HOME_TOP_BAR_HEIGHT,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 16,
+              backgroundColor: theme.background,
             }}
-            tintColor={isDarkMode ? '#A5B4FC' : '#6366F1'}
-            colors={['#6366F1']}
-          />
-        }
-      >
+          >
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => scrollViewRef.current?.scrollTo({ y: 0, animated: true })}
+            >
+              <HeaderLogo width={108} height={32} />
+            </TouchableOpacity>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => rootNavigate('NotificationsTab')}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                accessibilityLabel="Notifications"
+              >
+                <Ionicons
+                  name="notifications-outline"
+                  size={20}
+                  color={isDarkMode ? '#F8FAFC' : '#0F172A'}
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={openMenuDrawer}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                accessibilityLabel="Menu"
+              >
+                <Ionicons
+                  name="menu-outline"
+                  size={22}
+                  color={isDarkMode ? '#F8FAFC' : '#0F172A'}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+          <EcommerceStickyCategoryBar onSelectCategory={handleCategoryChange} />
+        </Animated.View>
+
+        <ScrollView
+          ref={scrollViewRef}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingTop: STICKY_CATEGORY_BAR_HEIGHT + HOME_TOP_BAR_HEIGHT },
+          ]}
+          onScroll={(e) => {
+            const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+            const currentY = contentOffset.y;
+            notifyScroll(currentY, layoutMeasurement.height);
+
+            const dy = currentY - lastScrollY.current;
+            const isAtBottomBounce =
+              Boolean(contentSize?.height) &&
+              currentY + layoutMeasurement.height >= contentSize.height - 12;
+
+            if (currentY <= 10) {
+              setStickyMenuVisible(true);
+            } else if (dy > 6 && currentY > 36) {
+              setStickyMenuVisible(false);
+            } else if (dy < -4 && !isAtBottomBounce) {
+              setStickyMenuVisible(true);
+            }
+            lastScrollY.current = currentY;
+          }}
+          scrollEventThrottle={16}
+          refreshControl={
+            <RefreshControl
+              refreshing={isFetching}
+              onRefresh={() => {
+                refetch();
+              }}
+              tintColor={isDarkMode ? '#A5B4FC' : '#6366F1'}
+              colors={['#6366F1']}
+              progressViewOffset={STICKY_CATEGORY_BAR_HEIGHT + HOME_TOP_BAR_HEIGHT}
+            />
+          }
+        >
         {/* HERO SECTION matching user screenshot */}
         <View
           style={[
@@ -702,6 +839,7 @@ export const OffersScreen: React.FC = () => {
           </View>
         </View>
       </ScrollView>
+      </View>
     </View>
   );
 };
@@ -709,6 +847,19 @@ export const OffersScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+  },
+  contentWrapper: {
+    flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  stickyCategoryWrapper: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 50,
+    elevation: 6,
   },
   scrollContent: {
     paddingBottom: 100,

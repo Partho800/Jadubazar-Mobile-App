@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { Header } from '../../components/common/Header/Header';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText as Text } from '../../components/common/AppText';
 import { wishlistStore } from '../../store/wishlistStore';
 import { cartStore } from '../../store/cartStore';
@@ -23,6 +23,7 @@ import {
 } from '../../api/rtk/wishlistApi';
 import { resolveImageUrl } from '../../api/config';
 import { ShimmerBox } from '../../components/common/Skeleton';
+import { formatAmount } from '../../utils/formatPrice';
 
 export const WishlistScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
@@ -134,7 +135,7 @@ export const WishlistScreen: React.FC = () => {
 
   return (
     <View className={`flex-1 ${isDarkMode ? 'bg-slate-950' : 'bg-[#F8FAFC]'}`}>
-      <Header />
+      <SafeAreaView edges={['top']} style={{ backgroundColor: isDarkMode ? '#020617' : '#F8FAFC' }} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -183,19 +184,6 @@ export const WishlistScreen: React.FC = () => {
               Wishlist Manager
             </Text>
           </View>
-
-          {/* Right: Blue [☰ MENU] Button */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => openAccountSideDrawer('wishlist')}
-            style={{ backgroundColor: '#2563EB' }}
-            className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-xl shadow-sm active:scale-95"
-          >
-            <Ionicons name="menu-outline" size={16} color="#FFFFFF" />
-            <Text className="text-[11px] font-black text-white tracking-wide uppercase">
-              {isBangla ? 'মেনু' : 'MENU'}
-            </Text>
-          </TouchableOpacity>
         </View>
 
         {/* 2. MAIN WISHLIST CARD MATCHING IMAGE 2 */}
@@ -397,21 +385,29 @@ export const WishlistScreen: React.FC = () => {
                               {item.name}
                             </Text>
                             <Text className="text-base font-black text-amber-500 mt-1">
-                              ৳{item.price}
+                              ৳{formatAmount(item.price)}
                             </Text>
                           </View>
 
                           <View className="flex-row items-center gap-2 mt-2">
-                            <TouchableOpacity
-                              activeOpacity={0.8}
-                              onPress={() => handleAddToCart(item)}
-                              className="flex-1 bg-amber-500 py-1.5 px-3 rounded-lg flex-row items-center justify-center gap-1.5 shadow-sm"
-                            >
-                              <Ionicons name="cart" size={14} color="#0F172A" />
-                              <Text className="text-[11px] font-black text-slate-900">
-                                {isBangla ? 'কার্ট' : 'Add to Cart'}
-                              </Text>
-                            </TouchableOpacity>
+                            {!item.inStock ? (
+                              <View className="flex-1 bg-red-100 border border-red-200 py-1.5 px-3 rounded-lg flex-row items-center justify-center gap-1.5">
+                                <Text className="text-[11px] font-black text-red-700">
+                                  {isBangla ? 'স্টক শেষ' : 'Out of Stock'}
+                                </Text>
+                              </View>
+                            ) : (
+                              <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={() => handleAddToCart(item)}
+                                className="flex-1 bg-amber-500 py-1.5 px-3 rounded-lg flex-row items-center justify-center gap-1.5 shadow-sm"
+                              >
+                                <Ionicons name="cart" size={14} color="#0F172A" />
+                                <Text className="text-[11px] font-black text-slate-900">
+                                  {isBangla ? 'কার্ট' : 'Add to Cart'}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
 
                             <TouchableOpacity
                               activeOpacity={0.7}

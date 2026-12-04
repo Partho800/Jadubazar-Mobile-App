@@ -28,6 +28,7 @@ import { cartStore, CartItem } from '../../store/cartStore';
 import { AppText as Text } from '../../components/common/AppText';
 import { useValidateCartMutation } from '../../api/rtk/orderApi';
 import { resolveImageUrl } from '../../api/config';
+import { formatAmount } from '../../utils/formatPrice';
 
 export const CartScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -47,9 +48,12 @@ export const CartScreen: React.FC = () => {
   };
 
   const [cartItems, setCartItems] = useState<CartItem[]>(cartStore.getItems());
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    cartStore.getItems().map((i) => i.id)
+  );
   const [appliedDiscount, setAppliedDiscount] = useState<number>(0);
 
-  // Sync with cartStore
+  // Sync with cartStore (all items selected by default, new items auto-selected)
   useEffect(() => {
     const items = cartStore.getItems();
     const sanitizedItems = items.map((item) => ({
@@ -58,6 +62,7 @@ export const CartScreen: React.FC = () => {
     }));
 
     setCartItems(sanitizedItems);
+    setSelectedIds(sanitizedItems.map((i) => i.id));
 
     return cartStore.subscribe(() => {
       const currentItems = cartStore.getItems().map((item) => ({
@@ -65,13 +70,36 @@ export const CartScreen: React.FC = () => {
         image: resolveImageUrl(item.image) || '',
       }));
       setCartItems(currentItems);
+      setSelectedIds((prev) => {
+        const currentIds = currentItems.map((i) => i.id);
+        const kept = prev.filter((id) => currentIds.includes(id));
+        const newlyAdded = currentIds.filter((id) => !prev.includes(id));
+        return [...kept, ...newlyAdded];
+      });
     });
   }, []);
 
-  const totalItemCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
+  const selectedItems = cartItems.filter((item) => selectedIds.includes(item.id));
+  const isAllSelected = cartItems.length > 0 && selectedItems.length === cartItems.length;
 
-  // All items in cart are automatically selected
-  const subtotal = cartItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  const toggleItemSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(cartItems.map((i) => i.id));
+    }
+  };
+
+  const totalItemCount = selectedItems.reduce((acc, item) => acc + item.quantity, 0);
+
+  // Subtotal calculated from marked/selected items only
+  const subtotal = selectedItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
   const deliveryCharge = subtotal >= 1000 || subtotal === 0 ? 0 : 45;
   const remainingForFreeDelivery = Math.max(0, 1000 - subtotal);
@@ -105,17 +133,17 @@ export const CartScreen: React.FC = () => {
       return;
     }
 
-    if (cartItems.length === 0) {
+    if (selectedItems.length === 0) {
       Alert.alert(
-        isBangla ? 'ব্যাগ খালি' : 'Bag Empty',
-        isBangla ? 'চেকআউট করতে অন্তত ১টি পণ্য ব্যাগে যোগ করুন।' : 'Please add at least 1 item to proceed to checkout.'
+        isBangla ? 'পণ্য নির্বাচন করুন' : 'Select Items',
+        isBangla ? 'চেকআউট করতে অন্তত ১টি পণ্য মার্ক করুন।' : 'Please mark at least 1 item to proceed to checkout.'
       );
       return;
     }
 
     try {
       validateCart({
-        items: cartItems.map((i) => ({
+        items: selectedItems.map((i) => ({
           id: i.id,
           quantity: i.quantity,
           price: i.price,
@@ -124,7 +152,7 @@ export const CartScreen: React.FC = () => {
     } catch (e) {}
 
     try {
-      navigation.navigate('CheckoutTab');
+      navigation.navigate('CheckoutTab', { selectedItemIds: selectedIds });
     } catch (e) {
       console.log('Navigation error:', e);
     }
@@ -292,21 +320,56 @@ export const CartScreen: React.FC = () => {
                     style={{ backgroundColor: activeCategoryColor }}
                     className="px-2 py-0.5 rounded-full"
                   >
-                    <Text className="text-[10px] font-black text-white">{cartItems.length}</Text>
+                    <Text className="text-[10px] font-black text-white">{selectedItems.length}/{cartItems.length}</Text>
                   </View>
                 </View>
+
+                {/* Select All Toggle */}
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={toggleSelectAll}
+                  className="flex-row items-center gap-1.5"
+                >
+                  <Ionicons
+                    name={isAllSelected ? 'checkbox' : 'square-outline'}
+                    size={18}
+                    color={isAllSelected ? activeCategoryColor : isDarkMode ? '#64748B' : '#94A3B8'}
+                  />
+                  <Text
+                    className={`text-xs font-extrabold ${
+                      isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                    }`}
+                  >
+                    {isBangla ? 'সব সিলেক্ট' : 'Select All'}
+                  </Text>
+                </TouchableOpacity>
               </View>
 
               {/* Items List Inside Group */}
               <View className="gap-2.5">
                 {cartItems.map((item) => {
+                  const isSelected = selectedIds.includes(item.id);
                   return (
                     <View
                       key={item.id}
-                      className={`flex-row items-center p-3 rounded-2xl ${
+                      className={`flex-row items-center p-2.5 rounded-2xl ${
                         isDarkMode ? 'bg-slate-900' : 'bg-white'
                       }`}
                     >
+                      {/* Mark / Checkbox */}
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={() => toggleItemSelect(item.id)}
+                        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                        className="mr-2.5 items-center justify-center"
+                      >
+                        <Ionicons
+                          name={isSelected ? 'checkbox' : 'square-outline'}
+                          size={21}
+                          color={isSelected ? activeCategoryColor : isDarkMode ? '#475569' : '#CBD5E1'}
+                        />
+                      </TouchableOpacity>
+
                       {/* Product Thumbnail */}
                       <View
                         className={`w-16 h-16 rounded-xl overflow-hidden relative mr-3 items-center justify-center ${
@@ -326,14 +389,61 @@ export const CartScreen: React.FC = () => {
                             color={isDarkMode ? '#64748B' : '#94A3B8'}
                           />
                         )}
-                        <View
-                          style={{ backgroundColor: activeCategoryColor }}
-                          className="absolute bottom-0 left-0 right-0 py-0.5 items-center"
-                        >
-                          <Text className="text-[8px] font-black text-white tracking-widest uppercase">
-                            {item.category || t('grocery')}
-                          </Text>
-                        </View>
+                        {(() => {
+                          const rawCat = String(item.category || '').toLowerCase();
+                          const catKey =
+                            item.isPreOrder ||
+                            rawCat.includes('food') ||
+                            rawCat.includes('biriyani') ||
+                            rawCat.includes('burger') ||
+                            rawCat.includes('platter') ||
+                            rawCat.includes('dessert')
+                              ? 'food'
+                              : rawCat.includes('groc')
+                              ? 'grocery'
+                              : item.prescriptionRequired ||
+                                item.requiresPrescription ||
+                                item.isRx ||
+                                rawCat.includes('pharm') ||
+                                rawCat.includes('med')
+                              ? 'pharmacy'
+                              : rawCat.includes('serv')
+                              ? 'services'
+                              : 'ecommerce';
+
+                          const catColor =
+                            catKey === 'food'
+                              ? '#FF6B00'
+                              : catKey === 'grocery'
+                              ? '#059669'
+                              : catKey === 'pharmacy'
+                              ? '#009689'
+                              : catKey === 'services'
+                              ? '#432DD7'
+                              : '#2563EB';
+
+                          const catLabel =
+                            catKey === 'food'
+                              ? isBangla ? 'ফুড' : 'FOOD'
+                              : catKey === 'grocery'
+                              ? isBangla ? 'গ্রোসারি' : 'GROC'
+                              : catKey === 'pharmacy'
+                              ? isBangla ? 'ফার্মেসি' : 'PHARMA'
+                              : catKey === 'services'
+                              ? isBangla ? 'সার্ভিস' : 'SERV'
+                              : isBangla ? 'ই-কম' : 'E-COM';
+
+                          return (
+                            <View
+                              style={{ backgroundColor: catColor }}
+                              className="absolute bottom-0 left-0 right-0 py-0.5 items-center"
+                            >
+                              <Text className="text-[8px] font-black text-white tracking-widest uppercase">
+                                {catLabel}
+                              </Text>
+                            </View>
+                          );
+                        })()}
                       </View>
 
                       {/* Item Content Info */}
@@ -381,10 +491,10 @@ export const CartScreen: React.FC = () => {
                                 isDarkMode ? 'text-slate-100' : 'text-slate-900'
                               }`}
                             >
-                              ৳{item.price * item.quantity}
+                              ৳{formatAmount(item.price * item.quantity)}
                             </Text>
                             <Text className="text-[10px] font-semibold text-slate-400">
-                              ৳{item.price}/{isBangla ? 'ইউনিট' : 'unit'}
+                              ৳{formatAmount(item.price)}/{isBangla ? 'ইউনিট' : 'unit'}
                             </Text>
                           </View>
 
@@ -461,7 +571,7 @@ export const CartScreen: React.FC = () => {
                     isDarkMode ? 'text-slate-100' : 'text-slate-900'
                   }`}
                 >
-                  ৳{subtotal}
+                  ৳{formatAmount(subtotal)}
                 </Text>
               </View>
 
@@ -478,7 +588,7 @@ export const CartScreen: React.FC = () => {
                     isDarkMode ? 'text-slate-100' : 'text-slate-900'
                   }`}
                 >
-                  {deliveryCharge === 0 ? t('freeText') : `৳${deliveryCharge}`}
+                  {deliveryCharge === 0 ? t('freeText') : `৳${formatAmount(deliveryCharge)}`}
                 </Text>
               </View>
 
@@ -488,7 +598,7 @@ export const CartScreen: React.FC = () => {
                     {t('promoDiscount')} (20%)
                   </Text>
                   <Text className="text-xs font-black text-emerald-500">
-                    -৳{appliedDiscount}
+                    -৳{formatAmount(appliedDiscount)}
                   </Text>
                 </View>
               )}
@@ -508,7 +618,7 @@ export const CartScreen: React.FC = () => {
                   {t('grandTotalTitle')}
                 </Text>
                 <Text style={{ color: activeCategoryColor }} className="text-base font-black">
-                  ৳{grandTotal}
+                  ৳{formatAmount(grandTotal)}
                 </Text>
               </View>
             </View>
@@ -530,7 +640,7 @@ export const CartScreen: React.FC = () => {
               {t('grandTotalHeader')} ({totalItemCount} {t('items')})
             </Text>
             <Text style={{ color: activeCategoryColor }} className="text-lg font-black mt-0.5">
-              ৳{grandTotal}
+              ৳{formatAmount(grandTotal)}
             </Text>
           </View>
 

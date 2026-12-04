@@ -14,6 +14,10 @@ import { cartStore } from '../../store/cartStore';
 import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
+import { useCartQuantities } from '../../hooks/useCartQuantities';
+import { CardCartStepper } from '../common/CardCartStepper';
+import { formatAmount } from '../../utils/formatPrice';
+import { isProductOutOfStock } from '../../utils/stock';
 
 export interface WeightVariant {
   weight: string;
@@ -61,6 +65,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
   const { openProductDetails } = useProduct();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { triggerFlyToCart } = useFlyToCart();
+  const { getQty, decrement } = useCartQuantities();
   const [activeTab, setActiveTab] = useState<string>('all');
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, WeightVariant>>({});
@@ -214,7 +219,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
 
             const activeDiscountText =
               currentVariant.oldPrice && currentVariant.oldPrice > currentVariant.price
-                ? `৳${currentVariant.oldPrice - currentVariant.price} OFF`
+                ? `৳${formatAmount(currentVariant.oldPrice - currentVariant.price)} OFF`
                 : item.discountText;
 
             return (
@@ -227,8 +232,8 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                     title: item.title,
                     brand: item.brand,
                     category: 'GROCERY',
-                    price: `৳${currentVariant.price}`,
-                    oldPrice: currentVariant.oldPrice ? `৳${currentVariant.oldPrice}` : undefined,
+                    price: `৳${formatAmount(currentVariant.price)}`,
+                    oldPrice: currentVariant.oldPrice ? `৳${formatAmount(currentVariant.oldPrice)}` : undefined,
                     imageUrl: item.imageUrl,
                     rating: item.rating,
                     reviewsCount: item.reviewsCount,
@@ -321,7 +326,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                                   : 'font-bold text-slate-500 dark:text-slate-400'
                               }`}
                             >
-                              ৳{v.price}
+                              ৳{formatAmount(v.price)}
                             </Text>
                           </TouchableOpacity>
                         );
@@ -382,7 +387,7 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                     <View className="justify-center">
                       {currentVariant.oldPrice ? (
                         <Text className="text-[10px] sm:text-xs font-semibold text-slate-400 line-through">
-                          ৳{currentVariant.oldPrice}
+                          ৳{formatAmount(currentVariant.oldPrice)}
                         </Text>
                       ) : null}
                       <Text
@@ -390,16 +395,18 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                           isDarkMode ? 'text-slate-50' : 'text-slate-900'
                         }`}
                       >
-                        ৳{currentVariant.price}
+                        ৳{formatAmount(currentVariant.price)}
                       </Text>
                     </View>
 
-                    {/* + Add Button with Fly Animation */}
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={(e) => {
-                        const pageX = e.nativeEvent.pageX || 100;
-                        const pageY = e.nativeEvent.pageY || 200;
+                    {/* Add to Cart / Quantity Stepper (- qty +) */}
+                    <CardCartStepper
+                      quantity={getQty(item.id)}
+                      accentColor="#059669"
+                    outOfStock={isProductOutOfStock(item) || isProductOutOfStock(currentVariant)}
+                      onAdd={(e) => {
+                        const pageX = e?.nativeEvent?.pageX || 100;
+                        const pageY = e?.nativeEvent?.pageY || 200;
                         triggerFlyToCart({
                           startX: pageX - 18,
                           startY: pageY - 18,
@@ -410,18 +417,14 @@ export const GroceryHappyHour: React.FC<GroceryHappyHourProps> = ({
                               name: item.title,
                               price: currentVariant.price,
                               image: item.imageUrl,
+                              category: 'grocery',
                             });
                             onAddToCart?.(item);
                           },
                         });
                       }}
-                      className="bg-[#059669] active:bg-emerald-700 px-2.5 sm:px-3 py-1.5 rounded-xl flex-row items-center justify-center shadow-xs"
-                    >
-                      <Ionicons name="cart-outline" size={13} color="#FFFFFF" style={{ marginRight: 3 }} />
-                      <Text className="text-white text-[11px] sm:text-xs font-black">
-                        {t('addBtnText')}
-                      </Text>
-                    </TouchableOpacity>
+                      onDecrement={() => decrement(item.id)}
+                    />
                   </View>
                 </View>
               </TouchableOpacity>

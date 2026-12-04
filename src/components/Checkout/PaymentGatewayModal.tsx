@@ -13,6 +13,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
 import { usePaymentCallbackMutation } from '../../api/rtk/paymentApi';
+import { formatAmount } from '../../utils/formatPrice';
 
 interface PaymentGatewayModalProps {
   visible: boolean;
@@ -224,7 +225,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
                 <Text className="text-[10px] font-bold text-white/70 uppercase">
                   {isBangla ? 'পরিশোধযোগ্য টাকা' : 'TOTAL AMOUNT'}
                 </Text>
-                <Text className="text-base font-black text-white">৳{amount}</Text>
+                <Text className="text-base font-black text-white">৳{formatAmount(amount)}</Text>
               </View>
             </View>
           </View>
@@ -494,8 +495,8 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
                   </Text>
                   <Text className="text-xs font-medium text-slate-400 text-center mt-1">
                     {isBangla
-                      ? `৳${amount} পেমেন্ট নিশ্চিত করতে আপনার গোপন পিন দিন।`
-                      : `Enter secret PIN to confirm payment of ৳${amount}.`}
+                      ? `৳${formatAmount(amount)} পেমেন্ট নিশ্চিত করতে আপনার গোপন পিন দিন।`
+                      : `Enter secret PIN to confirm payment of ৳${formatAmount(amount)}.`}
                   </Text>
                 </View>
 

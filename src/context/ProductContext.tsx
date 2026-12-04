@@ -18,6 +18,8 @@ export interface ProductData {
   weight?: string;
   status?: string;
   sizes?: { label: string; price: string; oldPrice?: string }[];
+  variants?: any[];
+  colors?: any[];
 }
 
 interface ProductContextType {

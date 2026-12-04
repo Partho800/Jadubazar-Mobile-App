@@ -12,6 +12,7 @@ import { useScrollNotifier } from '../../context/ScrollContext';
 import { AppText as Text } from '../common/AppText';
 import { resolveImageUrl } from '../../api/config';
 import { servicesData } from '../../data/productsData';
+import { formatAmount } from '../../utils/formatPrice';
 
 export interface CarpentryServiceItem {
   id: string;
@@ -201,7 +202,7 @@ export const ServicesCarpentryPainting: React.FC<ServicesCarpentryPaintingProps>
                         isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
                       }`}
                     >
-                      ৳{price}
+                      ৳{formatAmount(price)}
                     </Text>
                   </View>
 

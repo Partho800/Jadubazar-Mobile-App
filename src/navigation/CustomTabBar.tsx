@@ -12,6 +12,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useCategory } from '../context/CategoryContext';
 import { useMenuDrawer } from '../context/MenuDrawerContext';
+import { useFlyToCart } from '../context/FlyToCartContext';
 import { useProduct } from '../context/ProductContext';
 import { useService } from '../context/ServiceContext';
 import { AppText as Text } from '../components/common/AppText';
@@ -28,6 +29,8 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
   const { isMenuDrawerOpen, openMenuDrawer, closeMenuDrawer } = useMenuDrawer();
   const { closeProductDetails } = useProduct();
   const { closeServiceDetails } = useService();
+  const { setCartTarget } = useFlyToCart();
+  const cartIconRef = useRef<any>(null);
   const [cartCount, setCartCount] = useState(cartStore.getTotalCount());
 
   // Animation values for Pop / Hop bounce when adding items to cart
@@ -244,7 +247,6 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
                     {
                       backgroundColor: activeCategoryColor,
                       shadowColor: activeCategoryColor,
-                      borderColor: isDarkMode ? '#0F172A' : '#FFFFFF',
                       transform: [{ scale: activeScale }],
                     },
                   ]}
@@ -273,7 +275,23 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
               activeOpacity={0.7}
               style={styles.tabItem}
             >
-              <View style={styles.iconContainer}>
+              <View
+                ref={isCartTab ? cartIconRef : undefined}
+                onLayout={
+                  isCartTab
+                    ? () => {
+                        setTimeout(() => {
+                          cartIconRef.current?.measureInWindow((x: number, y: number, w: number, h: number) => {
+                            if (w > 0 && h > 0) {
+                              setCartTarget(x + w / 2, y + h / 2);
+                            }
+                          });
+                        }, 80);
+                      }
+                    : undefined
+                }
+                style={styles.iconContainer}
+              >
                 <Ionicons
                   name={getIconName(route.name, false)}
                   size={22}
@@ -378,7 +396,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -26,
-    borderWidth: 4,
     position: 'relative',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.45,

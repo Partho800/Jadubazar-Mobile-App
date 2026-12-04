@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleProp, ViewStyle } from 'react-native';
 import { AppText as Text } from './AppText';
 import Svg, { Path } from 'react-native-svg';
+import { formatAmount } from '../../utils/formatPrice';
 
 interface DiscountRibbonBadgeProps {
   discountText?: string;
@@ -32,7 +33,7 @@ export const DiscountRibbonBadge: React.FC<DiscountRibbonBadgeProps> = ({
   let displayLabel = label;
 
   if (oldPrice && price && oldPrice > price && !discountText && !amount) {
-    displayAmount = `৳${oldPrice - price}`;
+    displayAmount = `৳${formatAmount(oldPrice - price)}`;
     displayLabel = 'OFF';
   } else if (discountText && !amount) {
     const cleanText = discountText.trim();

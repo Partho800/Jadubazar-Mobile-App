@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -19,10 +19,12 @@ interface FlyItemPayload {
 
 interface FlyToCartContextType {
   triggerFlyToCart: (payload: FlyItemPayload) => void;
+  setCartTarget: (x: number, y: number) => void;
 }
 
 const FlyToCartContext = createContext<FlyToCartContextType>({
   triggerFlyToCart: () => {},
+  setCartTarget: () => {},
 });
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -41,18 +43,27 @@ interface ActiveFlyer {
 export const FlyToCartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [flyers, setFlyers] = useState<ActiveFlyer[]>([]);
 
-  // Calculate target position (Cart Tab in bottom navigation bar)
-  // 5 tabs evenly distributed: Home(0), Categories(1), Offers(2), Cart(3), Search(4).
-  const targetX = (SCREEN_WIDTH * 0.7) - 14;
-  const targetY = SCREEN_HEIGHT - (Platform.OS === 'ios' ? 54 : 44);
+  // Measured Cart Tab coordinates (with responsive fallback)
+  const cartTargetRef = useRef<{ x: number; y: number }>({
+    x: SCREEN_WIDTH * 0.68 - 22,
+    y: SCREEN_HEIGHT - (Platform.OS === 'ios' ? 76 : 64),
+  });
+
+  const setCartTarget = useCallback((x: number, y: number) => {
+    if (Number.isFinite(x) && Number.isFinite(y) && x > 0 && y > 0) {
+      cartTargetRef.current = { x: x - 22, y: y - 22 };
+    }
+  }, []);
 
   const triggerFlyToCart = useCallback(
     ({ startX, startY, imageUrl, onComplete }: FlyItemPayload) => {
       const id = `flyer_${Date.now()}_${Math.random()}`;
+      const targetX = cartTargetRef.current.x;
+      const targetY = cartTargetRef.current.y;
 
       const animX = new Animated.Value(startX);
       const animY = new Animated.Value(startY);
-      const animScale = new Animated.Value(1);
+      const animScale = new Animated.Value(0.85);
       const animOpacity = new Animated.Value(1);
 
       const flyer: ActiveFlyer = {
@@ -68,52 +79,51 @@ export const FlyToCartProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       setFlyers((prev) => [...prev, flyer]);
 
-      // Trigger multi-axis bezier animation for parabolic curve towards Cart Tab
+      // Smooth visible parabolic leap all the way into the Cart icon
       Animated.parallel([
-        // Horizontal motion
+        // Horizontal glide to exact Cart icon X
         Animated.timing(animX, {
           toValue: targetX,
-          duration: 480,
-          easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+          duration: 720,
+          easing: Easing.bezier(0.22, 0.61, 0.36, 1),
           useNativeDriver: true,
         }),
-        // Vertical drop motion (slightly arched)
+        // Vertical leap up first, then arc down into Cart icon Y
         Animated.sequence([
-          // Slight upward hop first
           Animated.timing(animY, {
-            toValue: Math.max(startY - 40, 30),
-            duration: 130,
-            easing: Easing.out(Easing.quad),
+            toValue: Math.max(startY - 68, 24),
+            duration: 210,
+            easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
-          // Then fast accelerate downwards into Cart
           Animated.timing(animY, {
             toValue: targetY,
-            duration: 350,
-            easing: Easing.bezier(0.5, 0, 0.75, 0),
-            useNativeDriver: true,
-          }),
-        ]),
-        // Scale: Pop to 1.3, then shrink down to 0.25 as it enters cart
-        Animated.sequence([
-          Animated.timing(animScale, {
-            toValue: 1.3,
-            duration: 130,
-            useNativeDriver: true,
-          }),
-          Animated.timing(animScale, {
-            toValue: 0.25,
-            duration: 350,
+            duration: 510,
             easing: Easing.in(Easing.quad),
             useNativeDriver: true,
           }),
         ]),
-        // Opacity: stay solid, fade at very end
+        // Scale: pop to 1.18 at peak, then shrink smoothly as it lands in Cart
         Animated.sequence([
-          Animated.delay(420),
+          Animated.timing(animScale, {
+            toValue: 1.18,
+            duration: 210,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(animScale, {
+            toValue: 0.38,
+            duration: 510,
+            easing: Easing.in(Easing.quad),
+            useNativeDriver: true,
+          }),
+        ]),
+        // Stay completely visible during flight, fade only as it enters Cart
+        Animated.sequence([
+          Animated.delay(610),
           Animated.timing(animOpacity, {
             toValue: 0,
-            duration: 60,
+            duration: 110,
             useNativeDriver: true,
           }),
         ]),
@@ -122,18 +132,17 @@ export const FlyToCartProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         onComplete?.();
       });
     },
-    [targetX, targetY]
+    []
   );
 
   return (
-    <FlyToCartContext.Provider value={{ triggerFlyToCart }}>
+    <FlyToCartContext.Provider value={{ triggerFlyToCart, setCartTarget }}>
       {children}
 
       {/* Floating Animated Layer on top of everything */}
       <View
         pointerEvents="none"
-        style={StyleSheet.absoluteFill}
-        className="z-[9999]"
+        style={[StyleSheet.absoluteFill, { zIndex: 99999, elevation: 99999 }]}
       >
         {flyers.map((f) => (
           <Animated.View

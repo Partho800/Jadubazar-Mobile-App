@@ -44,6 +44,7 @@ import { resolveImageUrl, extractItemImage, API_BASE_URL, API_SECRET_KEY } from 
 import { realtimeWs } from '../../api/websocketClient';
 import { storage } from '../../storage/storage';
 import { downloadOrderInvoicePdf } from '../../utils/invoiceDownload';
+import { formatAmount } from '../../utils/formatPrice';
 
 // 5-Stage Delivery Timeline Steps definition
 export type TimelineStep = 1 | 2 | 3 | 4 | 5;
@@ -1438,16 +1439,6 @@ export const OrderTrackingScreen: React.FC = () => {
               color={isDarkMode ? '#F59E0B' : '#0F172A'}
             />
           </TouchableOpacity>
-
-          {/* [মেনু ☰] */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={openMenuDrawer}
-            style={[styles.headerIconButton, { backgroundColor: isDarkMode ? '#1E293B' : '#F1F5F9' }]}
-            accessibilityLabel="Open Menu"
-          >
-            <Ionicons name="menu-outline" size={20} color={textPrimary} />
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -2058,7 +2049,7 @@ export const OrderTrackingScreen: React.FC = () => {
                           </Text>
                         </View>
                         <Text style={[styles.itemPriceText, { color: textPrimary }]}>
-                          ৳{item.price * item.quantity}
+                          ৳{formatAmount(item.price * item.quantity)}
                         </Text>
                       </View>
                     ))}
@@ -2072,7 +2063,7 @@ export const OrderTrackingScreen: React.FC = () => {
                       <Text style={[styles.billLineLabel, { color: textSecondary }]}>
                         {isBangla ? 'সাব-টোটাল:' : 'Subtotal:'}
                       </Text>
-                      <Text style={[styles.billLineVal, { color: textPrimary }]}>৳{subTotalAmount}</Text>
+                      <Text style={[styles.billLineVal, { color: textPrimary }]}>৳{formatAmount(subTotalAmount)}</Text>
                     </View>
                   )}
 
@@ -2080,7 +2071,7 @@ export const OrderTrackingScreen: React.FC = () => {
                     <Text style={[styles.billLineLabel, { color: textSecondary }]}>
                       {isBangla ? 'ডেলিভারি চার্জ:' : 'Delivery Fee:'}
                     </Text>
-                    <Text style={[styles.billLineVal, { color: textPrimary }]}>৳{deliveryFee}</Text>
+                    <Text style={[styles.billLineVal, { color: textPrimary }]}>৳{formatAmount(deliveryFee)}</Text>
                   </View>
 
                   {discountAmount > 0 && (
@@ -2088,7 +2079,7 @@ export const OrderTrackingScreen: React.FC = () => {
                       <Text style={[styles.billLineLabel, { color: '#10B981' }]}>
                         {isBangla ? 'ডিসকাউন্ট ছাড়:' : 'Discount:'}
                       </Text>
-                      <Text style={[styles.billLineVal, { color: '#10B981' }]}>-৳{discountAmount}</Text>
+                      <Text style={[styles.billLineVal, { color: '#10B981' }]}>-৳{formatAmount(discountAmount)}</Text>
                     </View>
                   )}
                 </View>
@@ -2109,7 +2100,7 @@ export const OrderTrackingScreen: React.FC = () => {
                       {isBangla ? 'সর্বমোট বিল:' : 'Total Amount:'}
                     </Text>
                     <Text style={styles.summaryTotalVal}>
-                      ৳{grandTotalAmount || (subTotalAmount + deliveryFee - discountAmount)}
+                      ৳{formatAmount(grandTotalAmount || (subTotalAmount + deliveryFee - discountAmount))}
                     </Text>
                   </View>
                 </View>

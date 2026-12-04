@@ -16,7 +16,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { rootNavigate } from '../../navigation/navigationRef';
 import { AppText as Text } from '../common/AppText';
 import { useGetRetailCategoriesQuery } from '../../api/rtk/retailApi';
-import { useGetFoodCategoriesQuery } from '../../api/rtk/foodApi';
+import { useGetFoodCategoriesQuery, useGetFoodPageFeedQuery } from '../../api/rtk/foodApi';
 import { useGetGroceryCategoriesQuery } from '../../api/rtk/groceryApi';
 import { resolveImageUrl } from '../../api/services/retail.service';
 
@@ -117,40 +117,79 @@ const SubCategoryCard = React.memo<{
     <TouchableOpacity
       activeOpacity={0.78}
       onPress={() => onPress(item)}
-      style={{ flex: 1, maxWidth: '32%' }}
-      className="items-center mb-3.5"
+      style={{
+        flex: 1,
+        maxWidth: '48.5%',
+        height: 62,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: isDarkMode ? '#334155' : '#FFFFFF',
+        backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        marginBottom: 10,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1.5 },
+        shadowOpacity: isDarkMode ? 0.2 : 0.05,
+        shadowRadius: 3,
+        elevation: 1.5,
+      }}
     >
       <View
         style={{
-          backgroundColor: isDarkMode ? '#1E293B' : '#F8FAFC',
+          width: 48,
+          height: 48,
+          borderRadius: 6,
+          overflow: 'hidden',
+          backgroundColor: isDarkMode ? '#0F172A' : '#F1F5F9',
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
-        className="w-full aspect-square rounded-2xl overflow-hidden mb-1.5 items-center justify-center"
       >
         {canShowImage ? (
           <Image
             source={{ uri: rawImage }}
-            style={{ width: '100%', height: '100%' }}
+            style={{ width: 48, height: 48 }}
             resizeMode="cover"
             onError={() => setImageError(true)}
           />
         ) : (
           <View
-            style={{ backgroundColor: `${categoryColor}15` }}
-            className="w-full h-full items-center justify-center"
+            style={{
+              width: 48,
+              height: 48,
+              backgroundColor: `${categoryColor}15`,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
-            <Ionicons name={fallbackIconName} size={26} color={categoryColor} />
+            <Ionicons name={fallbackIconName} size={22} color={categoryColor} />
           </View>
         )}
       </View>
 
-      <Text
-        numberOfLines={2}
-        className={`text-[11px] font-bold text-center leading-tight px-0.5 ${
-          isDarkMode ? 'text-slate-200' : 'text-slate-800'
-        }`}
+      <View
+        style={{
+          flex: 1,
+          paddingLeft: 8,
+          paddingRight: 2,
+          justifyContent: 'center',
+        }}
       >
-        {isBangla && item.nameBN ? item.nameBN : item.name}
-      </Text>
+        <Text
+          numberOfLines={2}
+          style={{
+            fontSize: 12.5,
+            fontWeight: '700',
+            lineHeight: 16,
+            color: isDarkMode ? '#E2E8F0' : '#1E293B',
+          }}
+        >
+          {isBangla && item.nameBN ? item.nameBN : item.name}
+        </Text>
+      </View>
     </TouchableOpacity>
   );
 });
@@ -185,6 +224,9 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
   const { data: rtkFoodCategories } = useGetFoodCategoriesQuery(undefined, {
     skip: !isCategorySheetOpen,
   });
+  const { data: rtkFoodFeed } = useGetFoodPageFeedQuery(undefined, {
+    skip: !isCategorySheetOpen,
+  });
   const { data: rtkGroceryCategories } = useGetGroceryCategoriesQuery(undefined, {
     skip: !isCategorySheetOpen,
   });
@@ -206,18 +248,19 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
       }));
     }
 
-    if (
-      selectedCatKey === 'food' &&
-      rtkFoodCategories &&
-      Array.isArray(rtkFoodCategories) &&
-      rtkFoodCategories.length > 0
-    ) {
-      return rtkFoodCategories.map((cat: any) => ({
-        id: String(cat.slug || cat.id || ''),
-        name: String(cat.name || cat.title || ''),
-        nameBN: cat.nameBn || cat.titleBn,
-        imageUrl: cat.imageUrl,
-      }));
+    if (selectedCatKey === 'food') {
+      const feedCats = Array.isArray(rtkFoodFeed?.categories) ? rtkFoodFeed.categories : [];
+      const rawFoodCats = Array.isArray(rtkFoodCategories) ? rtkFoodCategories : [];
+      const mergedFood = feedCats.length >= rawFoodCats.length ? feedCats : rawFoodCats;
+      if (mergedFood.length > 0) {
+        return mergedFood.map((cat: any) => ({
+          id: String(cat.slug || cat.id || ''),
+          rawId: String(cat.id || ''),
+          name: String(cat.name || cat.title || ''),
+          nameBN: cat.nameBn || cat.titleBn,
+          imageUrl: cat.imageUrl || cat.image,
+        }));
+      }
     }
 
     if (
@@ -237,7 +280,7 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
 
     const base = MAIN_CATEGORIES_DATA[selectedCatKey] || MAIN_CATEGORIES_DATA.ecommerce;
     return base?.subcategories || [];
-  }, [selectedCatKey, rtkRetailCategories, rtkFoodCategories, rtkGroceryCategories]);
+  }, [selectedCatKey, rtkRetailCategories, rtkFoodCategories, rtkFoodFeed, rtkGroceryCategories]);
 
   const currentCategoryData =
     MAIN_CATEGORIES_DATA[selectedCatKey] || MAIN_CATEGORIES_DATA.ecommerce;
@@ -435,11 +478,12 @@ export const CategoryBottomSheetModal: React.FC<CategoryBottomSheetModalProps> =
           </View>
         </TouchableOpacity>
 
-        {/* 4. Fast Virtualized 3-Column Subcategory Grid */}
+        {/* 4. Fast Virtualized 2-Column Horizontal Subcategory Grid */}
         <FlatList
+          key={`${selectedCatKey}-2col`}
           data={subcategories}
           keyExtractor={(item, index) => `${selectedCatKey}-${item.id || index}`}
-          numColumns={3}
+          numColumns={2}
           renderItem={renderItem}
           columnWrapperStyle={{ gap: 10, paddingHorizontal: 16 }}
           contentContainerStyle={{ paddingBottom: 24 }}

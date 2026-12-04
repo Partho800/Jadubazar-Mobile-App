@@ -180,8 +180,7 @@ export const LoginScreen: React.FC = () => {
       loginUser(userProfile);
 
       navigation.navigate('MainTabs', {
-        screen: 'ProfileTab',
-        params: { viewMode: 'settings', timestamp: Date.now() },
+        screen: 'HomeTab',
       });
     } catch (err: any) {
       const msg = err?.message || 'Failed to authenticate with Google API.';
@@ -279,8 +278,7 @@ export const LoginScreen: React.FC = () => {
       loginUser(formattedUser, res.token);
 
       navigation.navigate('MainTabs', {
-        screen: 'ProfileTab',
-        params: { viewMode: 'settings', timestamp: Date.now() },
+        screen: 'HomeTab',
       });
     } catch (err: any) {
       console.error('Login Error:', err);
@@ -447,8 +445,7 @@ export const LoginScreen: React.FC = () => {
             text: 'Start Shopping',
             onPress: () => {
               navigation.navigate('MainTabs', {
-                screen: 'ProfileTab',
-                params: { viewMode: 'settings', timestamp: Date.now() },
+                screen: 'HomeTab',
               });
             },
           },

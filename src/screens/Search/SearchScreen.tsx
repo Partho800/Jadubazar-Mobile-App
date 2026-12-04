@@ -10,12 +10,13 @@ import {
   Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory, CATEGORY_COLORS } from '../../context/CategoryContext';
 import { rootNavigate } from '../../navigation/navigationRef';
-import { Header } from '../../components/common/Header/Header';
+import { HomeStyleHeader } from '../../components/common/Header/HomeStyleHeader';
 import {
   EcommerceStickyCategoryBar,
   STICKY_CATEGORY_BAR_HEIGHT,
@@ -24,10 +25,13 @@ import {
 } from '../../components/Ecommerce/EcommerceStickyCategoryBar';
 import { cartStore } from '../../store/cartStore';
 import { useProduct } from '../../context/ProductContext';
+import { useFlyToCart } from '../../context/FlyToCartContext';
 import { useService } from '../../context/ServiceContext';
 import { ProductDetailView } from '../../components/product/ProductDetailView';
 import { ServiceDetailView } from '../../components/Services/ServiceDetailView';
 import { AppText as Text } from '../../components/common/AppText';
+import { useCartQuantities } from '../../hooks/useCartQuantities';
+import { CardCartStepper } from '../../components/common/CardCartStepper';
 import { SearchSkeleton } from '../../components/common/Skeleton';
 import {
   useSearchGlobalQuery,
@@ -37,18 +41,17 @@ import { resolveImageUrl } from '../../api/config';
 
 export type { SearchProductItem };
 
-const POPULAR_SEARCH_TAGS = [
-  'Biryani',
-  'Mustard Oil',
-  'Umbrella',
-  'Paracetamol',
-  'AC Servicing',
-  'Burger',
-  'Fresh Produce',
-  'Electronics',
-  'Pizza',
-  'Electrical Wiring',
-];
+const CATEGORY_POPULAR_TAGS: Record<string, string[]> = {
+  ecommerce: ['Umbrella', 'Smart Watch', 'Earbuds', 'T-Shirt', 'Perfume', 'Backpack'],
+  grocery: ['Mustard Oil', 'Fresh Produce', 'Milk', 'Rice', 'Egg', 'Biscuit'],
+  food: ['Biryani', 'Burger', 'Pizza', 'Kacchi', 'Platter', 'Shake'],
+  pharmacy: ['Paracetamol', 'Napa', 'Vitamin C', 'Sanitizer', 'Oximeter', 'ORS'],
+  services: ['AC Servicing', 'Electrical Wiring', 'Plumbing', 'Home Cleaning', 'Painting', 'Pest Control'],
+  all: ['Biryani', 'Mustard Oil', 'Umbrella', 'Paracetamol', 'AC Servicing', 'Burger'],
+};
+
+type VerticalKey = 'all' | 'ecommerce' | 'grocery' | 'food' | 'pharmacy' | 'services';
+const VALID_VERTICALS: VerticalKey[] = ['ecommerce', 'grocery', 'food', 'pharmacy', 'services'];
 
 export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
   const { theme, isDarkMode } = useTheme();
@@ -57,6 +60,8 @@ export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
   const { selectedProduct, openProductDetails, closeProductDetails } = useProduct();
   const { selectedService, openServiceDetails, closeServiceDetails } = useService();
   const { menuTranslateY, resetStickyMenu, handleStickyScroll } = useStickyCategoryScroll();
+  const { getQty, decrement } = useCartQuantities();
+  const { triggerFlyToCart } = useFlyToCart();
 
   const handleTopCategorySelect = (catId: string) => {
     resetStickyMenu();
@@ -75,16 +80,27 @@ export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
       setQuery(passedQuery);
     }
   }, [route?.params?.initialQuery, route?.params?.query]);
-  const [selectedVertical, setSelectedVertical] = useState<
-    'all' | 'ecommerce' | 'grocery' | 'food' | 'pharmacy' | 'services'
-  >('all');
+  const isFocused = useIsFocused();
+  const resolvedActiveVertical: VerticalKey = VALID_VERTICALS.includes(activeCategory as VerticalKey)
+    ? (activeCategory as VerticalKey)
+    : 'ecommerce';
+
+  const [selectedVertical, setSelectedVertical] = useState<VerticalKey>(resolvedActiveVertical);
+
+  React.useEffect(() => {
+    if (isFocused || activeCategory) {
+      setSelectedVertical(resolvedActiveVertical);
+    }
+  }, [isFocused, activeCategory, resolvedActiveVertical]);
+
   const [addedItemId, setAddedItemId] = useState<string | null>(null);
 
   const trimmedQuery = query.trim();
+  const POPULAR_SEARCH_TAGS = CATEGORY_POPULAR_TAGS[selectedVertical] || CATEGORY_POPULAR_TAGS.all;
 
   // Unified Search Query connecting directly to live backend (GET /api/ecommerce/search)
   const {
-    data: searchResults = [],
+    data: rawSearchResults = [],
     isLoading,
     isFetching,
   } = useSearchGlobalQuery(
@@ -92,27 +108,36 @@ export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
     { skip: !trimmedQuery }
   );
 
+  const searchResults = React.useMemo(() => {
+    if (selectedVertical === 'all') return rawSearchResults;
+    return rawSearchResults.filter((item) => item.categoryKey === selectedVertical);
+  }, [rawSearchResults, selectedVertical]);
+
   const handleSelectTag = (tag: string) => {
     setQuery(tag);
   };
 
-  const handleAddToCart = (item: SearchProductItem) => {
-    const added = cartStore.addItem({
-      id: item.id,
-      name: item.name,
-      price: item.price,
-      image: item.imageUrl,
+  const handleAddToCart = (item: SearchProductItem, e?: any) => {
+    const pageX = e?.nativeEvent?.pageX || 100;
+    const pageY = e?.nativeEvent?.pageY || 200;
+    triggerFlyToCart({
+      startX: pageX - 18,
+      startY: pageY - 18,
+      imageUrl: item.imageUrl,
+      onComplete: () => {
+        cartStore.addItem({
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          image: item.imageUrl,
+          category: item.categoryKey,
+        });
+      },
     });
-    if (!added) return;
-
     setAddedItemId(item.id);
-    Alert.alert(
-      isBangla ? 'কার্টে যোগ করা হয়েছে' : 'Added to Cart',
-      isBangla ? `"${item.name}" আপনার কার্টে যোগ করা হয়েছে।` : `"${item.name}" added to your cart.`
-    );
     setTimeout(() => {
       setAddedItemId(null);
-    }, 2000);
+    }, 1200);
   };
 
   const handleOpenItem = (item: SearchProductItem) => {
@@ -145,7 +170,12 @@ export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
   if (selectedProduct) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <Header />
+        <HomeStyleHeader
+          onSelectCategory={(catId) => {
+            closeProductDetails();
+            handleTopCategorySelect(catId);
+          }}
+        />
         <View style={{ flex: 1 }}>
           <ProductDetailView />
         </View>
@@ -156,7 +186,12 @@ export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
   if (selectedService) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <Header />
+        <HomeStyleHeader
+          onSelectCategory={(catId) => {
+            closeServiceDetails();
+            handleTopCategorySelect(catId);
+          }}
+        />
         <View style={{ flex: 1 }}>
           <ServiceDetailView />
         </View>
@@ -375,59 +410,6 @@ export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
                 )}
               </Text>
 
-              {/* Vertical Category Filter Pills */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.filterTabsRow}
-              >
-                {VERTICAL_TABS.map((tab) => {
-                  const isSelected = selectedVertical === tab.key;
-                  const activeColor =
-                    tab.key === 'all'
-                      ? '#2563EB'
-                      : CATEGORY_COLORS[tab.key] || '#2563EB';
-
-                  return (
-                    <TouchableOpacity
-                      key={tab.key}
-                      onPress={() => setSelectedVertical(tab.key)}
-                      style={[
-                        styles.filterTabPill,
-                        {
-                          backgroundColor: isSelected
-                            ? activeColor
-                            : isDarkMode
-                            ? '#1E293B'
-                            : '#F1F5F9',
-                          borderColor: isSelected
-                            ? activeColor
-                            : isDarkMode
-                            ? '#334155'
-                            : '#E2E8F0',
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.filterTabText,
-                          {
-                            color: isSelected
-                              ? '#FFFFFF'
-                              : isDarkMode
-                              ? '#94A3B8'
-                              : '#64748B',
-                            fontWeight: isSelected ? '800' : '600',
-                          },
-                        ]}
-                      >
-                        {tab.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
               {/* Product Cards Feed */}
               {searchResults.map((item) => {
                 const catColor = CATEGORY_COLORS[item.categoryKey] || '#2563EB';
@@ -533,23 +515,14 @@ export const SearchScreen: React.FC<{ route?: any }> = ({ route }) => {
                           )}
                         </View>
 
-                        <TouchableOpacity
-                          activeOpacity={0.8}
-                          onPress={() => handleAddToCart(item)}
-                          style={[
-                            styles.addBtn,
-                            { backgroundColor: addedItemId === item.id ? '#10B981' : catColor },
-                          ]}
-                        >
-                          <Ionicons
-                            name={addedItemId === item.id ? 'checkmark' : 'cart-outline'}
-                            size={14}
-                            color="#FFFFFF"
-                          />
-                          <Text style={styles.addBtnText}>
-                            {addedItemId === item.id ? 'ADDED' : 'ADD'}
-                          </Text>
-                        </TouchableOpacity>
+                        <CardCartStepper
+                          quantity={getQty(item.id)}
+                          accentColor={catColor}
+                          onAdd={(e) => handleAddToCart(item, e)}
+                          onDecrement={() => decrement(item.id)}
+                          outOfStock={Boolean(item.outOfStock)}
+                          isBangla={isBangla}
+                        />
                       </View>
                     </View>
                   </TouchableOpacity>

@@ -21,7 +21,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useCategory } from '../../context/CategoryContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { MAIN_CATEGORIES_DATA, SubCategoryItem } from '../../components/Category/CategoryBottomSheetModal';
-import { Header } from '../../components/common/Header/Header';
+import { HomeStyleHeader } from '../../components/common/Header/HomeStyleHeader';
 import { HeaderLogo } from '../../components/common/Header/HeaderLogo';
 import {
   EcommerceStickyCategoryBar,
@@ -31,16 +31,25 @@ import { useMenuDrawer } from '../../context/MenuDrawerContext';
 import { rootNavigate } from '../../navigation/navigationRef';
 import { CategoryScreenSkeleton } from '../../components/common/Skeleton';
 import { AppText as Text } from '../../components/common/AppText';
+import { useCartQuantities } from '../../hooks/useCartQuantities';
+import { CardCartStepper } from '../../components/common/CardCartStepper';
 import { cartStore } from '../../store/cartStore';
 import { useProduct } from '../../context/ProductContext';
+import { useFlyToCart } from '../../context/FlyToCartContext';
 import { useWishlist } from '../../hooks/useWishlist';
 import { ProductDetailView } from '../../components/product/ProductDetailView';
 import { retailService, resolveImageUrl } from '../../api/services/retail.service';
 import { foodService } from '../../api/services/food.service';
 import { groceryService } from '../../api/services/grocery.service';
+import { pharmacyService } from '../../api/services/pharmacy.service';
+import { groceryData, pharmacyData } from '../../data/productsData';
 import { useGetRetailCategoriesQuery, useGetRetailProductsQuery } from '../../api/rtk/retailApi';
-import { useGetFoodCategoriesQuery, useGetFoodDishesQuery } from '../../api/rtk/foodApi';
+import { useGetFoodCategoriesQuery, useGetFoodDishesQuery, useGetFoodPageFeedQuery } from '../../api/rtk/foodApi';
 import { useGetGroceryCategoriesQuery, useGetGroceryProductsQuery } from '../../api/rtk/groceryApi';
+import { useGetPharmacyProductsQuery } from '../../api/rtk/pharmacyApi';
+import { useGetServicesHomeQuery, useGetServicesCatalogQuery } from '../../api/rtk/servicesApi';
+import { useService } from '../../context/ServiceContext';
+import { formatAmount } from '../../utils/formatPrice';
 
 // Helper to extract product image purely from API response object (No hardcoded image links)
 export const extractProductImage = (p: any): string => {
@@ -66,20 +75,40 @@ export const extractProductImage = (p: any): string => {
   return resolveImageUrl(raw) || '';
 };
 
+const CategoryCardStepper: React.FC<{
+  prodId: string;
+  accentColor: string;
+  onAdd: (e?: any) => void;
+  outOfStock?: boolean;
+}> = ({ prodId, accentColor, onAdd, outOfStock = false }) => {
+  const { getQty, decrement } = useCartQuantities();
+  return (
+    <CardCartStepper
+      quantity={getQty(prodId)}
+      accentColor={accentColor}
+      onAdd={onAdd}
+      onDecrement={() => decrement(prodId)}
+      outOfStock={outOfStock}
+    />
+  );
+};
+
 // Memoized Product Card: Pure API Image + clean icon placeholder (Zero hardcoded image URLs)
 const CategoryProductCard: React.FC<{
   prod: CatalogProductItem;
   isDarkMode: boolean;
   activeCategoryColor: string;
   isFaved: boolean;
+  viewMode?: 'grid' | 'list';
   onPress: () => void;
   onToggleWishlist: () => void;
-  onAddToCart: () => void;
+  onAddToCart: (e?: any) => void;
 }> = React.memo(({
   prod,
   isDarkMode,
   activeCategoryColor,
   isFaved,
+  viewMode = 'grid',
   onPress,
   onToggleWishlist,
   onAddToCart,
@@ -87,6 +116,110 @@ const CategoryProductCard: React.FC<{
   const [hasImageError, setHasImageError] = useState(false);
   const imageUri = prod.imageUrl && typeof prod.imageUrl === 'string' ? prod.imageUrl.trim() : '';
   const canShowImage = Boolean(imageUri && !hasImageError);
+
+  if (viewMode === 'list') {
+    return (
+      <TouchableOpacity
+        activeOpacity={0.88}
+        onPress={onPress}
+        className={`w-full rounded-2xl border p-2.5 flex-row gap-3 shadow-sm ${
+          isDarkMode
+            ? 'bg-slate-900 border-slate-800'
+            : 'bg-white border-slate-100 shadow-slate-200/40'
+        }`}
+      >
+        <View className="w-24 h-24 rounded-xl bg-slate-100 dark:bg-slate-950 relative items-center justify-center overflow-hidden shrink-0">
+          {prod.discountBadge ? (
+            <View className="absolute top-0 left-1.5 z-10 bg-red-600 px-1.5 py-0.5 rounded-b-md">
+              <Text className="text-white text-[9px] font-black uppercase">
+                {prod.discountBadge}
+              </Text>
+            </View>
+          ) : null}
+          {canShowImage ? (
+            <Image
+              source={{ uri: imageUri }}
+              style={{ width: '100%', height: '100%' }}
+              resizeMode="cover"
+              onError={() => setHasImageError(true)}
+            />
+          ) : (
+            <Ionicons name="cube-outline" size={26} color="#94A3B8" />
+          )}
+        </View>
+
+        <View className="flex-1 min-w-0 justify-between py-0.5">
+          <View className="flex-row items-start justify-between gap-2">
+            <View className="flex-1 min-w-0">
+              <Text numberOfLines={1} className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                {prod.brand}
+              </Text>
+              <Text
+                numberOfLines={2}
+                className={`text-xs sm:text-sm font-extrabold leading-snug mt-0.5 ${
+                  isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                }`}
+              >
+                {prod.title}
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={(e) => {
+                e?.stopPropagation?.();
+                onToggleWishlist();
+              }}
+              className={`w-7 h-7 rounded-full items-center justify-center border ${
+                isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <Ionicons
+                name={isFaved ? 'heart' : 'heart-outline'}
+                size={15}
+                color={isFaved ? '#EF4444' : isDarkMode ? '#F8FAFC' : '#334155'}
+              />
+            </TouchableOpacity>
+          </View>
+
+          <View className="flex-row items-center justify-between mt-1.5">
+            <View>
+              <View className="flex-row items-center gap-1.5">
+                <Text
+                  className={`text-sm sm:text-base font-black ${
+                    isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                  }`}
+                >
+                  ৳{formatAmount(prod.price)}
+                </Text>
+                {prod.originalPrice > prod.price ? (
+                  <Text className="text-[10px] font-bold text-slate-400 line-through">
+                    ৳{formatAmount(prod.originalPrice)}
+                  </Text>
+                ) : null}
+              </View>
+              <View className="flex-row items-center gap-1 mt-0.5">
+                <Ionicons name="star" size={11} color="#EAB308" />
+                <Text className={`text-[11px] font-black ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                  {prod.rating}
+                </Text>
+                <Text className="text-[10px] font-medium text-slate-400">
+                  ({prod.reviewsCount})
+                </Text>
+              </View>
+            </View>
+
+            <CategoryCardStepper
+              prodId={prod.id}
+              accentColor={activeCategoryColor}
+              onAdd={onAddToCart}
+              outOfStock={!prod.inStock}
+            />
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  }
 
   return (
     <View
@@ -192,7 +325,7 @@ const CategoryProductCard: React.FC<{
         <View>
           {prod.originalPrice > prod.price ? (
             <Text className="text-[10px] font-bold text-slate-400 line-through">
-              ৳{prod.originalPrice}
+              ৳{formatAmount(prod.originalPrice)}
             </Text>
           ) : null}
           <Text
@@ -200,20 +333,17 @@ const CategoryProductCard: React.FC<{
               isDarkMode ? 'text-slate-50' : 'text-slate-900'
             }`}
           >
-            ৳{prod.price}
+            ৳{formatAmount(prod.price)}
           </Text>
         </View>
 
-        {/* Add Button */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={onAddToCart}
-          style={{ backgroundColor: activeCategoryColor }}
-          className="px-3 py-1.5 rounded-xl flex-row items-center gap-1 shadow-xs"
-        >
-          <Ionicons name="add" size={14} color="#FFFFFF" />
-          <Text className="text-white text-xs font-extrabold">Add</Text>
-        </TouchableOpacity>
+        {/* Add Button / Cart Stepper (- qty +) */}
+        <CategoryCardStepper
+          prodId={prod.id}
+          accentColor={activeCategoryColor}
+          onAdd={onAddToCart}
+          outOfStock={!prod.inStock}
+        />
       </View>
     </View>
   );
@@ -235,6 +365,7 @@ export interface CatalogProductItem {
   specBadge?: string;
   imageUrl: string;
   inStock: boolean;
+  prescriptionRequired?: boolean;
 }
 
 type SortOption = 'popularity' | 'price_low' | 'price_high' | 'rating' | 'newest';
@@ -246,7 +377,9 @@ export const CategoryScreen: React.FC = () => {
   const isOnlyProductsMode = Boolean(route?.params?.onlyProducts);
   const { isDarkMode } = useTheme();
   const { openMenuDrawer } = useMenuDrawer();
-  const { selectedProduct, openProductDetails } = useProduct();
+  const { selectedProduct, openProductDetails, closeProductDetails } = useProduct();
+  const { openServiceDetails } = useService();
+  const { triggerFlyToCart } = useFlyToCart();
   const {
     activeCategory,
     setActiveCategory,
@@ -260,14 +393,20 @@ export const CategoryScreen: React.FC = () => {
 
   const isFoodCategory = activeCategory === 'food';
   const isGroceryCategory = activeCategory === 'grocery';
-  const isRetailCategory = !isFoodCategory && !isGroceryCategory;
+  const isPharmacyCategory = activeCategory === 'pharmacy';
+  const isServicesCategory = activeCategory === 'services';
+  const isRetailCategory = !isFoodCategory && !isGroceryCategory && !isPharmacyCategory && !isServicesCategory;
 
   const { data: retailCategoriesData } = useGetRetailCategoriesQuery(undefined, { skip: !isRetailCategory });
   const { data: retailProductsData } = useGetRetailProductsQuery({ limit: 100 }, { skip: !isRetailCategory });
   const { data: foodCategoriesData } = useGetFoodCategoriesQuery(undefined, { skip: !isFoodCategory });
+  const { data: foodFeedData } = useGetFoodPageFeedQuery(undefined, { skip: !isFoodCategory });
   const { data: foodDishesData } = useGetFoodDishesQuery({ limit: 100 }, { skip: !isFoodCategory });
   const { data: groceryCategoriesData } = useGetGroceryCategoriesQuery(undefined, { skip: !isGroceryCategory });
   const { data: groceryProductsData } = useGetGroceryProductsQuery({ limit: 100 }, { skip: !isGroceryCategory });
+  const { data: pharmacyProductsData } = useGetPharmacyProductsQuery({ limit: 100 }, { skip: !isPharmacyCategory });
+  const { data: servicesHomeData } = useGetServicesHomeQuery(undefined, { skip: !isServicesCategory });
+  const { data: servicesCatalogData } = useGetServicesCatalogQuery(undefined, { skip: !isServicesCategory });
 
   // Dynamic products and categories from live API
   const [allProducts, setAllProducts] = useState<CatalogProductItem[]>([]);
@@ -351,18 +490,24 @@ export const CategoryScreen: React.FC = () => {
     }
   }, [isRetailCategory, retailProductsData, isBangla]);
 
-  // Sync RTK Food Categories
+  // Sync RTK Food Categories (prefer full foodFeedData.categories over sparse /food/categories)
   useEffect(() => {
-    if (isFoodCategory && foodCategoriesData && foodCategoriesData.length > 0) {
-      const mappedCats: SubCategoryItem[] = foodCategoriesData.map((c: any) => ({
-        id: String(c.slug || c.id || ''),
-        name: String(c.name || c.title || ''),
-        nameBN: c.nameBn || c.titleBn || undefined,
-        imageUrl: c.imageUrl,
-      }));
-      setSubcategories(mappedCats);
+    if (isFoodCategory) {
+      const feedCats = Array.isArray(foodFeedData?.categories) ? foodFeedData.categories : [];
+      const rawCats = Array.isArray(foodCategoriesData) ? foodCategoriesData : [];
+      const sourceCats = feedCats.length >= rawCats.length ? feedCats : rawCats;
+      if (sourceCats.length > 0) {
+        const mappedCats: SubCategoryItem[] = sourceCats.map((c: any) => ({
+          id: String(c.slug || c.id || ''),
+          rawId: String(c.id || ''),
+          name: String(c.name || c.title || ''),
+          nameBN: c.nameBn || c.titleBn || undefined,
+          imageUrl: c.imageUrl || c.image,
+        }));
+        setSubcategories(mappedCats);
+      }
     }
-  }, [isFoodCategory, foodCategoriesData]);
+  }, [isFoodCategory, foodCategoriesData, foodFeedData]);
 
   // Sync RTK Food Dishes
   useEffect(() => {
@@ -372,8 +517,9 @@ export const CategoryScreen: React.FC = () => {
         brand: String(typeof p.restaurant === 'object' && p.restaurant ? (p.restaurant.name || 'JaduBazar Food') : (p.restaurant || 'JaduBazar Food')).toUpperCase(),
         title: isBangla && p.nameBn ? p.nameBn : p.name || p.title || '',
         categoryKey: 'food',
-        subCategoryId: typeof p.category === 'object' && p.category ? (p.category.slug || '') : String(p.categorySlug || p.category || ''),
-        subCategoryName: typeof p.category === 'object' && p.category ? (p.category.name || '') : String(p.category || p.categorySlug || ''),
+        subCategoryId: typeof p.category === 'object' && p.category ? (p.category.slug || String(p.category.id || '')) : String(p.categorySlug || p.category || p.categoryId || ''),
+        subCategoryName: typeof p.category === 'object' && p.category ? (p.category.name || p.category.title || '') : String(p.categoryName || p.category || p.categorySlug || ''),
+        subCategoryRawId: typeof p.category === 'object' && p.category?.id ? String(p.category.id) : (p.categoryId ? String(p.categoryId) : undefined),
         discountBadge: p.discountBadge || undefined,
         originalPrice: p.originalPrice || p.price,
         price: p.price,
@@ -451,6 +597,144 @@ export const CategoryScreen: React.FC = () => {
         setIsLoading(false);
         return;
       }
+    } else if (activeCategory === 'pharmacy') {
+      setSubcategories(MAIN_CATEGORIES_DATA.pharmacy?.subcategories || []);
+      if (pharmacyProductsData && pharmacyProductsData.length > 0) {
+        const mappedProds: CatalogProductItem[] = pharmacyProductsData.map((p: any) => {
+          const priceNum = Number(p.price ?? p.salesPrice ?? 0);
+          const rawOldPrice = p.prevPrice ?? p.oldPrice ?? null;
+          const oldPriceNum =
+            rawOldPrice !== null && Number(rawOldPrice) > priceNum ? Number(rawOldPrice) : undefined;
+          const catObj = typeof p.category === 'object' && p.category ? p.category : null;
+          const grpObj = typeof p.group === 'object' && p.group ? p.group : null;
+          const subCatId = String(
+            p.categorySlug ||
+            catObj?.slug ||
+            (typeof p.category === 'string' ? p.category : '') ||
+            grpObj?.slug ||
+            (typeof p.group === 'string' ? p.group : '') ||
+            p.therapeuticGroup ||
+            'pharmacy'
+          );
+          const subCatName = String(
+            p.categoryName ||
+            catObj?.name ||
+            catObj?.title ||
+            (typeof p.category === 'string' ? p.category : '') ||
+            grpObj?.name ||
+            (typeof p.group === 'string' ? p.group : '') ||
+            p.therapeuticGroup ||
+            'Pharmacy'
+          );
+          return {
+            id: String(p.id),
+            brand: String(
+              (typeof p.brand === 'object' && p.brand ? (p.brand.name || p.brand.title) : p.brand) ||
+              p.genericName ||
+              'PHARMACY'
+            ).toUpperCase(),
+            title: isBangla && p.titleBn ? p.titleBn : p.name || p.title || '',
+            categoryKey: 'pharmacy',
+            subCategoryId: subCatId,
+            subCategoryName: subCatName,
+            discountBadge: p.badge || (p.discount ? `${p.discount}% OFF` : undefined),
+            originalPrice: oldPriceNum || priceNum,
+            price: priceNum,
+            rating: typeof p.rating === 'number' ? p.rating : 4.8,
+            reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+            imageUrl: extractProductImage(p),
+            inStock: p.inStock !== false && !p.outOfStock,
+            prescriptionRequired: Boolean(p.prescriptionRequired),
+          };
+        });
+        setAllProducts(mappedProds);
+        setIsLoading(false);
+        return;
+      }
+    } else if (activeCategory === 'services') {
+      setSubcategories(MAIN_CATEGORIES_DATA.services?.subcategories || []);
+      const feed: any = (servicesHomeData as any)?.data || servicesHomeData || {};
+      const catalogList: any[] = Array.isArray(servicesCatalogData)
+        ? servicesCatalogData
+        : Array.isArray(servicesCatalogData?.services)
+        ? servicesCatalogData.services
+        : Array.isArray(servicesCatalogData?.data)
+        ? servicesCatalogData.data
+        : [];
+
+      const sectionBuckets: Array<{ items: any[]; defaultCat: string }> = [
+        { items: catalogList, defaultCat: 'Home Service' },
+        { items: Array.isArray(feed?.popularServices) ? feed.popularServices : [], defaultCat: 'Popular Services' },
+        { items: Array.isArray(feed?.applianceRepair) ? feed.applianceRepair : [], defaultCat: 'Appliance Repair' },
+        { items: Array.isArray(feed?.plumbing) ? feed.plumbing : [], defaultCat: 'Plumbing Services' },
+        { items: Array.isArray(feed?.electrical) ? feed.electrical : [], defaultCat: 'Electrical Wiring' },
+        { items: Array.isArray(feed?.cleaning) ? feed.cleaning : [], defaultCat: 'Home Cleaning' },
+        { items: Array.isArray(feed?.homeImprovement) ? feed.homeImprovement : [], defaultCat: 'Home Painting' },
+        { items: Array.isArray(feed?.personalCare) ? feed.personalCare : [], defaultCat: 'Personal Care' },
+        { items: Array.isArray(feed?.otherServices) ? feed.otherServices : [], defaultCat: 'Other Services' },
+      ];
+
+      const seenIds = new Set<string>();
+      const mappedServices: CatalogProductItem[] = [];
+      for (const bucket of sectionBuckets) {
+        for (const s of bucket.items) {
+          if (!s) continue;
+          const sid = String(s.id || s._id || s.slug || s.title || s.name || '');
+          if (!sid || seenIds.has(sid)) continue;
+          seenIds.add(sid);
+          const rawPrice = s.price ?? s.basePrice ?? s.startingPrice ?? 500;
+          const priceNum =
+            typeof rawPrice === 'number'
+              ? rawPrice
+              : parseFloat(String(rawPrice).replace(/[^0-9.]/g, '')) || 500;
+          const rawOld = s.oldPrice ?? s.prevPrice ?? 0;
+          const oldPriceNum =
+            typeof rawOld === 'number'
+              ? rawOld
+              : parseFloat(String(rawOld).replace(/[^0-9.]/g, '')) || 0;
+          const catObj = typeof s.category === 'object' && s.category ? s.category : null;
+          const subCatName = String(
+            s.categoryName ||
+            catObj?.name ||
+            catObj?.title ||
+            (typeof s.category === 'string' ? s.category : '') ||
+            s.categoryTag ||
+            s.serviceCategory ||
+            bucket.defaultCat
+          );
+          const subCatId = String(
+            s.categorySlug ||
+            catObj?.slug ||
+            subCatName
+          );
+          mappedServices.push({
+            id: sid,
+            brand: String(s.categoryTag || subCatName || 'JADUBAZAR SERVICE').toUpperCase(),
+            title: isBangla && s.titleBn ? s.titleBn : s.title || s.defaultTitle || s.name || 'Home Service',
+            categoryKey: 'services',
+            subCategoryId: subCatId,
+            subCategoryName: subCatName,
+            discountBadge: s.discountBadge || s.badge || undefined,
+            originalPrice: oldPriceNum > priceNum ? oldPriceNum : priceNum,
+            price: priceNum,
+            rating: typeof s.rating === 'number' ? s.rating : 4.8,
+            reviewsCount: typeof s.reviewsCount === 'number' ? s.reviewsCount : 32,
+            specBadge: s.duration || undefined,
+            imageUrl: extractProductImage(s),
+            inStock: true,
+          });
+        }
+      }
+      if (mappedServices.length > 0) {
+        setAllProducts(mappedServices);
+        setIsLoading(false);
+      } else if (servicesHomeData || servicesCatalogData) {
+        setAllProducts([]);
+        setIsLoading(false);
+      } else {
+        setIsLoading(true);
+      }
+      return;
     } else {
       if (retailProductsData?.products && retailProductsData.products.length > 0) {
         setIsLoading(false);
@@ -553,10 +837,106 @@ export const CategoryScreen: React.FC = () => {
               };
             });
             setAllProducts(mappedProds);
+          } else {
+            const fallbackList = [
+              ...((groceryData as any)?.freshPicks || []),
+              ...((groceryData as any)?.freshProduce || []),
+              ...((groceryData as any)?.cookingEssentials || []),
+              ...((groceryData as any)?.cleaningEssentials || []),
+              ...((groceryData as any)?.snacksBeverages || []),
+              ...((groceryData as any)?.dairyEggs || []),
+              ...((groceryData as any)?.himalayaProducts || []),
+            ];
+            if (fallbackList.length > 0) {
+              setAllProducts(
+                fallbackList.map((p: any, idx: number) => ({
+                  id: String(p.id || `groc-fb-${idx}`),
+                  brand: String(p.brand || 'JADU FRESH').toUpperCase(),
+                  title: isBangla && p.titleBn ? p.titleBn : p.title || p.name || '',
+                  categoryKey: 'grocery',
+                  subCategoryId: String(p.category || p.subCategory || 'grocery'),
+                  subCategoryName: String(p.category || p.subCategory || 'Grocery'),
+                  discountBadge: p.discountBadge || undefined,
+                  originalPrice: Number(p.oldPrice || p.price || 0),
+                  price: Number(p.price || 0),
+                  rating: typeof p.rating === 'number' ? p.rating : 4.8,
+                  reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+                  imageUrl: extractProductImage(p),
+                  inStock: true,
+                }))
+              );
+            }
           }
         })
         .catch((err) => {
           console.warn('[CategoryScreen] Failed to load grocery items:', err);
+        })
+        .finally(() => {
+          if (isMounted) setIsLoading(false);
+        });
+    } else if (activeCategory === 'pharmacy') {
+      pharmacyService
+        .getProducts({ limit: 100 })
+        .then((prods) => {
+          if (!isMounted) return;
+          if (Array.isArray(prods) && prods.length > 0) {
+            const mappedProds: CatalogProductItem[] = prods.map((p: any) => {
+              const priceNum = Number(p.price ?? p.salesPrice ?? 0);
+              const rawOldPrice = p.prevPrice ?? p.oldPrice ?? null;
+              const oldPriceNum =
+                rawOldPrice !== null && Number(rawOldPrice) > priceNum ? Number(rawOldPrice) : undefined;
+              const catObj = typeof p.category === 'object' && p.category ? p.category : null;
+              const grpObj = typeof p.group === 'object' && p.group ? p.group : null;
+              return {
+                id: String(p.id),
+                brand: String(p.brand || p.genericName || 'PHARMACY').toUpperCase(),
+                title: isBangla && p.titleBn ? p.titleBn : p.name || p.title || '',
+                categoryKey: 'pharmacy',
+                subCategoryId: String(
+                  p.categorySlug || catObj?.slug || (typeof p.category === 'string' ? p.category : '') ||
+                  grpObj?.slug || (typeof p.group === 'string' ? p.group : '') || p.therapeuticGroup || 'pharmacy'
+                ),
+                subCategoryName: String(
+                  p.categoryName || catObj?.name || catObj?.title || (typeof p.category === 'string' ? p.category : '') ||
+                  grpObj?.name || (typeof p.group === 'string' ? p.group : '') || p.therapeuticGroup || 'Pharmacy'
+                ),
+                discountBadge: p.badge || (p.discount ? `${p.discount}% OFF` : undefined),
+                originalPrice: oldPriceNum || priceNum,
+                price: priceNum,
+                rating: typeof p.rating === 'number' ? p.rating : 4.8,
+                reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+                imageUrl: extractProductImage(p),
+                inStock: p.inStock !== false && !p.outOfStock,
+                prescriptionRequired: Boolean(p.prescriptionRequired),
+              };
+            });
+            setAllProducts(mappedProds);
+          } else {
+            const sections = (pharmacyData as any)?.sections || [];
+            const fallbackList = sections.flatMap((sec: any) => sec?.products || []);
+            if (fallbackList.length > 0) {
+              setAllProducts(
+                fallbackList.map((p: any, idx: number) => ({
+                  id: String(p.id || `pharm-fb-${idx}`),
+                  brand: String(p.brand || 'PHARMACY').toUpperCase(),
+                  title: isBangla && p.titleBn ? p.titleBn : p.name || p.title || '',
+                  categoryKey: 'pharmacy',
+                  subCategoryId: String(p.category || 'pharmacy'),
+                  subCategoryName: String(p.category || 'Pharmacy'),
+                  discountBadge: p.discountBadge || undefined,
+                  originalPrice: Number(p.oldPrice || p.price || 0),
+                  price: Number(p.price || 0),
+                  rating: typeof p.rating === 'number' ? p.rating : 4.8,
+                  reviewsCount: typeof p.reviewsCount === 'number' ? p.reviewsCount : 24,
+                  imageUrl: extractProductImage(p),
+                  inStock: true,
+                }))
+              );
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn('[CategoryScreen] Failed to load pharmacy items:', err);
         })
         .finally(() => {
           if (isMounted) setIsLoading(false);
@@ -642,7 +1022,7 @@ export const CategoryScreen: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [activeCategory, isBangla]);
+  }, [activeCategory, isBangla, pharmacyProductsData, servicesHomeData, servicesCatalogData]);
 
   // Dynamic Minimum & Maximum Prices for Active Category Products
   const catalogMinPrice = useMemo(() => {
@@ -665,6 +1045,7 @@ export const CategoryScreen: React.FC = () => {
   const { isWishlisted, toggleWishlist } = useWishlist();
   const [visibleCount, setVisibleCount] = useState(8);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   // Price Range Slider Bar State
   const [minPrice, setMinPrice] = useState<number>(catalogMinPrice);
@@ -778,57 +1159,81 @@ export const CategoryScreen: React.FC = () => {
 
   // Filtered and Sorted Product List
   const filteredProducts = useMemo(() => {
-    let list = allProducts.filter((item) => item.categoryKey === activeCategory);
+      const categoryList = allProducts.filter((item) => item.categoryKey === activeCategory);
+      let list = categoryList;
 
-    // 1. Subcategory Filter
-    if (selectedSubCat && selectedSubCat !== 'all') {
-      const subLower = selectedSubCat.toLowerCase().trim();
-      const matchedCat = subcategories.find(
-        (sc) =>
-          sc.id.toLowerCase() === subLower ||
-          (sc as any).rawId?.toLowerCase() === subLower ||
-          sc.name.toLowerCase() === subLower
-      );
-      const targetSlug = matchedCat ? matchedCat.id.toLowerCase() : '';
-      const targetName = matchedCat ? matchedCat.name.toLowerCase() : '';
-      const targetRawId = matchedCat && (matchedCat as any).rawId ? (matchedCat as any).rawId.toLowerCase() : '';
-
-      list = list.filter((item) => {
-        const itemSubLower = (item.subCategoryName || '').toLowerCase().trim();
-        const itemIdLower = (item.subCategoryId || '').toLowerCase().trim();
-        const itemRawIdLower = ((item as any).subCategoryRawId || '').toLowerCase().trim();
-        const itemTitleLower = (item.title || '').toLowerCase().trim();
-
-        if (
-          itemSubLower === subLower ||
-          itemIdLower === subLower ||
-          (itemRawIdLower && itemRawIdLower === subLower) ||
-          (targetSlug && (itemIdLower === targetSlug || itemSubLower.includes(targetSlug))) ||
-          (targetName && (itemSubLower === targetName || itemSubLower.includes(targetName))) ||
-          (targetRawId && itemRawIdLower === targetRawId) ||
-          itemSubLower.includes(subLower) ||
-          subLower.includes(itemSubLower) ||
-          itemIdLower.includes(subLower) ||
-          subLower.includes(itemIdLower)
-        ) {
-          return true;
-        }
-
-        const query = (targetName || targetSlug || subLower);
-        return (
-          (query.includes('veg') && (itemSubLower.includes('veg') || itemTitleLower.includes('shak') || itemTitleLower.includes('vegetable') || itemTitleLower.includes('onion') || itemTitleLower.includes('potato') || itemTitleLower.includes('tomato'))) ||
-          (query.includes('fruit') && (itemSubLower.includes('fruit') || itemTitleLower.includes('apple') || itemTitleLower.includes('banana') || itemTitleLower.includes('fruit'))) ||
-          (query.includes('meat') && (itemSubLower.includes('meat') || itemTitleLower.includes('chicken') || itemTitleLower.includes('beef') || itemTitleLower.includes('mutton'))) ||
-          (query.includes('fish') && (itemSubLower.includes('fish') || itemTitleLower.includes('ilish') || itemTitleLower.includes('rui') || itemTitleLower.includes('prawn'))) ||
-          (query.includes('dairy') && (itemSubLower.includes('dairy') || itemTitleLower.includes('milk') || itemTitleLower.includes('egg') || itemTitleLower.includes('ghee'))) ||
-          (query.includes('egg') && (itemSubLower.includes('egg') || itemTitleLower.includes('egg'))) ||
-          (query.includes('deal') && (itemSubLower.includes('deal') || itemTitleLower.includes('deal'))) ||
-          (query.includes('rice') && (itemSubLower.includes('rice') || itemTitleLower.includes('rice') || itemTitleLower.includes('oil') || itemTitleLower.includes('dal') || itemTitleLower.includes('atta'))) ||
-          (query.includes('oil') && (itemSubLower.includes('oil') || itemTitleLower.includes('oil'))) ||
-          (query.includes('snack') && (itemSubLower.includes('snack') || itemTitleLower.includes('biscuit') || itemTitleLower.includes('cracker') || itemTitleLower.includes('noodles') || itemTitleLower.includes('tea')))
+      // 1. Subcategory Filter (gracefully fall back to categoryList if 0 matches)
+      if (selectedSubCat && selectedSubCat !== 'all') {
+        const subLower = selectedSubCat.toLowerCase().trim();
+        const matchedCat = subcategories.find(
+          (sc) =>
+            sc.id.toLowerCase() === subLower ||
+            (sc as any).rawId?.toLowerCase() === subLower ||
+            sc.name.toLowerCase() === subLower
         );
-      });
-    }
+        const targetSlug = matchedCat ? matchedCat.id.toLowerCase() : '';
+        const targetName = matchedCat ? matchedCat.name.toLowerCase() : '';
+        const targetRawId = matchedCat && (matchedCat as any).rawId ? (matchedCat as any).rawId.toLowerCase() : '';
+
+        const subFiltered = list.filter((item) => {
+          const itemSubLower = (item.subCategoryName || '').toLowerCase().trim();
+          const itemIdLower = (item.subCategoryId || '').toLowerCase().trim();
+          const itemRawIdLower = ((item as any).subCategoryRawId || '').toLowerCase().trim();
+          const itemTitleLower = (item.title || '').toLowerCase().trim();
+
+          if (
+            itemSubLower === subLower ||
+            itemIdLower === subLower ||
+            (itemRawIdLower && itemRawIdLower === subLower) ||
+            (targetSlug && (itemIdLower === targetSlug || itemSubLower.includes(targetSlug))) ||
+            (targetName && (itemSubLower === targetName || itemSubLower.includes(targetName))) ||
+            (targetRawId && itemRawIdLower === targetRawId) ||
+            itemSubLower.includes(subLower) ||
+            subLower.includes(itemSubLower) ||
+            itemIdLower.includes(subLower) ||
+            subLower.includes(itemIdLower)
+          ) {
+            return true;
+          }
+
+          const query = (targetName || targetSlug || subLower);
+          return (
+            // Grocery keyword matches
+            (query.includes('veg') && (itemSubLower.includes('veg') || itemTitleLower.includes('shak') || itemTitleLower.includes('vegetable') || itemTitleLower.includes('onion') || itemTitleLower.includes('potato') || itemTitleLower.includes('tomato'))) ||
+            (query.includes('fruit') && (itemSubLower.includes('fruit') || itemTitleLower.includes('apple') || itemTitleLower.includes('banana') || itemTitleLower.includes('fruit'))) ||
+            (query.includes('meat') && (itemSubLower.includes('meat') || itemTitleLower.includes('chicken') || itemTitleLower.includes('beef') || itemTitleLower.includes('mutton'))) ||
+            (query.includes('fish') && (itemSubLower.includes('fish') || itemTitleLower.includes('ilish') || itemTitleLower.includes('rui') || itemTitleLower.includes('prawn'))) ||
+            (query.includes('dairy') && (itemSubLower.includes('dairy') || itemTitleLower.includes('milk') || itemTitleLower.includes('egg') || itemTitleLower.includes('ghee'))) ||
+            (query.includes('egg') && (itemSubLower.includes('egg') || itemTitleLower.includes('egg'))) ||
+            (query.includes('deal') && (itemSubLower.includes('deal') || itemTitleLower.includes('deal'))) ||
+            (query.includes('rice') && (itemSubLower.includes('rice') || itemTitleLower.includes('rice') || itemTitleLower.includes('oil') || itemTitleLower.includes('dal') || itemTitleLower.includes('atta'))) ||
+            (query.includes('oil') && (itemSubLower.includes('oil') || itemTitleLower.includes('oil'))) ||
+            (query.includes('snack') && (itemSubLower.includes('snack') || itemTitleLower.includes('biscuit') || itemTitleLower.includes('cracker') || itemTitleLower.includes('noodles') || itemTitleLower.includes('tea'))) ||
+            // Pharmacy keyword matches
+            (query.includes('prescription') && (Boolean(item.prescriptionRequired) || itemSubLower.includes('prescription') || itemSubLower.includes('rx') || itemSubLower.includes('medicine'))) ||
+            (query.includes('otc') && (itemSubLower.includes('otc') || itemSubLower.includes('first aid') || itemSubLower.includes('pain') || itemSubLower.includes('fever') || itemTitleLower.includes('napa') || itemTitleLower.includes('bandage'))) ||
+            (query.includes('device') && (itemSubLower.includes('device') || itemTitleLower.includes('oximeter') || itemTitleLower.includes('thermometer') || itemTitleLower.includes('bp') || itemTitleLower.includes('nebulizer'))) ||
+            (query.includes('hygiene') && (itemSubLower.includes('hygiene') || itemTitleLower.includes('sanitizer') || itemTitleLower.includes('mask') || itemTitleLower.includes('wash'))) ||
+            (query.includes('baby') && (itemSubLower.includes('baby') || itemSubLower.includes('mother') || itemTitleLower.includes('diaper') || itemTitleLower.includes('infant'))) ||
+            (query.includes('vitamin') && (itemSubLower.includes('vitamin') || itemSubLower.includes('supplement') || itemTitleLower.includes('vitamin') || itemTitleLower.includes('calcium') || itemTitleLower.includes('zinc'))) ||
+            (query.includes('wellness') && (itemSubLower.includes('wellness') || itemSubLower.includes('nutrition') || itemTitleLower.includes('protein') || itemTitleLower.includes('ors'))) ||
+            (query.includes('skin') && (itemSubLower.includes('skin') || itemSubLower.includes('hair') || itemTitleLower.includes('cream') || itemTitleLower.includes('lotion') || itemTitleLower.includes('shampoo'))) ||
+            (query.includes('diabetic') && (itemSubLower.includes('diabet') || itemTitleLower.includes('insulin') || itemTitleLower.includes('glucometer') || itemTitleLower.includes('sugar'))) ||
+            // Services keyword matches
+            (query.includes('electrical') && (itemSubLower.includes('electric') || itemTitleLower.includes('electric') || itemTitleLower.includes('wiring') || itemTitleLower.includes('fan') || itemTitleLower.includes('switch'))) ||
+            (query.includes('plumbing') && (itemSubLower.includes('plumb') || itemTitleLower.includes('plumb') || itemTitleLower.includes('pipe') || itemTitleLower.includes('tap') || itemTitleLower.includes('sanitary'))) ||
+            ((query.includes('ac ') || query.includes('ac repair')) && (itemSubLower.includes('ac') || itemSubLower.includes('appliance') || itemTitleLower.includes('ac') || itemTitleLower.includes('air'))) ||
+            (query.includes('cleaning') && (itemSubLower.includes('clean') || itemTitleLower.includes('clean') || itemTitleLower.includes('sofa') || itemTitleLower.includes('tank'))) ||
+            (query.includes('appliance') && (itemSubLower.includes('appliance') || itemTitleLower.includes('fridge') || itemTitleLower.includes('washing') || itemTitleLower.includes('microwave') || itemTitleLower.includes('oven') || itemTitleLower.includes('geyser'))) ||
+            (query.includes('painting') && (itemSubLower.includes('paint') || itemSubLower.includes('improvement') || itemTitleLower.includes('paint') || itemTitleLower.includes('wall'))) ||
+            (query.includes('pest') && (itemSubLower.includes('pest') || itemTitleLower.includes('pest') || itemTitleLower.includes('cockroach') || itemTitleLower.includes('termite'))) ||
+            (query.includes('shifting') && (itemSubLower.includes('shift') || itemTitleLower.includes('shift') || itemTitleLower.includes('mov'))) ||
+            (query.includes('cctv') && (itemSubLower.includes('cctv') || itemSubLower.includes('security') || itemTitleLower.includes('cctv') || itemTitleLower.includes('camera'))) ||
+            (query.includes('car') && (itemSubLower.includes('car') || itemTitleLower.includes('car') || itemTitleLower.includes('wash')))
+          );
+        });
+        list = subFiltered;
+      }
 
     // 2. Price Range Bar Filter
     list = list.filter((item) => item.price >= minPrice && item.price <= maxPrice);
@@ -856,6 +1261,8 @@ export const CategoryScreen: React.FC = () => {
         return list;
     }
   }, [
+    allProducts,
+    subcategories,
     activeCategory,
     selectedSubCat,
     minPrice,
@@ -881,7 +1288,7 @@ export const CategoryScreen: React.FC = () => {
     if (isHeaderVisibleRef.current === visible) return;
     isHeaderVisibleRef.current = visible;
     Animated.timing(headerTranslateY, {
-      toValue: visible ? 0 : -(CAT_HEADER_TOTAL_HEIGHT + 6),
+      toValue: visible ? 0 : -54,
       duration: visible ? 180 : 200,
       useNativeDriver: true,
     }).start();
@@ -925,7 +1332,15 @@ export const CategoryScreen: React.FC = () => {
           backgroundColor: isDarkMode ? '#0F172A' : '#F8FAFC',
         }}
       >
-        <Header />
+        <HomeStyleHeader
+          onSelectCategory={(catId) => {
+            closeProductDetails();
+            setActiveCategory(catId);
+            try {
+              rootNavigate('HomeTab');
+            } catch (e) {}
+          }}
+        />
         <View style={{ flex: 1 }}>
           <ProductDetailView />
         </View>
@@ -1039,40 +1454,87 @@ export const CategoryScreen: React.FC = () => {
             onScroll={handleScroll}
             scrollEventThrottle={16}
           >
-          <View className="px-4 pt-3 pb-3 flex-row items-center justify-end">
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setIsFilterModalOpen(true)}
-              style={{
-                backgroundColor:
-                  activeFilterCount > 0
-                    ? activeCategoryColor
-                    : isDarkMode
-                    ? '#1E293B'
-                    : '#FFFFFF',
-              }}
-              className="w-10 h-10 rounded-full items-center justify-center relative"
-              accessibilityLabel="Filter"
-            >
-              <Ionicons
-                name="options-outline"
-                size={20}
-                color={
-                  activeFilterCount > 0
-                    ? '#FFFFFF'
-                    : isDarkMode
-                    ? '#F8FAFC'
-                    : '#0F172A'
-                }
-              />
-              {activeFilterCount > 0 && (
-                <View className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 items-center justify-center">
-                  <Text className="text-[9px] font-black text-white">
-                    {activeFilterCount}
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
+          <View className="px-4 pt-3 pb-3 flex-row items-center justify-between">
+            <Text className={`text-xs font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {filteredProducts.length} {isBangla ? 'টি পণ্য' : 'items'}
+            </Text>
+
+            <View className="flex-row items-center gap-2">
+              {/* Grid / List View Toggle */}
+              <View
+                style={{
+                  backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+                  borderColor: isDarkMode ? '#334155' : '#E2E8F0',
+                  borderWidth: 1,
+                }}
+                className="flex-row items-center p-1 rounded-full gap-1"
+              >
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setViewMode('grid')}
+                  style={{
+                    backgroundColor: viewMode === 'grid' ? activeCategoryColor : 'transparent',
+                  }}
+                  className="w-8 h-8 rounded-full items-center justify-center"
+                  accessibilityLabel="Grid View"
+                >
+                  <Ionicons
+                    name="grid-outline"
+                    size={16}
+                    color={viewMode === 'grid' ? '#FFFFFF' : isDarkMode ? '#94A3B8' : '#64748B'}
+                  />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setViewMode('list')}
+                  style={{
+                    backgroundColor: viewMode === 'list' ? activeCategoryColor : 'transparent',
+                  }}
+                  className="w-8 h-8 rounded-full items-center justify-center"
+                  accessibilityLabel="List View"
+                >
+                  <Ionicons
+                    name="list-outline"
+                    size={18}
+                    color={viewMode === 'list' ? '#FFFFFF' : isDarkMode ? '#94A3B8' : '#64748B'}
+                  />
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setIsFilterModalOpen(true)}
+                style={{
+                  backgroundColor:
+                    activeFilterCount > 0
+                      ? activeCategoryColor
+                      : isDarkMode
+                      ? '#1E293B'
+                      : '#FFFFFF',
+                }}
+                className="w-10 h-10 rounded-full items-center justify-center relative"
+                accessibilityLabel="Filter"
+              >
+                <Ionicons
+                  name="options-outline"
+                  size={20}
+                  color={
+                    activeFilterCount > 0
+                      ? '#FFFFFF'
+                      : isDarkMode
+                      ? '#F8FAFC'
+                      : '#0F172A'
+                  }
+                />
+                {activeFilterCount > 0 && (
+                  <View className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 items-center justify-center">
+                    <Text className="text-[9px] font-black text-white">
+                      {activeFilterCount}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
 
         {/* 4. 2-Column Product Cards Grid */}
@@ -1102,7 +1564,7 @@ export const CategoryScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
           ) : (
-            <View className="flex-row flex-wrap justify-between gap-y-4">
+            <View className={viewMode === 'list' ? 'gap-y-3' : 'flex-row flex-wrap justify-between gap-y-4'}>
               {displayedProducts.map((prod) => (
                 <CategoryProductCard
                   key={prod.id}
@@ -1110,14 +1572,28 @@ export const CategoryScreen: React.FC = () => {
                   isDarkMode={isDarkMode}
                   activeCategoryColor={activeCategoryColor}
                   isFaved={isWishlisted(prod.id)}
+                  viewMode={viewMode}
                   onPress={() => {
+                    if (prod.categoryKey === 'services') {
+                      openServiceDetails({
+                        id: prod.id,
+                        categoryTag: prod.subCategoryName || prod.brand,
+                        title: prod.title,
+                        description: `${prod.brand} - ${prod.title}`,
+                        rating: prod.rating,
+                        duration: prod.specBadge,
+                        price: prod.price,
+                        imageUrl: prod.imageUrl,
+                      });
+                      return;
+                    }
                     openProductDetails({
                       id: prod.id,
                       title: prod.title,
                       brand: prod.brand,
                       category: prod.categoryKey,
-                      price: `৳${prod.price}`,
-                      oldPrice: prod.originalPrice > prod.price ? `৳${prod.originalPrice}` : undefined,
+                      price: `৳${formatAmount(prod.price)}`,
+                      oldPrice: prod.originalPrice > prod.price ? `৳${formatAmount(prod.originalPrice)}` : undefined,
                       rating: prod.rating,
                       reviewsCount: prod.reviewsCount,
                       imageUrl: prod.imageUrl,
@@ -1132,13 +1608,23 @@ export const CategoryScreen: React.FC = () => {
                       image: prod.imageUrl,
                     })
                   }
-                  onAddToCart={() => {
-                    cartStore.addItem({
-                      id: prod.id,
-                      name: prod.title,
-                      price: prod.price,
-                      originalPrice: prod.originalPrice,
-                      image: prod.imageUrl,
+                  onAddToCart={(e) => {
+                    const pageX = e?.nativeEvent?.pageX || 100;
+                    const pageY = e?.nativeEvent?.pageY || 200;
+                    triggerFlyToCart({
+                      startX: pageX - 18,
+                      startY: pageY - 18,
+                      imageUrl: prod.imageUrl,
+                      onComplete: () => {
+                        cartStore.addItem({
+                          id: prod.id,
+                          name: prod.title,
+                          price: prod.price,
+                          originalPrice: prod.originalPrice,
+                          image: prod.imageUrl,
+                          category: prod.categoryKey,
+                        });
+                      },
                     });
                   }}
                 />

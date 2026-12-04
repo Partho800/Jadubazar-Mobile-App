@@ -69,8 +69,8 @@ function buildInvoiceHtml(data: InvoiceData, isBangla: boolean): string {
         <td style="padding: 10px 12px; border-bottom: 1px solid #FEF3C7; text-align: center; color: #78350F;">${idx + 1}</td>
         <td style="padding: 10px 12px; border-bottom: 1px solid #FEF3C7; font-weight: 600; color: #1E293B;">${it.name || 'Product Item'}</td>
         <td style="padding: 10px 12px; border-bottom: 1px solid #FEF3C7; text-align: center; color: #451A03;">${it.quantity || 1}</td>
-        <td style="padding: 10px 12px; border-bottom: 1px solid #FEF3C7; text-align: right; color: #451A03;">৳${Number(it.price || 0).toFixed(2)}</td>
-        <td style="padding: 10px 12px; border-bottom: 1px solid #FEF3C7; text-align: right; font-weight: 700; color: #B45309;">৳${itemTotal.toFixed(2)}</td>
+        <td style="padding: 10px 12px; border-bottom: 1px solid #FEF3C7; text-align: right; color: #451A03;">৳${Number(Number(it.price || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        <td style="padding: 10px 12px; border-bottom: 1px solid #FEF3C7; text-align: right; font-weight: 700; color: #B45309;">৳${Number(itemTotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
       </tr>
     `;
     })
@@ -279,24 +279,24 @@ function buildInvoiceHtml(data: InvoiceData, isBangla: boolean): string {
         <div class="totals-table">
           <div class="totals-row">
             <span>Subtotal:</span>
-            <span style="color: #1E293B;">৳${subtotal.toFixed(2)}</span>
+            <span style="color: #1E293B;">৳${Number(subtotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
           <div class="totals-row">
             <span>Delivery Fee:</span>
-            <span style="color: #1E293B;">৳${deliveryFee.toFixed(2)}</span>
+            <span style="color: #1E293B;">৳${Number(deliveryFee).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
           ${
             discount > 0
               ? `
           <div class="totals-row" style="color: #059669;">
             <span>Discount:</span>
-            <span>-৳${discount.toFixed(2)}</span>
+            <span>-৳${Number(discount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>`
               : ''
           }
           <div class="grand-total-row">
             <span>Total Payable:</span>
-            <span>৳${grandTotal.toFixed(2)}</span>
+            <span>৳${Number(grandTotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
         </div>
       </div>

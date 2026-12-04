@@ -10,6 +10,7 @@ import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
 import { useGetServiceSlotsQuery } from '../../api/rtk/servicesApi';
 import { resolveImageUrl } from '../../api/config';
+import { formatAmount } from '../../utils/formatPrice';
 
 export const ServiceDetailView: React.FC = () => {
   const { isDarkMode } = useTheme();
@@ -587,7 +588,7 @@ export const ServiceDetailView: React.FC = () => {
                   isDarkMode ? 'text-slate-50' : 'text-slate-900'
                 }`}
               >
-                ৳{numericPrice}
+                ৳{formatAmount(numericPrice)}
               </Text>
             </View>
 

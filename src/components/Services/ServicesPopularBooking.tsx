@@ -6,6 +6,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
 import { resolveImageUrl } from '../../api/config';
 import { servicesData } from '../../data/productsData';
+import { formatAmount } from '../../utils/formatPrice';
 
 export interface BookingServiceItem {
   id: string;
@@ -161,7 +162,7 @@ export const ServicesPopularBooking: React.FC<ServicesPopularBookingProps> = ({
                         isDarkMode ? 'text-slate-50' : 'text-[#0F172A]'
                       }`}
                     >
-                      ৳{price}
+                      ৳{formatAmount(price)}
                     </Text>
                   </View>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -15,16 +15,25 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
 import { useMenuDrawer } from '../../context/MenuDrawerContext';
+import { useCategory } from '../../context/CategoryContext';
 import { useProduct, DEFAULT_IPHONE_PRODUCT } from '../../context/ProductContext';
+import { useFlyToCart } from '../../context/FlyToCartContext';
 import { cartStore } from '../../store/cartStore';
 import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
 import { ProductDetailSkeleton } from '../common/Skeleton';
-import { useGetRetailProductDetailQuery } from '../../api/rtk/retailApi';
+import { useGetRetailProductDetailQuery, useGetRetailProductsQuery } from '../../api/rtk/retailApi';
+import { useGetGroceryProductsQuery } from '../../api/rtk/groceryApi';
+import { useGetFoodDishesQuery } from '../../api/rtk/foodApi';
+import { useGetPharmacyProductsQuery } from '../../api/rtk/pharmacyApi';
 import { useGetReviewsQuery, useSubmitReviewMutation } from '../../api/rtk/reviewApi';
+import { formatAmount, formatTaka } from '../../utils/formatPrice';
+import { isProductOutOfStock } from '../../utils/stock';
 import { formatReviewDate, toBanglaNumber } from '../../api/services/review.service';
 import { resolveImageUrl } from '../../api/config';
+import { ProductDealCarousel } from '../Ecommerce/ProductDealCarousel';
+import { extractProductVariants } from '../../utils/productVariants';
 
 const getSafeString = (val: any): string => {
   if (val === undefined || val === null) return '';
@@ -47,7 +56,9 @@ export const ProductDetailView: React.FC = () => {
   const { isBangla, t } = useLanguage();
   const { user, isLoggedIn } = useUser();
   const { openMenuDrawer } = useMenuDrawer();
+  const { activeCategory } = useCategory();
   const { selectedProduct, closeProductDetails } = useProduct();
+  const { triggerFlyToCart } = useFlyToCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
 
   const productSlug = (selectedProduct as any)?.slug || (selectedProduct?.id && !selectedProduct.id.startsWith('prod-') ? selectedProduct.id : '');
@@ -57,6 +68,43 @@ export const ProductDetailView: React.FC = () => {
 
   const baseProduct = selectedProduct || {};
   const product: any = detailData?.product ? { ...baseProduct, ...detailData.product } : baseProduct;
+
+  const catHint = String(
+    typeof product?.category === 'string'
+      ? product.category
+      : product?.category?.slug || product?.category?.name || activeCategory || ''
+  ).toLowerCase();
+
+  const verticalKey: 'ecommerce' | 'grocery' | 'pharmacy' | 'food' =
+    catHint.includes('groc')
+      ? 'grocery'
+      : catHint.includes('pharm') || catHint.includes('med')
+      ? 'pharmacy'
+      : catHint.includes('food') ||
+        catHint.includes('biriyani') ||
+        catHint.includes('burger') ||
+        catHint.includes('dessert')
+      ? 'food'
+      : activeCategory === 'grocery' || activeCategory === 'pharmacy' || activeCategory === 'food'
+      ? activeCategory
+      : 'ecommerce';
+
+  const { data: relatedRetailData } = useGetRetailProductsQuery(
+    { limit: 20 },
+    { skip: verticalKey !== 'ecommerce' }
+  );
+  const { data: relatedGroceryData } = useGetGroceryProductsQuery(
+    { limit: 20 },
+    { skip: verticalKey !== 'grocery' }
+  );
+  const { data: relatedFoodData } = useGetFoodDishesQuery(
+    { limit: 20 },
+    { skip: verticalKey !== 'food' }
+  );
+  const { data: relatedPharmacyData } = useGetPharmacyProductsQuery(
+    { limit: 20 },
+    { skip: verticalKey !== 'pharmacy' }
+  );
 
   // Dynamically extract and resolve product image purely from API data
   const rawProductImage =
@@ -85,8 +133,18 @@ export const ProductDetailView: React.FC = () => {
   const productTitle = getSafeString(product?.title || product?.name || (selectedProduct as any)?.title || 'Product');
   const productUnitStr = getSafeString(product?.weight) || getSafeString(product?.unit);
 
-  const sizes: { label?: string; price?: string; oldPrice?: string }[] =
-    Array.isArray(product.sizes) && product.sizes.length > 0
+  const extractedVariants = extractProductVariants(product);
+  const sizes: { id?: string; label?: string; price?: string; oldPrice?: string; size?: string; color?: string }[] =
+    extractedVariants.length > 0
+      ? extractedVariants.map((v) => ({
+          id: v.id,
+          label: v.label,
+          price: v.price ? `৳${formatAmount(v.price)}` : getSafeString(product.price || product.salesPrice || '৳0'),
+          oldPrice: v.oldPrice ? `৳${formatAmount(v.oldPrice)}` : product.oldPrice ? getSafeString(product.oldPrice) : undefined,
+          size: v.size,
+          color: v.color,
+        }))
+      : Array.isArray(product.sizes) && product.sizes.length > 0
       ? product.sizes.map((sz: any) => ({
           label: getSafeString(sz.label || sz.name || sz.size || sz.weight),
           price: getSafeString(sz.price || sz.salesPrice),
@@ -337,7 +395,10 @@ export const ProductDetailView: React.FC = () => {
     return parseFloat(cleaned) || 100;
   };
 
-  const handleAddToCart = () => {
+  const isOutOfStock = isProductOutOfStock(product) || isProductOutOfStock(activeSize);
+
+  const handleAddToCart = (e?: any) => {
+    if (isOutOfStock) return;
     if (!isLoggedIn) {
       openMenuDrawer();
       return;
@@ -370,21 +431,30 @@ export const ProductDetailView: React.FC = () => {
       specifications: (product as any).specifications,
     };
 
-    const added = cartStore.addItem(itemData);
-    if (!added) return;
-
-    if (quantity > 1) {
-      const existing = cartStore.getItems().find((i) => i.id === itemData.id);
-      if (existing) {
-        cartStore.updateQuantity(itemData.id, existing.quantity + (quantity - 1));
-      }
-    }
+    const pageX = e?.nativeEvent?.pageX || 180;
+    const pageY = e?.nativeEvent?.pageY || 320;
+    triggerFlyToCart({
+      startX: pageX - 18,
+      startY: pageY - 18,
+      imageUrl: itemImageForCart,
+      onComplete: () => {
+        const added = cartStore.addItem(itemData);
+        if (!added) return;
+        if (quantity > 1) {
+          const existing = cartStore.getItems().find((i) => i.id === itemData.id);
+          if (existing) {
+            cartStore.updateQuantity(itemData.id, existing.quantity + (quantity - 1));
+          }
+        }
+      },
+    });
 
     setIsAdded(true);
     setTimeout(() => setIsAdded(false), 2000);
   };
 
   const handleBuyNow = () => {
+    if (isOutOfStock) return;
     if (!isLoggedIn) {
       openMenuDrawer();
       return;
@@ -547,8 +617,10 @@ export const ProductDetailView: React.FC = () => {
             ) : null}
             <Text className="text-slate-700 font-bold text-sm">
               Status:{' '}
-              <Text className="text-emerald-500 font-black">
-                {getSafeString(product.status) || (product.outOfStock ? 'Out of Stock' : 'In Stock')}
+              <Text className={`${isOutOfStock ? 'text-red-500' : 'text-emerald-500'} font-black`}>
+                {isOutOfStock
+                  ? (isBangla ? 'স্টক শেষ' : 'Out of Stock')
+                  : (getSafeString(product.status) || 'In Stock')}
               </Text>
             </Text>
           </View>
@@ -605,7 +677,7 @@ export const ProductDetailView: React.FC = () => {
                               : 'text-slate-500'
                           }`}
                         >
-                          {sz.price}
+                          {formatTaka(sz.price)}
                         </Text>
                       ) : null}
                     </TouchableOpacity>
@@ -626,11 +698,11 @@ export const ProductDetailView: React.FC = () => {
                   isDarkMode ? 'text-slate-50' : 'text-slate-900'
                 }`}
               >
-                {activeSize.price}
+                {formatTaka(activeSize.price)}
               </Text>
               {activeSize.oldPrice && (
                 <Text className="text-slate-400 font-semibold text-sm line-through ml-3">
-                  {activeSize.oldPrice}
+                  {formatTaka(activeSize.oldPrice)}
                 </Text>
               )}
             </View>
@@ -693,45 +765,61 @@ export const ProductDetailView: React.FC = () => {
           </View>
 
           {/* Action Buttons Row */}
-          <View className="flex-row items-center gap-3">
-            {/* Add To Cart */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleAddToCart}
-              className={`flex-1 h-13 py-3.5 rounded-2xl border items-center justify-center ${
-                isAdded
-                  ? 'bg-emerald-600 border-emerald-600'
-                  : isDarkMode
-                  ? 'bg-slate-800 border-slate-700'
-                  : 'bg-slate-50 border-slate-200'
-              }`}
-            >
-              <Text
-                className={`font-black text-xs sm:text-sm tracking-wide ${
-                  isAdded ? 'text-white' : isDarkMode ? 'text-slate-50' : 'text-slate-900'
+          {isOutOfStock ? (
+            <View className="flex-row items-center gap-3">
+              <View
+                className={`flex-1 h-13 py-3.5 rounded-2xl border items-center justify-center ${
+                  isDarkMode
+                    ? 'bg-red-950/40 border-red-800/60'
+                    : 'bg-red-50 border-red-200'
                 }`}
               >
-                {isAdded
-                  ? isBangla
-                    ? 'যোগ করা হয়েছে'
-                    : 'ADDED TO CART'
-                  : isBangla
-                  ? 'কার্টে যোগ করুন'
-                  : 'ADD TO CART'}
-              </Text>
-            </TouchableOpacity>
+                <Text className="text-red-600 font-black text-xs sm:text-sm tracking-wide uppercase">
+                  {isBangla ? 'স্টক শেষ — কার্টে যোগ করা যাবে না' : 'OUT OF STOCK'}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View className="flex-row items-center gap-3">
+              {/* Add To Cart */}
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handleAddToCart}
+                className={`flex-1 h-13 py-3.5 rounded-2xl border items-center justify-center ${
+                  isAdded
+                    ? 'bg-emerald-600 border-emerald-600'
+                    : isDarkMode
+                    ? 'bg-slate-800 border-slate-700'
+                    : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <Text
+                  className={`font-black text-xs sm:text-sm tracking-wide ${
+                    isAdded ? 'text-white' : isDarkMode ? 'text-slate-50' : 'text-slate-900'
+                  }`}
+                >
+                  {isAdded
+                    ? isBangla
+                      ? 'যোগ করা হয়েছে'
+                      : 'ADDED TO CART'
+                    : isBangla
+                    ? 'কার্টে যোগ করুন'
+                    : 'ADD TO CART'}
+                </Text>
+              </TouchableOpacity>
 
-            {/* Buy Now */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleBuyNow}
-              className="flex-1 h-13 py-3.5 rounded-2xl bg-blue-600 items-center justify-center"
-            >
-              <Text className="text-white font-black text-xs sm:text-sm tracking-wide">
-                {isBangla ? 'এখনই কিনুন' : 'BUY NOW'}
-              </Text>
-            </TouchableOpacity>
-          </View>
+              {/* Buy Now */}
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handleBuyNow}
+                className="flex-1 h-13 py-3.5 rounded-2xl bg-blue-600 items-center justify-center"
+              >
+                <Text className="text-white font-black text-xs sm:text-sm tracking-wide">
+                  {isBangla ? 'এখনই কিনুন' : 'BUY NOW'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
         {/* 3. Tabbed Details Section (Description, Specifications, Reviews) */}
@@ -1427,6 +1515,46 @@ export const ProductDetailView: React.FC = () => {
             </View>
           </View>
         </View>
+
+        {/* Related Products Horizontal Carousel with See All */}
+        {(() => {
+          const apiRelated =
+            (detailData as any)?.relatedProducts || (product as any)?.relatedProducts;
+
+          let sourceList: any[] = [];
+          if (Array.isArray(apiRelated) && apiRelated.length > 0) {
+            sourceList = apiRelated;
+          } else if (verticalKey === 'grocery') {
+            sourceList = Array.isArray(relatedGroceryData) ? relatedGroceryData : [];
+          } else if (verticalKey === 'pharmacy') {
+            sourceList = Array.isArray(relatedPharmacyData) ? relatedPharmacyData : [];
+          } else if (verticalKey === 'food') {
+            sourceList = Array.isArray(relatedFoodData) ? relatedFoodData : [];
+          } else {
+            sourceList = Array.isArray(relatedRetailData?.products)
+              ? relatedRetailData.products
+              : [];
+          }
+
+          const currentId = String(product?.id || '');
+          const relatedItems = sourceList
+            .filter((item: any) => String(item?.id || '') !== currentId)
+            .slice(0, 10);
+
+          if (relatedItems.length === 0) return null;
+
+          return (
+            <View className="mt-6 -mx-4">
+              <ProductDealCarousel
+                title="Related Products"
+                titleBn="সম্পর্কিত পণ্য"
+                items={relatedItems}
+                targetVertical={verticalKey}
+                seeAllSubCategory={categoryName !== 'Products' ? categoryName : undefined}
+              />
+            </View>
+          );
+        })()}
       </ScrollView>
     </View>
   );

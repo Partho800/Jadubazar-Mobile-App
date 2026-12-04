@@ -409,7 +409,10 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
         >
           {!isLoggedIn ? (
             /* --- LOGGED OUT AUTH VIEW --- */
-            <View className="py-2 px-1">
+            <View className="py-1 px-1">
+              {/* Language & Mood Settings at Top for Logged Out Users */}
+              {renderLanguageAndMoodSettings()}
+
               <TouchableOpacity
                 onPress={() => navigateToAuthScreen('Login')}
                 activeOpacity={0.85}
@@ -468,12 +471,6 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
                   </Text>
                 </TouchableOpacity>
               </View>
-
-              {/* Main Categories Section for Logged Out Users */}
-              {renderCategoriesSection()}
-
-              {/* Language & Mood Settings for Logged Out Users */}
-              {renderLanguageAndMoodSettings()}
             </View>
           ) : (
             /* --- LOGGED IN MENU VIEW --- */

@@ -28,6 +28,7 @@ import {
 } from '../../api/rtk/pharmacyApi';
 import { storage } from '../../storage/storage';
 import { uploadService } from '../../api/services/upload.service';
+import { formatAmount } from '../../utils/formatPrice';
 
 interface PrescriptionUploadModalProps {
   visible: boolean;
@@ -630,7 +631,7 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
                                     • {med.name} ({med.qty}x)
                                   </Text>
                                   <Text className="text-xs font-bold text-teal-600 dark:text-teal-400">
-                                    ৳{med.price}
+                                    ৳{formatAmount(med.price)}
                                   </Text>
                                 </View>
                               ))}
@@ -641,7 +642,7 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
                                     {isBangla ? 'সর্বমোট মূল্য:' : 'Total Quoted:'}
                                   </Text>
                                   <Text className="text-xs font-black text-teal-600 dark:text-teal-400">
-                                    ৳{item.totalQuoted}
+                                    ৳{formatAmount(item.totalQuoted)}
                                   </Text>
                                 </View>
                               ) : null}

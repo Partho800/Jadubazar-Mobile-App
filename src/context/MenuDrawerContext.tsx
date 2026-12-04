@@ -1,4 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { DeviceEventEmitter } from 'react-native';
+import { useUser } from './UserContext';
+import { rootNavigate } from '../navigation/navigationRef';
 
 interface MenuDrawerContextType {
   isMenuDrawerOpen: boolean;
@@ -45,11 +48,26 @@ export const closeGlobalAccountSideDrawer = () => {
 };
 
 export const MenuDrawerProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { isLoggedIn } = useUser();
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState<boolean>(false);
   const [isAccountSideDrawerOpen, setIsAccountSideDrawerOpen] = useState<boolean>(false);
   const [sideDrawerActiveTab, setSideDrawerActiveTab] = useState<string>('dashboard');
 
-  const openMenuDrawer = React.useCallback(() => setIsMenuDrawerOpen(true), []);
+  const openMenuDrawer = React.useCallback(() => {
+    if (isLoggedIn) {
+      setIsMenuDrawerOpen(false);
+      DeviceEventEmitter.emit('SWITCH_PROFILE_TAB', 'dashboard');
+      try {
+        rootNavigate('MainTabs', {
+          screen: 'ProfileTab',
+          params: { viewMode: 'dashboard', timestamp: Date.now() },
+        });
+        rootNavigate('ProfileTab', { viewMode: 'dashboard', timestamp: Date.now() });
+      } catch (e) {}
+      return;
+    }
+    setIsMenuDrawerOpen(true);
+  }, [isLoggedIn]);
   const closeMenuDrawer = React.useCallback(() => setIsMenuDrawerOpen(false), []);
   const toggleMenuDrawer = React.useCallback(() => setIsMenuDrawerOpen((prev) => !prev), []);
 

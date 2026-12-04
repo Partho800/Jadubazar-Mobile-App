@@ -17,6 +17,7 @@ import { useWishlist } from '../../hooks/useWishlist';
 import { AppText as Text } from '../common/AppText';
 import { DiscountRibbonBadge } from '../common/DiscountRibbonBadge';
 import { FoodItem } from './FoodPopularBiryani';
+import { formatAmount } from '../../utils/formatPrice';
 
 const COMBO_PRODUCTS: FoodItem[] = [
   {
@@ -138,8 +139,8 @@ export const FoodHeavyDiscountCombos: React.FC<FoodHeavyDiscountCombosProps> = (
                 title: item.title,
                 brand: item.brand,
                 category: 'ECOMMERCE',
-                price: `৳${item.price}`,
-                oldPrice: item.oldPrice ? `৳${item.oldPrice}` : undefined,
+                price: `৳${formatAmount(item.price)}`,
+                oldPrice: item.oldPrice ? `৳${formatAmount(item.oldPrice)}` : undefined,
                 imageUrl: item.imageUrl,
                 rating: item.rating,
                 reviewsCount: item.reviewsCount,
@@ -223,7 +224,7 @@ export const FoodHeavyDiscountCombos: React.FC<FoodHeavyDiscountCombosProps> = (
                 <View>
                   {item.oldPrice ? (
                     <Text className="text-[10px] sm:text-xs font-semibold text-slate-400 line-through">
-                      ৳{item.oldPrice}
+                      ৳{formatAmount(item.oldPrice)}
                     </Text>
                   ) : null}
                   <Text
@@ -231,7 +232,7 @@ export const FoodHeavyDiscountCombos: React.FC<FoodHeavyDiscountCombosProps> = (
                       isDarkMode ? 'text-slate-50' : 'text-slate-900'
                     }`}
                   >
-                    ৳{item.price}
+                    ৳{formatAmount(item.price)}
                   </Text>
                 </View>
 

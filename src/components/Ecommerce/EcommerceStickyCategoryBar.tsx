@@ -154,8 +154,8 @@ export function useStickyCategoryScroll() {
       if (isVisibleRef.current === visible) return;
       isVisibleRef.current = visible;
       Animated.timing(menuTranslateY, {
-        toValue: visible ? 0 : -(STICKY_CATEGORY_BAR_HEIGHT + 6),
-        duration: visible ? 180 : 200,
+        toValue: 0,
+        duration: 180,
         useNativeDriver: true,
       }).start();
     },

@@ -1,18 +1,17 @@
-import React, { useRef } from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   TouchableOpacity,
   Image,
   ScrollView,
+  StyleSheet,
   useWindowDimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
+import { resolveImageUrl } from '../../api/services/retail.service';
 
 export interface FavouriteCuisineItem {
   id: string;
@@ -32,157 +31,202 @@ interface FoodFavouriteCuisinesProps {
 export const FoodFavouriteCuisines: React.FC<FoodFavouriteCuisinesProps> = ({
   categories,
   onCuisinePress,
-  onAllCuisinesPress,
 }) => {
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<any>(null);
-  const scrollX = useRef<number>(0);
 
-  const displayCuisines = categories && categories.length > 0 ? categories : [];
+  const displayCuisines = useMemo(
+    () => (categories && categories.length > 0 ? categories : []),
+    [categories]
+  );
+
+  const { row1Items, row2Items } = useMemo(() => {
+    const r1: FavouriteCuisineItem[] = [];
+    const r2: FavouriteCuisineItem[] = [];
+    displayCuisines.forEach((cat, idx) => {
+      if (idx % 2 === 0) r1.push(cat);
+      else r2.push(cat);
+    });
+    return { row1Items: r1, row2Items: r2 };
+  }, [displayCuisines]);
+
+  const cardWidth = useMemo(() => {
+    const computed = (width - 32) / 2.38;
+    return Math.min(Math.round(computed), 210);
+  }, [width]);
+
   if (displayCuisines.length === 0) {
     return null;
   }
 
-  const cardWidth = width >= 640 ? 250 : 220;
-  const cardHeight = width >= 640 ? 320 : 285;
-  const cardStep = cardWidth + 16;
+  const renderCard = (item: FavouriteCuisineItem, keyPrefix: string) => {
+    const imgUri = item.imageUrl ? resolveImageUrl(item.imageUrl) : '';
+    const label =
+      isBangla && (item.titleBn || item.nameBn)
+        ? item.titleBn || item.nameBn
+        : item.title || item.name || 'Cuisine';
 
-  const handleScrollPrev = () => {
-    const targetX = Math.max(0, scrollX.current - cardStep);
-    scrollRef.current?.scrollTo({ x: targetX, animated: true });
-  };
-
-  const handleScrollNext = () => {
-    scrollRef.current?.scrollTo({ x: scrollX.current + cardStep, animated: true });
-  };
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollX.current = event.nativeEvent.contentOffset.x;
+    return (
+      <TouchableOpacity
+        key={`${keyPrefix}-${item.id}`}
+        activeOpacity={0.8}
+        onPress={() => onCuisinePress?.(item)}
+        style={[
+          styles.card,
+          {
+            width: cardWidth,
+            backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+            borderColor: isDarkMode ? '#334155' : '#FFFFFF',
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.imageContainer,
+            { backgroundColor: isDarkMode ? '#0F172A' : '#F1F5F9' },
+          ]}
+        >
+          {Boolean(imgUri) ? (
+            <Image
+              source={{ uri: imgUri }}
+              style={styles.cardImage}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={styles.fallbackIcon}>
+              <Ionicons name="fast-food-outline" size={22} color="#FF6B00" />
+            </View>
+          )}
+        </View>
+        <View style={styles.textContainer}>
+          <Text
+            numberOfLines={2}
+            style={[
+              styles.cardTitle,
+              { color: isDarkMode ? '#F8FAFC' : '#0F172A' },
+            ]}
+          >
+            {label}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
   };
 
   return (
-    <View className="my-5 w-full relative">
-      {/* 1. Header Row - 1 Line Layout */}
-      <View className="flex-row items-center justify-between px-4 mb-4 gap-2 w-full">
-        {/* Section Title */}
+    <View
+      style={[
+        styles.sectionContainer,
+        {
+          backgroundColor: isDarkMode ? '#2A1A10' : '#FFF4EC',
+        },
+      ]}
+    >
+      <View style={styles.headerContainer}>
         <Text
-          numberOfLines={1}
-          className={`text-xl sm:text-2xl font-black tracking-tight shrink min-w-0 ${
-            isDarkMode ? 'text-slate-50' : 'text-slate-900'
-          }`}
+          style={[
+            styles.headerTitle,
+            { color: isDarkMode ? '#F8FAFC' : '#0F172A' },
+          ]}
         >
           {t('favouriteCuisinesTitle')}
         </Text>
-
-        {/* Action: All Cuisines Link */}
-        <View className="flex-row items-center shrink-0">
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={onAllCuisinesPress}
-            className="flex-row items-center px-2.5 sm:px-3 py-1.5 gap-1"
-          >
-            <Text
-              style={{ color: '#FF6B00' }}
-              className="text-xs sm:text-sm font-extrabold"
-            >
-              {t('allCuisines')}
-            </Text>
-            <Ionicons name="arrow-forward" size={14} color="#FF6B00" />
-          </TouchableOpacity>
-        </View>
       </View>
 
-      {/* 2. Horizontal Cards ScrollView */}
       <ScrollView
-        ref={scrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={{
-          paddingHorizontal: 16,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 16,
-        }}
+        decelerationRate="fast"
+        contentContainerStyle={styles.unifiedScrollContent}
       >
-        {displayCuisines.map((item) => (
-          <TouchableOpacity
-            key={item.id}
-            activeOpacity={0.9}
-            onPress={() => onCuisinePress?.(item)}
-            style={{
-              width: cardWidth,
-              height: cardHeight,
-              flexShrink: 0,
-              borderRadius: 24,
-            }}
-            className="overflow-hidden relative shadow-lg bg-black border border-slate-800/80 shrink-0"
-          >
-            {/* Full Card Background Image */}
-            {Boolean(item.imageUrl) && (
-              <Image
-                source={{ uri: item.imageUrl }}
-                style={{
-                  width: cardWidth,
-                  height: cardHeight,
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                }}
-                resizeMode="cover"
-              />
-            )}
-
-            {/* Smooth Dark Gradient Overlay at Bottom */}
-            <LinearGradient
-              colors={['transparent', 'rgba(0, 0, 0, 0.25)', 'rgba(0, 0, 0, 0.65)', 'rgba(0, 0, 0, 0.92)']}
-              locations={[0, 0.35, 0.7, 1]}
-              style={{
-                position: 'absolute',
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: '65%',
-              }}
-            />
-
-            {/* Bottom Text Content */}
-            <View
-              style={{
-                position: 'absolute',
-                bottom: 16,
-                left: 16,
-                right: 16,
-                gap: 4,
-              }}
-            >
-              <Text
-                numberOfLines={2}
-                className="text-white text-lg sm:text-xl font-black drop-shadow-md leading-tight"
-              >
-                {isBangla && (item.titleBn || item.nameBn)
-                  ? (item.titleBn || item.nameBn)
-                  : (item.title || item.name || 'Cuisine')}
-              </Text>
-
-              {/* Orange EXPLORE -> Link */}
-              <View className="flex-row items-center gap-1.5 mt-0.5">
-                <Text
-                  style={{ color: '#FF6B00' }}
-                  className="text-xs sm:text-sm font-black tracking-wider uppercase"
-                >
-                  {t('exploreAction')}
-                </Text>
-                <Ionicons name="arrow-forward" size={14} color="#FF6B00" />
-              </View>
+        <View style={styles.rowsWrapper}>
+          <View style={styles.rowContainer}>
+            {row1Items.map((item) => renderCard(item, 'r1'))}
+          </View>
+          {row2Items.length > 0 && (
+            <View style={styles.rowContainer}>
+              {row2Items.map((item) => renderCard(item, 'r2'))}
             </View>
-          </TouchableOpacity>
-        ))}
+          )}
+        </View>
       </ScrollView>
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  sectionContainer: {
+    width: '100%',
+    paddingTop: 16,
+    paddingBottom: 16,
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  headerContainer: {
+    paddingHorizontal: 16,
+    marginBottom: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  unifiedScrollContent: {
+    paddingLeft: 14,
+    paddingRight: 16,
+  },
+  rowsWrapper: {
+    gap: 10,
+  },
+  rowContainer: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  card: {
+    height: 62,
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1.5,
+  },
+  imageContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  cardImage: {
+    width: 48,
+    height: 48,
+  },
+  fallbackIcon: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FF6B0018',
+  },
+  textContainer: {
+    flex: 1,
+    paddingLeft: 8,
+    paddingRight: 2,
+    justifyContent: 'center',
+  },
+  cardTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    lineHeight: 16,
+  },
+});

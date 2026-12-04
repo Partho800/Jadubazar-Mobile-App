@@ -13,7 +13,7 @@ import { rootNavigate, navigationRef } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useMenuDrawer } from '../../context/MenuDrawerContext';
-import { Header } from '../../components/common/Header/Header';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText as Text } from '../../components/common/AppText';
 import { useGetOrdersQuery, useLazyGetOrderInvoiceQuery } from '../../api/rtk/orderApi';
 import { cartStore } from '../../store/cartStore';
@@ -21,6 +21,7 @@ import { API_BASE_URL, resolveImageUrl, extractItemImage } from '../../api/confi
 import { realtimeWs } from '../../api/websocketClient';
 import { downloadOrderInvoicePdf } from '../../utils/invoiceDownload';
 import { CancelOrderModal } from '../../components/order';
+import { formatAmount } from '../../utils/formatPrice';
 
 export interface OrderProduct {
   id: string;
@@ -94,7 +95,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
   const [triggerGetInvoice, { isLoading: isInvoiceLoading }] = useLazyGetOrderInvoiceQuery();
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
-  const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
+  const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'COMPLETED' | 'CANCELLED'>('ALL');
   const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<OrderRecord | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
@@ -254,9 +255,62 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
           paymentMethodBn: o.paymentMethod === 'bkash' ? 'বিকাশ' : o.paymentMethod === 'nagad' ? 'নগদ' : (o.paymentMethod || 'ক্যাশ অন ডেলিভারি'),
           deliveryAddress: parseDeliveryAddress(o.deliveryAddress),
           expectedDelivery: o.expectedDelivery || (isBangla ? 'আজকে ৪৫ মিনিটের মধ্যে' : 'Today within 45 mins'),
+          _rawGroupKey:
+            o.orderGroupId ||
+            o.parentOrderId ||
+            o.checkoutId ||
+            o.clientOrderId ||
+            o.transactionId ||
+            o.orderId ||
+            '',
+          _saleBase: String(o.saleNumber || o.orderNumber || '').replace(/-[0-9A-Za-z]{1,2}$/, ''),
+          _createdAtMs:
+            o.createdAt || o.updatedAt || o.orderDate
+              ? new Date(o.createdAt || o.updatedAt || o.orderDate).getTime()
+              : 0,
         };
       });
-      setOrders(mapped);
+
+      // Unify multi-category split sub-orders placed in the same checkout into 1 order card
+      const unified: OrderRecord[] = [];
+      for (const ord of mapped as Array<
+        OrderRecord & { _rawGroupKey?: string; _saleBase?: string; _createdAtMs?: number }
+      >) {
+        const match = unified.find((existing: any) => {
+          if (ord._rawGroupKey && existing._rawGroupKey && ord._rawGroupKey === existing._rawGroupKey) {
+            return true;
+          }
+          if (
+            ord._saleBase &&
+            existing._saleBase &&
+            ord._saleBase.length >= 4 &&
+            ord._saleBase === existing._saleBase &&
+            ord.date === existing.date
+          ) {
+            return true;
+          }
+          if (
+            ord._createdAtMs &&
+            existing._createdAtMs &&
+            Math.abs(ord._createdAtMs - existing._createdAtMs) <= 60000 &&
+            ord.deliveryAddress.trim().toLowerCase() === existing.deliveryAddress.trim().toLowerCase()
+          ) {
+            return true;
+          }
+          return false;
+        });
+
+        if (match) {
+          match.items = [...match.items, ...ord.items];
+          match.subtotal = Number(match.subtotal || 0) + Number(ord.subtotal || 0);
+          match.discount = Number(match.discount || 0) + Number(ord.discount || 0);
+          match.totalAmount = Number(match.totalAmount || 0) + Number(ord.totalAmount || 0);
+          if (ord.canCancel) match.canCancel = true;
+        } else {
+          unified.push(ord);
+        }
+      }
+      setOrders(unified);
     } else {
       setOrders([]);
     }
@@ -270,12 +324,19 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
     return orders.filter((o) => o.status === 'DELIVERED').length;
   }, [orders]);
 
+  const cancelledCount = useMemo(() => {
+    return orders.filter((o) => o.status === 'CANCELLED').length;
+  }, [orders]);
+
   const filteredOrders = useMemo(() => {
     if (activeTab === 'PENDING') {
       return orders.filter((o) => !o.isFinished);
     }
     if (activeTab === 'COMPLETED') {
       return orders.filter((o) => o.status === 'DELIVERED');
+    }
+    if (activeTab === 'CANCELLED') {
+      return orders.filter((o) => o.status === 'CANCELLED');
     }
     return orders;
   }, [orders, activeTab]);
@@ -318,8 +379,8 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
     Alert.alert(
       isBangla ? `ইনভয়েস #${targetId}` : `Invoice #${targetId}`,
       isBangla
-        ? `তারিখ: ${order.date}\nমোট পরিমাণ: ৳${order.totalAmount}\nপেমেন্ট পদ্ধতি: ${order.paymentMethodBn}\nঠিকানা: ${order.deliveryAddress}`
-        : `Date: ${order.date}\nTotal Amount: ৳${order.totalAmount}\nPayment Method: ${order.paymentMethod}\nAddress: ${order.deliveryAddress}`,
+        ? `তারিখ: ${order.date}\nমোট পরিমাণ: ৳${formatAmount(order.totalAmount)}\nপেমেন্ট পদ্ধতি: ${order.paymentMethodBn}\nঠিকানা: ${order.deliveryAddress}`
+        : `Date: ${order.date}\nTotal Amount: ৳${formatAmount(order.totalAmount)}\nPayment Method: ${order.paymentMethod}\nAddress: ${order.deliveryAddress}`,
       [{ text: isBangla ? 'ঠিক আছে' : 'OK' }]
     );
   };
@@ -375,7 +436,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
         isDarkMode ? 'bg-slate-950' : 'bg-[#F8FAFC]'
       }`}
     >
-      <Header />
+      <SafeAreaView edges={['top']} style={{ backgroundColor: isDarkMode ? '#020617' : '#F8FAFC' }} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -433,17 +494,6 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
               </Text>
             </View>
           </View>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => openAccountSideDrawer('orders')}
-            className="flex-row items-center px-3.5 py-2 rounded-xl bg-[#2563EB]"
-          >
-            <Ionicons name="menu" size={16} color="#FFFFFF" />
-            <Text className="text-white text-xs font-black tracking-wide ml-1.5 uppercase">
-              {isBangla ? 'মেনু' : 'MENU'}
-            </Text>
-          </TouchableOpacity>
         </View>
         {/* 3 TABS: ALL | PENDING | COMPLETED */}
         <View className="px-4 pt-3 pb-1">
@@ -474,6 +524,12 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                 labelBn: 'সম্পন্ন',
                 count: completedCount,
               },
+              {
+                key: 'CANCELLED' as const,
+                labelEn: 'Cancelled',
+                labelBn: 'বাতিল',
+                count: cancelledCount,
+              },
             ] as const).map((tab) => {
               const isActive = activeTab === tab.key;
               return (
@@ -483,12 +539,13 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                   onPress={() => setActiveTab(tab.key)}
                   style={{
                     flex: 1,
-                    paddingVertical: 10,
+                    paddingVertical: 9,
+                    paddingHorizontal: 4,
                     borderRadius: 12,
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexDirection: 'row',
-                    gap: 6,
+                    gap: 4,
                     backgroundColor: isActive
                       ? isDarkMode
                         ? '#334155'
@@ -502,13 +559,16 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                   }}
                 >
                   <Text
+                    numberOfLines={1}
                     style={{
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: '800',
-                      letterSpacing: 0.3,
+                      letterSpacing: 0.2,
                       color: isActive
                         ? isDarkMode
                           ? '#FFFFFF'
+                          : tab.key === 'CANCELLED'
+                          ? '#E11D48'
                           : '#2563EB'
                         : isDarkMode
                         ? '#94A3B8'
@@ -519,8 +579,8 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                   </Text>
                   <View
                     style={{
-                      paddingHorizontal: 7,
-                      paddingVertical: 2,
+                      paddingHorizontal: 5,
+                      paddingVertical: 1.5,
                       borderRadius: 9999,
                       backgroundColor: isActive
                         ? isDarkMode
@@ -569,7 +629,21 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                   isDarkMode ? 'text-slate-200' : 'text-slate-800'
                 }`}
               >
-                {activeTab === 'PENDING' ? (isBangla ? 'কোনো পেন্ডিং অর্ডার নেই' : 'No pending orders') : activeTab === 'COMPLETED' ? (isBangla ? 'কোনো সম্পন্ন অর্ডার নেই' : 'No completed orders') : (isBangla ? 'কোনো অর্ডার পাওয়া যায়নি' : 'No orders found')}
+                {activeTab === 'PENDING'
+                  ? isBangla
+                    ? 'কোনো পেন্ডিং অর্ডার নেই'
+                    : 'No pending orders'
+                  : activeTab === 'COMPLETED'
+                  ? isBangla
+                    ? 'কোনো সম্পন্ন অর্ডার নেই'
+                    : 'No completed orders'
+                  : activeTab === 'CANCELLED'
+                  ? isBangla
+                    ? 'কোনো বাতিল অর্ডার নেই'
+                    : 'No cancelled orders'
+                  : isBangla
+                  ? 'কোনো অর্ডার পাওয়া যায়নি'
+                  : 'No orders found'}
               </Text>
               <Text
                 className={`text-xs font-medium text-center mt-1 leading-relaxed max-w-[260px] ${
@@ -611,18 +685,95 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                     isDarkMode ? 'bg-slate-900' : 'bg-white'
                   }`}
                 >
-                  {/* ORDER CARD HEADER (Tapping opens Order Details / Tracking page for all statuses) */}
+                  {/* ORDER CARD HEADER (Responsive 2-Row Layout) */}
                   <TouchableOpacity
                     activeOpacity={0.85}
                     onPress={() => handleOpenOrderDetails(order)}
-                    className={`px-4 py-3.5 flex-row items-center justify-between ${
+                    className={`px-3.5 py-3 ${
                       isDarkMode ? 'bg-slate-800/60' : 'bg-slate-50/80'
                     }`}
                   >
-                    <View className="flex-row items-center gap-3 flex-1 mr-2">
+                    {/* Top Row: Order ID (left) + Status Pill & Chevron (right) */}
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Text
+                        numberOfLines={1}
+                        ellipsizeMode="middle"
+                        className={`text-[13px] font-black tracking-tight flex-1 min-w-0 ${
+                          isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                        }`}
+                      >
+                        #{order.orderNumber}
+                      </Text>
+
+                      <View className="flex-row items-center gap-1 shrink-0">
+                        <View
+                          className={`px-2.5 py-1 rounded-full flex-row items-center gap-1 ${
+                            order.isCancelPending
+                              ? isDarkMode
+                                ? 'bg-amber-950/90'
+                                : 'bg-amber-50'
+                              : order.status === 'CANCELLED'
+                              ? isDarkMode
+                                ? 'bg-rose-950/80'
+                                : 'bg-rose-50'
+                              : isProcessing
+                              ? isDarkMode
+                                ? 'bg-blue-950/80'
+                                : 'bg-blue-50'
+                              : isDarkMode
+                              ? 'bg-emerald-950/80'
+                              : 'bg-emerald-50'
+                          }`}
+                        >
+                          <Ionicons
+                            name={
+                              order.isCancelPending
+                                ? 'hourglass-outline'
+                                : order.status === 'CANCELLED'
+                                ? 'close-circle'
+                                : isProcessing
+                                ? 'sync'
+                                : 'checkmark-circle'
+                            }
+                            size={11}
+                            color={statusAccentColor}
+                          />
+                          <Text
+                            numberOfLines={1}
+                            className={`text-[10.5px] font-black ${
+                              order.isCancelPending
+                                ? isDarkMode
+                                  ? 'text-amber-400'
+                                  : 'text-amber-700'
+                                : order.status === 'CANCELLED'
+                                ? isDarkMode
+                                  ? 'text-rose-400'
+                                  : 'text-rose-700'
+                                : isProcessing
+                                ? isDarkMode
+                                  ? 'text-blue-400'
+                                  : 'text-blue-700'
+                                : isDarkMode
+                                ? 'text-emerald-400'
+                                : 'text-emerald-700'
+                            }`}
+                          >
+                            {isBangla ? order.statusTextBn : order.statusTextEn}
+                          </Text>
+                        </View>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={14}
+                          color={isDarkMode ? '#64748B' : '#94A3B8'}
+                        />
+                      </View>
+                    </View>
+
+                    {/* Second Row: Thumbnail Image (left) + Items & Date (right) */}
+                    <View className="flex-row items-center gap-3 mt-2.5">
                       <View
-                        className={`w-11 h-11 rounded-2xl items-center justify-center overflow-hidden relative ${
-                          isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
+                        className={`w-11 h-11 rounded-xl items-center justify-center overflow-hidden shrink-0 ${
+                          isDarkMode ? 'bg-slate-800' : 'bg-slate-200/70'
                         }`}
                       >
                         {Boolean(firstProductImage) ? (
@@ -635,108 +786,54 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                           <Ionicons name="bag-handle-outline" size={18} color="#F59E0B" />
                         )}
                       </View>
-                      <View className="flex-1">
-                        <View className="flex-row items-center gap-2">
-                          <Text
-                            numberOfLines={1}
-                            className={`text-sm font-black tracking-tight ${
-                              isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                            }`}
-                          >
-                            #{order.orderNumber}
-                          </Text>
+
+                      <View className="flex-1 min-w-0">
+                        <View className="flex-row items-center flex-wrap gap-2">
                           <View
                             className={`px-2 py-0.5 rounded-md ${
-                              isDarkMode ? 'bg-slate-700/80' : 'bg-slate-200/70'
+                              isDarkMode ? 'bg-slate-700/80' : 'bg-slate-200/80'
                             }`}
                           >
                             <Text
-                              className={`text-[10px] font-bold ${
-                                isDarkMode ? 'text-slate-300' : 'text-slate-600'
+                              className={`text-[10.5px] font-extrabold ${
+                                isDarkMode ? 'text-slate-200' : 'text-slate-700'
                               }`}
                             >
                               {totalQty} {isBangla ? 'টি পণ্য' : totalQty > 1 ? 'items' : 'item'}
                             </Text>
                           </View>
+
+                          <View className="flex-row items-center gap-1">
+                            <Ionicons
+                              name="calendar-outline"
+                              size={11}
+                              color={isDarkMode ? '#94A3B8' : '#64748B'}
+                            />
+                            <Text
+                              numberOfLines={1}
+                              className={`text-[11px] font-semibold ${
+                                isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                              }`}
+                            >
+                              {order.date}
+                            </Text>
+                          </View>
                         </View>
-                        <View className="flex-row items-center gap-1 mt-0.5">
-                          <Ionicons
-                            name="calendar-outline"
-                            size={11}
-                            color={isDarkMode ? '#94A3B8' : '#64748B'}
-                          />
+
+                        {order.items[0]?.name ? (
                           <Text
-                            className={`text-[11px] font-semibold ${
-                              isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                            numberOfLines={1}
+                            className={`text-xs font-bold mt-1 ${
+                              isDarkMode ? 'text-slate-300' : 'text-slate-700'
                             }`}
                           >
-                            {order.date}
+                            {isBangla && order.items[0].nameBn ? order.items[0].nameBn : order.items[0].name}
+                            {order.items.length > 1
+                              ? ` +${order.items.length - 1} ${isBangla ? 'আরো' : 'more'}`
+                              : ''}
                           </Text>
-                        </View>
+                        ) : null}
                       </View>
-                    </View>
-
-                    {/* STATUS BADGE + CHEVRON */}
-                    <View className="flex-row items-center gap-1.5">
-                      <View
-                        className={`px-2.5 py-1 rounded-full flex-row items-center gap-1 ${
-                          order.isCancelPending
-                            ? isDarkMode
-                              ? 'bg-amber-950/90 '
-                              : 'bg-amber-50 '
-                            : order.status === 'CANCELLED'
-                            ? isDarkMode
-                              ? 'bg-rose-950/80 '
-                              : 'bg-rose-50 '
-                            : isProcessing
-                            ? isDarkMode
-                              ? 'bg-blue-950/80 '
-                              : 'bg-blue-50 '
-                            : isDarkMode
-                            ? 'bg-emerald-950/80 '
-                            : 'bg-emerald-50 '
-                        }`}
-                      >
-                        <Ionicons
-                          name={
-                            order.isCancelPending
-                              ? 'hourglass-outline'
-                              : order.status === 'CANCELLED'
-                              ? 'close-circle'
-                              : isProcessing
-                              ? 'sync'
-                              : 'checkmark-circle'
-                          }
-                          size={12}
-                          color={statusAccentColor}
-                        />
-                        <Text
-                          className={`text-[11px] font-black ${
-                            order.isCancelPending
-                              ? isDarkMode
-                                ? 'text-amber-400'
-                                : 'text-amber-700'
-                              : order.status === 'CANCELLED'
-                              ? isDarkMode
-                                ? 'text-rose-400'
-                                : 'text-rose-700'
-                              : isProcessing
-                              ? isDarkMode
-                                ? 'text-blue-400'
-                                : 'text-blue-700'
-                              : isDarkMode
-                              ? 'text-emerald-400'
-                              : 'text-emerald-700'
-                          }`}
-                        >
-                          {isBangla ? order.statusTextBn : order.statusTextEn}
-                        </Text>
-                      </View>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={15}
-                        color={isDarkMode ? '#64748B' : '#94A3B8'}
-                      />
                     </View>
                   </TouchableOpacity>
 
@@ -803,7 +900,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                                   isDarkMode ? 'text-slate-400' : 'text-slate-500'
                                 }`}
                               >
-                                ৳{prod.price} × {prod.quantity}
+                                ৳{formatAmount(prod.price)} × {prod.quantity}
                               </Text>
                             </View>
 
@@ -813,7 +910,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                                 isDarkMode ? 'text-slate-100' : 'text-slate-900'
                               }`}
                             >
-                              ৳{prod.price * prod.quantity}
+                              ৳{formatAmount(prod.price * prod.quantity)}
                             </Text>
                           </View>
                         ))}
@@ -863,7 +960,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                               {isBangla ? 'মোট বিল:' : 'Total:'}
                             </Text>
                             <Text className="text-sm font-black text-amber-500">
-                              ৳{order.totalAmount}
+                              ৳{formatAmount(order.totalAmount)}
                             </Text>
                           </View>
                         </View>
@@ -1244,11 +1341,11 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                         {item.name}
                       </Text>
                       <Text className="text-[10px] text-slate-400">
-                        {item.quantity} x ৳{item.unitPrice}
+                        {item.quantity} x ৳{formatAmount(item.unitPrice)}
                       </Text>
                     </View>
                     <Text className={`text-xs font-black font-mono ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                      ৳{item.amount}
+                      ৳{formatAmount(item.amount)}
                     </Text>
                   </View>
                 ))}
@@ -1259,13 +1356,13 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                 <View className="flex-row justify-between">
                   <Text className="text-xs text-slate-400">{isBangla ? 'সাব-টোটাল' : 'Subtotal'}</Text>
                   <Text className={`text-xs font-mono font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
-                    ৳{selectedInvoice?.pricing?.subTotal || 0}
+                    ৳{formatAmount(selectedInvoice?.pricing?.subTotal || 0)}
                   </Text>
                 </View>
                 <View className="flex-row justify-between">
                   <Text className="text-xs text-slate-400">{isBangla ? 'ডেলিভারি চার্জ' : 'Delivery Fee'}</Text>
                   <Text className={`text-xs font-mono font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
-                    ৳{selectedInvoice?.pricing?.deliveryCharge || 0}
+                    ৳{formatAmount(selectedInvoice?.pricing?.deliveryCharge || 0)}
                   </Text>
                 </View>
                 <View className="h-[1px] bg-slate-200 dark:bg-slate-800 my-1" />
@@ -1274,7 +1371,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                     {isBangla ? 'সর্বমোট' : 'Grand Total'}
                   </Text>
                   <Text className="text-base font-black font-mono text-emerald-600 dark:text-emerald-400">
-                    ৳{selectedInvoice?.pricing?.grandTotal || 0}
+                    ৳{formatAmount(selectedInvoice?.pricing?.grandTotal || 0)}
                   </Text>
                 </View>
               </View>

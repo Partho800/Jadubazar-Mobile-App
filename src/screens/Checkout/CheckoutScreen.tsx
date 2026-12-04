@@ -31,6 +31,7 @@ import { useInitiatePaymentMutation, usePaymentCallbackMutation } from '../../ap
 import { PaymentGatewayModal } from '../../components/Checkout/PaymentGatewayModal';
 import { resolveImageUrl } from '../../api/config';
 import { foodData } from '../../data/productsData';
+import { formatAmount } from '../../utils/formatPrice';
 
 export const CheckoutScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -219,8 +220,13 @@ export const CheckoutScreen: React.FC = () => {
         image: resolveImageUrl(item.image || (item as any).imageUrl) || '',
       }));
       setCartItems(currentItems);
-      setSelectedItemIds(currentItems.map((i) => i.id));
-    }, [])
+      const passedIds = route?.params?.selectedItemIds;
+      if (Array.isArray(passedIds)) {
+        setSelectedItemIds(currentItems.map((i) => i.id).filter((id) => passedIds.includes(id)));
+      } else {
+        setSelectedItemIds(currentItems.map((i) => i.id));
+      }
+    }, [route?.params?.selectedItemIds])
   );
 
   useEffect(() => {
@@ -308,11 +314,31 @@ export const CheckoutScreen: React.FC = () => {
     });
   }, [route?.params, selectedItems]);
 
+  // Service orders detection (100% advance online payment required, no COD)
+  const isServiceOrder = useMemo(() => {
+    return (
+      activeCategory === 'services' ||
+      selectedItems.some((i: any) => {
+        const cat = String(i.category || '').toLowerCase();
+        const idStr = String(i.id || '').toLowerCase();
+        return (
+          cat === 'services' ||
+          cat.includes('service') ||
+          idStr.startsWith('srv-') ||
+          idStr.startsWith('emerg_') ||
+          idStr.startsWith('plan_')
+        );
+      })
+    );
+  }, [activeCategory, selectedItems]);
+
+  const isCodDisabled = isPreOrder || isServiceOrder;
+
   useEffect(() => {
-    if (isPreOrder && paymentMethod === 'cod') {
+    if (isCodDisabled && paymentMethod === 'cod') {
       setPaymentMethod('bkash');
     }
-  }, [isPreOrder, paymentMethod]);
+  }, [isCodDisabled, paymentMethod]);
 
   const isFoodOrder = useMemo(() => {
     return (
@@ -442,8 +468,8 @@ export const CheckoutScreen: React.FC = () => {
       Alert.alert(
         isBangla ? 'প্রোমো প্রয়োগ সফল!' : 'Promo Applied!',
         isBangla
-          ? `${res?.message || `ছাড় (৳${discount}) আপনার বিলে যুক্ত করা হয়েছে।`}`
-          : `${res?.message || `Discount (৳${discount}) applied to your order.`}`
+          ? `${res?.message || `ছাড় (৳${formatAmount(discount)}) আপনার বিলে যুক্ত করা হয়েছে।`}`
+          : `${res?.message || `Discount (৳${formatAmount(discount)}) applied to your order.`}`
       );
       return;
     } catch (err: any) {
@@ -454,7 +480,7 @@ export const CheckoutScreen: React.FC = () => {
         setAppliedCouponCode(code);
         Alert.alert(
           isBangla ? 'প্রোমো প্রয়োগ সফল!' : 'Promo Applied!',
-          isBangla ? `২০% ছাড় (৳${discount}) আপনার বিলে যুক্ত করা হয়েছে।` : `20% discount (৳${discount}) applied to your order.`
+          isBangla ? `২০% ছাড় (৳${formatAmount(discount)}) আপনার বিলে যুক্ত করা হয়েছে।` : `20% discount (৳${formatAmount(discount)}) applied to your order.`
         );
       } else {
         Alert.alert(
@@ -623,6 +649,9 @@ export const CheckoutScreen: React.FC = () => {
 
     const orderPayload = {
       orderId: newOrderId,
+      singleOrder: true,
+      combineOrder: true,
+      splitByVertical: false,
       items: mappedItems,
       customer: {
         name: finalCustomerName,
@@ -639,12 +668,16 @@ export const CheckoutScreen: React.FC = () => {
       prescriptionImage: isPharmacyOrder && prescriptionUri ? prescriptionUri : undefined,
     };
 
-    // 1. If Cash on Delivery (COD), place order directly (blocked for Pre-Order)
+    // 1. If Cash on Delivery (COD), place order directly (blocked for Pre-Order & Services)
     if (paymentMethod === 'cod') {
-      if (isPreOrder) {
+      if (isCodDisabled) {
         Alert.alert(
           isBangla ? 'অ্যাডভান্স পেমেন্ট প্রযোজ্য' : 'Full Advance Payment Required',
-          isBangla
+          isServiceOrder
+            ? isBangla
+              ? 'সার্ভিস বুকিংয়ের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। অনুগ্রহ করে অনলাইন পেমেন্ট নির্বাচন করুন।'
+              : 'Cash on Delivery is not available for Service bookings. Please pay online in advance.'
+            : isBangla
             ? 'প্রি-অর্ডার আইটেমের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। অনুগ্রহ করে অনলাইন পেমেন্ট নির্বাচন করুন।'
             : 'Cash on Delivery is not available for Pre-Order items. Please pay 100% in advance.'
         );
@@ -757,6 +790,9 @@ export const CheckoutScreen: React.FC = () => {
     try {
       const serverRes = await createOrderMutation({
         orderId: fallbackOrderId,
+        singleOrder: true,
+        combineOrder: true,
+        splitByVertical: false,
         items: mappedItems,
         customer: {
           name: finalCustomerName,
@@ -1671,7 +1707,7 @@ export const CheckoutScreen: React.FC = () => {
             </Text>
           </View>
 
-          {isPreOrder && (
+          {isCodDisabled && (
             <View
               style={{
                 backgroundColor: isDarkMode ? '#1E1B4B' : '#F5F3FF',
@@ -1686,7 +1722,11 @@ export const CheckoutScreen: React.FC = () => {
                   isDarkMode ? 'text-purple-200' : 'text-purple-900'
                 }`}
               >
-                {isBangla
+                {isServiceOrder
+                  ? isBangla
+                    ? 'সার্ভিস বুকিংয়ের জন্য অনলাইন অ্যাডভান্স পেমেন্ট প্রযোজ্য। ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়।'
+                    : 'Service bookings require advance online payment. Cash on Delivery (COD) is not available.'
+                  : isBangla
                   ? 'প্রি-অর্ডার আইটেমের জন্য ১০০% ফুল অ্যাডভান্স পেমেন্ট প্রযোজ্য। ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়।'
                   : 'Pre-Order requires 100% full advance payment. Cash on Delivery (COD) is not available.'}
               </Text>
@@ -1700,7 +1740,7 @@ export const CheckoutScreen: React.FC = () => {
               { id: 'nagad', title: 'Nagad Wallet', sub: 'Pay instantly via mobile wallet' },
               { id: 'card', title: 'Credit / Debit Card', sub: 'Visa, Mastercard, AMEX' },
             ]
-              .filter((pm) => !(isPreOrder && pm.id === 'cod'))
+              .filter((pm) => !(isCodDisabled && pm.id === 'cod'))
               .map((pm) => {
               const isSelected = paymentMethod === pm.id;
               return (
@@ -1784,142 +1824,14 @@ export const CheckoutScreen: React.FC = () => {
           />
         </View>
 
-        {/* SECTION 5: ORDER SUMMARY CARD */}
+        {/* SECTION 5: PROMO, PRICING & PLACE ORDER CARD */}
         <View
           className={`p-4 rounded-3xl mb-4 ${
             isDarkMode ? 'bg-slate-900' : 'bg-white'
           }`}
         >
-          {/* Header Row: Title & Select All */}
-          <View
-            className={`flex-row items-center justify-between pb-3 border-b ${
-              isDarkMode ? 'border-slate-800' : 'border-slate-100'
-            }`}
-          >
-            <View className="flex-row items-center gap-1.5">
-              <Ionicons name="bag-check-outline" size={18} color="#64748B" />
-              <Text className="text-xs font-black uppercase tracking-wider text-slate-400">
-                ORDER SUMMARY
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleToggleSelectAll}
-              className="flex-row items-center gap-1"
-            >
-              <Ionicons
-                name={selectedItemIds.length === cartItems.length ? 'checkmark-circle' : 'ellipse-outline'}
-                size={18}
-                color={selectedItemIds.length === cartItems.length ? activeCategoryColor : '#94A3B8'}
-              />
-              <Text
-                className={`text-xs font-extrabold ${
-                  isDarkMode ? 'text-slate-300' : 'text-slate-700'
-                }`}
-              >
-                Select All ({selectedItemIds.length}/{cartItems.length})
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Cart Item Row List */}
-          <View className="gap-2.5 my-3">
-            {cartItems.map((item) => {
-              const isSelected = selectedItemIds.includes(item.id);
-              return (
-                <View
-                  key={item.id}
-                  style={
-                    isSelected
-                      ? {
-                          borderColor: activeCategoryColor,
-                          backgroundColor: activeCategoryColor + '10',
-                        }
-                      : undefined
-                  }
-                  className={`flex-row items-center p-2.5 rounded-2xl border ${
-                    isSelected
-                      ? ''
-                      : isDarkMode
-                      ? 'bg-slate-950 border-slate-800'
-                      : 'bg-white border-slate-200'
-                  }`}
-                >
-                  <TouchableOpacity
-                    onPress={() => handleToggleItemSelect(item.id)}
-                    className="mr-2"
-                  >
-                    <Ionicons
-                      name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={20}
-                      color={isSelected ? activeCategoryColor : '#CBD5E1'}
-                    />
-                  </TouchableOpacity>
-
-                  <View className={`w-12 h-12 rounded-xl overflow-hidden items-center justify-center border ${
-                    isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
-                  }`}>
-                    {item.image ? (
-                      <Image
-                        source={{ uri: resolveImageUrl(item.image) }}
-                        style={{ width: 48, height: 48 }}
-                        resizeMode="cover"
-                      />
-                    ) : (
-                      <Ionicons
-                        name="bag-handle-outline"
-                        size={22}
-                        color={isDarkMode ? '#64748B' : '#94A3B8'}
-                      />
-                    )}
-                  </View>
-
-                  <View className="flex-1 px-2.5">
-                    <Text
-                      numberOfLines={1}
-                      className={`text-xs sm:text-sm font-extrabold ${
-                        isDarkMode ? 'text-slate-100' : 'text-slate-900'
-                      }`}
-                    >
-                      {item.name}
-                    </Text>
-                    <View className="flex-row items-center gap-1.5 mt-0.5">
-                      <Text className="text-[11px] font-bold text-slate-400">
-                        x{item.quantity}
-                      </Text>
-                      <View
-                        style={{ backgroundColor: activeCategoryColor + '20' }}
-                        className="px-1.5 py-0.5 rounded"
-                      >
-                        <Text
-                          style={{ color: activeCategoryColor }}
-                          className="text-[9px] font-black uppercase"
-                        >
-                          {activeCategory.toUpperCase()}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <Text
-                    className={`text-sm font-black ${
-                      isDarkMode ? 'text-slate-50' : 'text-slate-900'
-                    }`}
-                  >
-                    ৳{item.price * item.quantity}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-
           {/* Promo / Coupon Input Section */}
-          <View
-            className={`pt-3 border-t mt-1.5 ${
-              isDarkMode ? 'border-slate-800' : 'border-slate-100'
-            }`}
-          >
+          <View>
             <View className="flex-row items-center justify-between gap-1.5 mb-2">
               <View className="flex-row items-center gap-1.5">
                 <Ionicons name="pricetag-outline" size={16} color={activeCategoryColor} />
@@ -1934,7 +1846,7 @@ export const CheckoutScreen: React.FC = () => {
                 <View className="bg-emerald-500/20 px-2.5 py-0.5 rounded-full flex-row items-center gap-1">
                   <Ionicons name="checkmark-circle" size={12} color="#10B981" />
                   <Text className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
-                    {isBangla ? 'প্রযুক্ত হয়েছে' : 'APPLIED'} (-৳{appliedDiscount})
+                    {isBangla ? 'প্রযুক্ত হয়েছে' : 'APPLIED'} (-৳{formatAmount(appliedDiscount)})
                   </Text>
                 </View>
               )}
@@ -2011,7 +1923,7 @@ export const CheckoutScreen: React.FC = () => {
                   isDarkMode ? 'text-slate-100' : 'text-slate-900'
                 }`}
               >
-                ৳{subtotal}
+                ৳{formatAmount(subtotal)}
               </Text>
             </View>
 
@@ -2028,7 +1940,7 @@ export const CheckoutScreen: React.FC = () => {
                   isDarkMode ? 'text-slate-100' : 'text-slate-900'
                 }`}
               >
-                ৳{deliveryCharge}
+                ৳{formatAmount(deliveryCharge)}
               </Text>
             </View>
 
@@ -2044,7 +1956,7 @@ export const CheckoutScreen: React.FC = () => {
                   style={{ color: activeCategoryColor }}
                   className="text-sm font-extrabold"
                 >
-                  -৳{appliedDiscount}
+                  -৳{formatAmount(appliedDiscount)}
                 </Text>
               </View>
             )}
@@ -2067,7 +1979,7 @@ export const CheckoutScreen: React.FC = () => {
                 style={{ color: activeCategoryColor }}
                 className="text-xl font-black"
               >
-                ৳{grandTotal}
+                ৳{formatAmount(grandTotal)}
               </Text>
             </View>
           </View>
@@ -2123,8 +2035,8 @@ export const CheckoutScreen: React.FC = () => {
               }`}
             >
               {isBangla
-                ? `আপনার মোট বিল ৳${grandTotal}। দ্রুত ডেলিভারির জন্য প্রসেসিং করা হচ্ছে।`
-                : `Your order total total is ৳${grandTotal}. Thank you for shopping with Jadubazar!`}
+                ? `আপনার মোট বিল ৳${formatAmount(grandTotal)}। দ্রুত ডেলিভারির জন্য প্রসেসিং করা হচ্ছে।`
+                : `Your order total total is ৳${formatAmount(grandTotal)}. Thank you for shopping with Jadubazar!`}
             </Text>
 
             <TouchableOpacity

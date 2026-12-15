@@ -28,7 +28,7 @@ import { startGlobalSupportCall } from '../../components/common/SupportChatFloat
 import { requestMicrophonePermission } from '../../utils/permissionHelper';
 import { reviewService, formatReviewDate } from '../../api/services/review.service';
 import { DefaultUserAvatar } from '../../components/common/DefaultUserAvatar';
-import { resolveImageUrl } from '../../api/config';
+import { API_BASE_URL, resolveImageUrl } from '../../api/config';
 import { storage } from '../../storage/storage';
 import { authService } from '../../api/services/auth.service';
 import { addressService } from '../../api/services/address.service';
@@ -1699,12 +1699,16 @@ export const ProfileScreen: React.FC = () => {
                   <TouchableOpacity
                     activeOpacity={0.85}
                     onPress={() => {
-                      Linking.openURL('https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer').catch(() => {
+                      const apiBase = API_BASE_URL.endsWith('/api/ecommerce')
+                        ? API_BASE_URL
+                        : `${API_BASE_URL}/api/ecommerce`;
+                      const privacyPolicyUrl = `${apiBase}/legal/policies?app=customer`;
+                      Linking.openURL(privacyPolicyUrl).catch(() => {
                         Alert.alert(
                           isBangla ? 'প্রাইভেসি পলিসি' : 'Privacy Policy',
                           isBangla
-                            ? 'বিস্তারিত জানতে ভিজিট করুন: https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer'
-                            : 'Visit https://jaduerp.aamardokan.online/api/ecommerce/legal/policies?app=customer to view our Privacy Policy.'
+                            ? `বিস্তারিত জানতে ভিজিট করুন: ${privacyPolicyUrl}`
+                            : `Visit ${privacyPolicyUrl} to view our Privacy Policy.`
                         );
                       });
                     }}

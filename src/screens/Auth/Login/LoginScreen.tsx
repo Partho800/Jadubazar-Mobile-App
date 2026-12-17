@@ -14,6 +14,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../../context/ThemeContext';
 import { useUser } from '../../../context/UserContext';
+import { useCategory } from '../../../context/CategoryContext';
+import { apiRequest } from '../../../api/client';
+import { API_ENDPOINTS } from '../../../api/endpoints';
 import { AppText as Text } from '../../../components/common/AppText';
 import { GoogleIcon } from '../../../components/common/GoogleIcon';
 import { useGoogleSignIn } from '../useGoogleSignIn';
@@ -31,8 +34,31 @@ import { setHideSupportFloatingButton } from '../../../components/common/Support
 export const LoginScreen: React.FC = () => {
   const { isDarkMode } = useTheme();
   const { loginUser } = useUser();
+  const { applyPostLoginLanding, refreshStorefrontNavigation } = useCategory();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+
+  const navigateAfterAuth = useCallback(
+    async (postLoginLanding?: { vertical?: string; route?: string } | null) => {
+      const applied = applyPostLoginLanding(postLoginLanding);
+      if (!applied) {
+        try {
+          const landingRes = await apiRequest<any>(
+            `${API_ENDPOINTS.STOREFRONT.LANDING}?platform=mobile`,
+            { method: 'GET' }
+          );
+          applyPostLoginLanding(landingRes);
+        } catch {
+          // Keep current/default vertical if landing endpoint fails
+        }
+      }
+      refreshStorefrontNavigation();
+      navigation.navigate('MainTabs', {
+        screen: 'HomeTab',
+      });
+    },
+    [applyPostLoginLanding, refreshStorefrontNavigation, navigation]
+  );
 
   // Hide the global support chat floating button while on Login/Register screen
   useFocusEffect(
@@ -101,6 +127,7 @@ export const LoginScreen: React.FC = () => {
     try {
       let authToken: string | null = null;
       let userData: any = null;
+      let postLoginLanding: any = null;
 
       // 1. Direct Central Google Auth Endpoint (POST /api/ecommerce/auth/google)
       try {
@@ -116,6 +143,7 @@ export const LoginScreen: React.FC = () => {
         if (googleRes?.token) {
           authToken = googleRes.token;
           userData = googleRes.client || googleRes.user || googleRes.data;
+          postLoginLanding = googleRes.postLoginLanding;
         }
       } catch (googleApiErr: any) {
         // If /auth/google is not yet active or returns error, fallback gracefully to standard auth
@@ -132,6 +160,7 @@ export const LoginScreen: React.FC = () => {
           if (loginRes?.token) {
             authToken = loginRes.token;
             userData = loginRes.user || loginRes.client || loginRes.data;
+            postLoginLanding = loginRes.postLoginLanding;
           }
         } catch (loginErr: any) {
           // If not registered yet, proceed to registration below
@@ -150,6 +179,7 @@ export const LoginScreen: React.FC = () => {
           if (regRes?.token) {
             authToken = regRes.token;
             userData = regRes.user || regRes.client || regRes.data;
+            postLoginLanding = regRes.postLoginLanding;
           }
         } catch (regErr: any) {
           const errMsg = regErr?.data?.message || regErr?.data?.error || regErr?.message || '';
@@ -179,9 +209,7 @@ export const LoginScreen: React.FC = () => {
       await storage.setItem('auth_user', JSON.stringify(userProfile));
       loginUser(userProfile);
 
-      navigation.navigate('MainTabs', {
-        screen: 'HomeTab',
-      });
+      await navigateAfterAuth(postLoginLanding);
     } catch (err: any) {
       const msg = err?.message || 'Failed to authenticate with Google API.';
       setErrorMessage(msg);
@@ -277,9 +305,7 @@ export const LoginScreen: React.FC = () => {
 
       loginUser(formattedUser, res.token);
 
-      navigation.navigate('MainTabs', {
-        screen: 'HomeTab',
-      });
+      await navigateAfterAuth(res.postLoginLanding);
     } catch (err: any) {
       console.error('Login Error:', err);
       const rawMsg = err?.data?.message || err?.message || '';
@@ -396,6 +422,7 @@ export const LoginScreen: React.FC = () => {
 
       let token = otpRes?.token;
       let regUser = otpRes?.user || otpRes?.client;
+      let regLanding = otpRes?.postLoginLanding;
 
       // Step B: Sync / Register customer with backend ERP
       try {
@@ -408,6 +435,9 @@ export const LoginScreen: React.FC = () => {
         if (regRes?.token) token = regRes.token;
         if (regRes?.user || regRes?.data?.user || regRes?.client) {
           regUser = regRes.user || regRes.data?.user || regRes.client;
+        }
+        if (regRes?.postLoginLanding) {
+          regLanding = regRes.postLoginLanding;
         }
       } catch (regErr) {
         console.log('[Auth] Register sync note:', regErr);
@@ -444,9 +474,7 @@ export const LoginScreen: React.FC = () => {
           {
             text: 'Start Shopping',
             onPress: () => {
-              navigation.navigate('MainTabs', {
-                screen: 'HomeTab',
-              });
+              navigateAfterAuth(regLanding);
             },
           },
         ]

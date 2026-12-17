@@ -5,11 +5,13 @@ import {
   TouchableOpacity,
   StyleSheet,
   Animated,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
+import { rootNavigate } from '../../navigation/navigationRef';
 import { AppText as Text } from '../common/AppText';
 
 export const STICKY_CATEGORY_BAR_HEIGHT = 50;
@@ -66,13 +68,64 @@ export const EcommerceStickyCategoryBar: React.FC<EcommerceStickyCategoryBarProp
 }) => {
   const { theme, isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
-  const { activeCategory, setActiveCategory } = useCategory();
+  const { activeCategory, setActiveCategory, subHeaderTabs } = useCategory();
 
-  const handlePress = (catId: string) => {
+  const iconMetaById: Record<string, { iconName: string; defaultColor: string }> = {
+    ecommerce: { iconName: 'bag-handle-outline', defaultColor: '#2563EB' },
+    grocery: { iconName: 'cart-outline', defaultColor: '#059669' },
+    food: { iconName: 'restaurant-outline', defaultColor: '#FF6B00' },
+    pharmacy: { iconName: 'medical-outline', defaultColor: '#009689' },
+    services: { iconName: 'construct-outline', defaultColor: '#432DD7' },
+    offers: { iconName: 'pricetag-outline', defaultColor: '#E11D48' },
+  };
+
+  const renderedCategories =
+    subHeaderTabs.length > 0
+      ? subHeaderTabs.map((tab) => {
+          const meta = iconMetaById[tab.id] || {
+            iconName: 'grid-outline',
+            defaultColor: '#2563EB',
+          };
+          const color = tab.color || meta.defaultColor;
+          return {
+            id: tab.id,
+            labelEn: tab.label || tab.id,
+            labelBn: tab.labelBn || tab.label || tab.id,
+            iconName: meta.iconName,
+            iconColor: color,
+            activeBg: color,
+            isComingSoon: Boolean(tab.isComingSoon),
+            comingSoonMessage: tab.comingSoonMessage,
+            comingSoonMessageBn: tab.comingSoonMessageBn,
+          };
+        })
+      : VERTICAL_CATEGORIES.map((c) => ({
+          ...c,
+          isComingSoon: false,
+          comingSoonMessage: '',
+          comingSoonMessageBn: '',
+        }));
+
+  const handlePress = (cat: (typeof renderedCategories)[number]) => {
+    if (cat.isComingSoon) {
+      Alert.alert(
+        isBangla ? cat.labelBn : cat.labelEn,
+        isBangla
+          ? cat.comingSoonMessageBn || 'শীঘ্রই আসছে!'
+          : cat.comingSoonMessage || 'Coming soon!'
+      );
+      return;
+    }
+
+    if (cat.id === 'offers') {
+      rootNavigate('OffersTab');
+      return;
+    }
+
     if (onSelectCategory) {
-      onSelectCategory(catId);
+      onSelectCategory(cat.id);
     } else {
-      setActiveCategory(catId);
+      setActiveCategory(cat.id);
     }
   };
 
@@ -93,13 +146,13 @@ export const EcommerceStickyCategoryBar: React.FC<EcommerceStickyCategoryBarProp
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {VERTICAL_CATEGORIES.map((cat) => {
+        {renderedCategories.map((cat) => {
           const isActive = activeCategory === cat.id;
           return (
             <TouchableOpacity
               key={cat.id}
               activeOpacity={0.78}
-              onPress={() => handlePress(cat.id)}
+              onPress={() => handlePress(cat)}
               style={[
                 styles.pill,
                 {

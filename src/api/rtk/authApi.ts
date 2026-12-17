@@ -30,6 +30,18 @@ export interface GoogleAuthRequest {
   idToken?: string;
 }
 
+export interface PostLoginLanding {
+  platform?: string;
+  vertical?: string;
+  route?: string;
+  order?: number;
+  matchedRuleId?: string | null;
+  matchedRuleName?: string | null;
+  reason?: string;
+  userType?: string;
+  platforms?: Record<string, any>;
+}
+
 export interface AuthResponse {
   success: boolean;
   token?: string;
@@ -37,6 +49,7 @@ export interface AuthResponse {
   data?: any;
   customer?: any;
   client?: any;
+  postLoginLanding?: PostLoginLanding;
   message?: string;
   error?: string;
 }
@@ -60,6 +73,7 @@ export const authApi = baseApi.injectEndpoints({
           email: isEmail ? rawIdentifier : undefined,
           phone: !isEmail ? rawIdentifier : undefined,
           password: credentials.password,
+          platform: 'mobile',
         };
         return {
           url: API_ENDPOINTS.AUTH.LOGIN,
@@ -95,7 +109,7 @@ export const authApi = baseApi.injectEndpoints({
       query: (data) => ({
         url: API_ENDPOINTS.AUTH.REGISTER,
         method: 'POST',
-        body: data,
+        body: { ...data, platform: 'mobile' },
       }),
       transformResponse: (response: any) => {
         const token = response?.token || response?.data?.token;
@@ -125,7 +139,7 @@ export const authApi = baseApi.injectEndpoints({
       query: (payload) => ({
         url: API_ENDPOINTS.AUTH.GOOGLE,
         method: 'POST',
-        body: payload,
+        body: { ...payload, platform: 'mobile' },
       }),
       transformResponse: (response: any) => {
         const token = response?.token || response?.data?.token;
@@ -154,7 +168,7 @@ export const authApi = baseApi.injectEndpoints({
 
     getMe: builder.query<any, void>({
       query: () => ({
-        url: API_ENDPOINTS.AUTH.ME,
+        url: `${API_ENDPOINTS.AUTH.ME}?platform=mobile`,
         method: 'GET',
       }),
       providesTags: ['User'],
@@ -278,7 +292,7 @@ export const authApi = baseApi.injectEndpoints({
       query: ({ phone, otp, name }) => ({
         url: API_ENDPOINTS.AUTH.OTP_VERIFY,
         method: 'POST',
-        body: { phone: phone.trim(), otp: otp.trim(), name: name?.trim() },
+        body: { phone: phone.trim(), otp: otp.trim(), name: name?.trim(), platform: 'mobile' },
       }),
       transformResponse: (response: any) => {
         if (response?.success === false || response?.status === 'error' || response?.error) {
@@ -291,6 +305,7 @@ export const authApi = baseApi.injectEndpoints({
           token,
           user: response?.client || response?.user || response?.data?.user,
           customer: response?.client || response?.user,
+          postLoginLanding: response?.postLoginLanding,
           message: response?.message,
         };
       },

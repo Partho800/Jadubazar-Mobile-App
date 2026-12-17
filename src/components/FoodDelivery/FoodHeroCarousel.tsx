@@ -7,7 +7,18 @@ import {
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
+import { apiRequest } from '../../api/client';
+import { API_ENDPOINTS } from '../../api/endpoints';
 import { resolveImageUrl } from '../../api/config';
+
+interface HeroImageApiResponse {
+  success?: boolean;
+  vertical?: string;
+  enabled?: boolean;
+  active?: boolean;
+  image?: string | null;
+  images?: string[];
+}
 
 interface FoodHeroCarouselProps {
   heroData?: any;
@@ -16,15 +27,54 @@ interface FoodHeroCarouselProps {
 export const FoodHeroCarousel: React.FC<FoodHeroCarouselProps> = ({ heroData }) => {
   const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
+  const [heroApiData, setHeroApiData] = useState<HeroImageApiResponse | null>(null);
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
   const scrollRef = useRef<any>(null);
   const autoScrollTimer = useRef<any>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    apiRequest<HeroImageApiResponse>(API_ENDPOINTS.MOBILE.HERO_IMAGE('food'), {
+      method: 'GET',
+    })
+      .then((res) => {
+        if (isMounted && res?.success) {
+          setHeroApiData(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Responsive width and height for image carousel
   const bannerWidth = Math.min(width - 24, 1200);
   const bannerHeight = width >= 768 ? 320 : width >= 480 ? 220 : 175;
 
-  // Extract strictly the Food Hero Section's image(s) from live API response
+  // Extract strictly the Food Hero Section's image(s) from dedicated mobile hero-image API, with fallback
   const images = useMemo(() => {
+    if (heroApiData?.success) {
+      if (heroApiData.enabled === false || heroApiData.active === false) {
+        return [];
+      }
+      const apiList: string[] = [];
+      if (Array.isArray(heroApiData.images)) {
+        heroApiData.images.forEach((url) => {
+          if (typeof url === 'string' && url.trim().length > 0) {
+            apiList.push(resolveImageUrl(url));
+          }
+        });
+      }
+      if (apiList.length === 0 && typeof heroApiData.image === 'string' && heroApiData.image.trim().length > 0) {
+        apiList.push(resolveImageUrl(heroApiData.image));
+      }
+      const uniqueApi = Array.from(new Set(apiList.filter((u) => u.trim().length > 0 && !failedUrls[u])));
+      if (uniqueApi.length > 0) {
+        return uniqueApi;
+      }
+    }
+
     const list: string[] = [];
     const hero = heroData;
 
@@ -41,8 +91,15 @@ export const FoodHeroCarousel: React.FC<FoodHeroCarouselProps> = ({ heroData }) 
       }
     }
 
-    return Array.from(new Set(list.filter((u) => typeof u === 'string' && u.trim().length > 0)));
-  }, [heroData]);
+    return Array.from(new Set(list.filter((u) => typeof u === 'string' && u.trim().length > 0 && !failedUrls[u])));
+  }, [heroApiData, heroData, failedUrls]);
+
+  useEffect(() => {
+    if (activeIndex >= images.length && images.length > 0) {
+      setActiveIndex(0);
+      scrollRef.current?.scrollTo({ x: 0, animated: false });
+    }
+  }, [images.length, activeIndex]);
 
   // Handle manual scroll pagination
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -101,6 +158,9 @@ export const FoodHeroCarousel: React.FC<FoodHeroCarouselProps> = ({ heroData }) 
                 source={{ uri: imgUri }}
                 style={{ width: bannerWidth, height: bannerHeight }}
                 resizeMode="cover"
+                onError={() => {
+                  setFailedUrls((prev) => (prev[imgUri] ? prev : { ...prev, [imgUri]: true }));
+                }}
               />
             </View>
           ))}

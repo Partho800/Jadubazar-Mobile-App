@@ -37,7 +37,26 @@ export const API_ENDPOINTS = {
 
   // Offers & Promotions
   OFFERS: '/offers',
-  POPUP_BANNER: '/popup-banner',
+  POPUP_BANNER: '/popup',
+
+  // Storefront Navigation & Post-Login Landing
+  STOREFRONT: {
+    LANDING: '/storefront/landing',
+  },
+  NAVIGATION: {
+    LANDING: '/navigation/landing',
+    HEADER: '/navigation/header',
+  },
+  MOBILE: {
+    HERO_IMAGE: (vertical: 'retail' | 'grocery' | 'food' | 'pharmacy' | 'services') =>
+      `/mobile/${vertical}/hero-image`,
+    SECTIONS: (vertical: 'retail' | 'grocery' | 'food' | 'pharmacy' | 'services') =>
+      `/mobile/${vertical}/sections`,
+    SECTION_BANNER: (
+      vertical: 'retail' | 'grocery' | 'food' | 'pharmacy' | 'services',
+      section: string
+    ) => `/mobile/${vertical}/sections/${section}/banner`,
+  },
 
   // Global Unified Search: (GET /api/ecommerce/search)
   SEARCH: {

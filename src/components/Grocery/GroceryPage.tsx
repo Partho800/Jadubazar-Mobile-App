@@ -341,6 +341,7 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
     <View style={styles.container}>
       {/* 1. Grocery Hero Carousel */}
       <EcommerceHeroCarousel
+        vertical="grocery"
         bannerData={groceryHomeData?.banner || groceryHomeData?.settings?.heroBanner}
         homeData={groceryHomeData}
         fallbackBanners={GROCERY_HERO_BANNERS}

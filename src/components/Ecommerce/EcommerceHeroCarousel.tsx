@@ -9,11 +9,23 @@ import {
   NativeScrollEvent,
   StyleSheet,
 } from 'react-native';
+import { apiRequest } from '../../api/client';
+import { API_ENDPOINTS } from '../../api/endpoints';
 import { resolveImageUrl } from '../../api/config';
 import { rootNavigate } from '../../navigation/navigationRef';
 import { useCategory } from '../../context/CategoryContext';
 
+interface HeroImageApiResponse {
+  success?: boolean;
+  vertical?: string;
+  enabled?: boolean;
+  active?: boolean;
+  image?: string | null;
+  images?: string[];
+}
+
 interface EcommerceHeroCarouselProps {
+  vertical?: 'retail' | 'grocery' | 'food' | 'pharmacy' | 'services';
   bannerData?: any;
   homeData?: any;
   fallbackBanners?: string[];
@@ -35,6 +47,7 @@ const DEFAULT_ECOMMERCE_BANNERS = [
 ];
 
 export const EcommerceHeroCarousel: React.FC<EcommerceHeroCarouselProps> = ({
+  vertical,
   bannerData,
   homeData,
   fallbackBanners = DEFAULT_ECOMMERCE_BANNERS,
@@ -43,15 +56,64 @@ export const EcommerceHeroCarousel: React.FC<EcommerceHeroCarouselProps> = ({
   const { width } = useWindowDimensions();
   const { activeCategoryColor } = useCategory();
   const [activeIndex, setActiveIndex] = useState(0);
+  const [heroApiData, setHeroApiData] = useState<HeroImageApiResponse | null>(null);
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
   const scrollRef = useRef<any>(null);
   const autoScrollTimer = useRef<any>(null);
+
+  useEffect(() => {
+    if (!vertical) {
+      setHeroApiData(null);
+      return;
+    }
+    let isMounted = true;
+    apiRequest<HeroImageApiResponse>(API_ENDPOINTS.MOBILE.HERO_IMAGE(vertical), {
+      method: 'GET',
+    })
+      .then((res) => {
+        if (isMounted && res?.success) {
+          setHeroApiData(res);
+        }
+      })
+      .catch(() => {
+        // Fallback silently to bannerData / homeData
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [vertical]);
 
   // Responsive width and height for image carousel matching the screenshot
   const bannerWidth = Math.min(width - 24, 1200);
   const bannerHeight = width >= 768 ? 320 : width >= 480 ? 230 : 190;
 
-  // Extract Hero Section's images from live API response, with graceful fallbacks
+  // Extract Hero Section's images from dedicated mobile hero-image API first, with graceful fallbacks
   const images = useMemo(() => {
+    if (heroApiData?.success) {
+      if (heroApiData.enabled === false || heroApiData.active === false) {
+        return [];
+      }
+      const apiList: string[] = [];
+      if (Array.isArray(heroApiData.images)) {
+        heroApiData.images.forEach((url) => {
+          if (typeof url === 'string' && url.trim().length > 0) {
+            apiList.push(resolveImageUrl(url));
+          }
+        });
+      }
+      if (apiList.length === 0 && typeof heroApiData.image === 'string' && heroApiData.image.trim().length > 0) {
+        apiList.push(resolveImageUrl(heroApiData.image));
+      }
+      const uniqueApi = Array.from(
+        new Set(apiList.filter((u) => u.trim().length > 0 && !failedUrls[u]))
+      );
+      if (uniqueApi.length > 0) {
+        return uniqueApi;
+      }
+      // If all server URLs returned 404 / failed to load, show fallback banners instead of a blank box
+      return fallbackBanners.filter((u) => !failedUrls[u]);
+    }
+
     const list: string[] = [];
     const heroBanner = bannerData || homeData?.banner || homeData?.settings?.heroBanner;
 
@@ -94,8 +156,15 @@ export const EcommerceHeroCarousel: React.FC<EcommerceHeroCarouselProps> = ({
       });
     }
 
-    return uniqueImages;
-  }, [bannerData, homeData, fallbackBanners]);
+    return uniqueImages.filter((u) => !failedUrls[u]);
+  }, [heroApiData, bannerData, homeData, fallbackBanners, failedUrls]);
+
+  useEffect(() => {
+    if (activeIndex >= images.length && images.length > 0) {
+      setActiveIndex(0);
+      scrollRef.current?.scrollTo({ x: 0, animated: false });
+    }
+  }, [images.length, activeIndex]);
 
   // Handle manual scroll pagination
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -167,6 +236,9 @@ export const EcommerceHeroCarousel: React.FC<EcommerceHeroCarouselProps> = ({
                 source={{ uri: imgUri }}
                 style={{ width: bannerWidth, height: bannerHeight }}
                 resizeMode="cover"
+                onError={() => {
+                  setFailedUrls((prev) => (prev[imgUri] ? prev : { ...prev, [imgUri]: true }));
+                }}
               />
             </TouchableOpacity>
           ))}

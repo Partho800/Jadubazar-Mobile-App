@@ -229,6 +229,7 @@ export const PharmacyPage: React.FC<PharmacyPageProps> = ({
     <View style={styles.container}>
       {/* 1. Pharmacy Hero Carousel */}
       <EcommerceHeroCarousel
+        vertical="pharmacy"
         bannerData={pharmacyFeed?.hero || (pharmacyFeed as any)?.banner}
         homeData={pharmacyFeed}
         fallbackBanners={PHARMACY_HERO_BANNERS}

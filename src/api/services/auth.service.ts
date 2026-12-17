@@ -46,6 +46,7 @@ export const authService = {
       email: isEmail ? rawIdentifier : undefined,
       phone: !isEmail ? rawIdentifier : undefined,
       password: credentials.password,
+      platform: 'mobile',
     };
 
     const response = await apiRequest<AuthResponse>(API_ENDPOINTS.AUTH.LOGIN, {
@@ -85,6 +86,7 @@ export const authService = {
     const payload: Record<string, any> = {
       name: data.name.trim(),
       password: data.password,
+      platform: 'mobile',
     };
 
     if (data.email && data.email.trim()) {
@@ -147,7 +149,7 @@ export const authService = {
     if (!token) return null;
 
     try {
-      const response = await apiRequest<any>(API_ENDPOINTS.AUTH.ME, {
+      const response = await apiRequest<any>(`${API_ENDPOINTS.AUTH.ME}?platform=mobile`, {
         method: 'GET',
         requiresAuth: true,
       });

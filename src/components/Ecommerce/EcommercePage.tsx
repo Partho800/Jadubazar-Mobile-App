@@ -325,6 +325,8 @@ import { HomeDecor } from './HomeDecor';
 import { rootNavigate } from '../../navigation/navigationRef';
 import { useCategory } from '../../context/CategoryContext';
 import { EcommerceSkeleton } from '../common/Skeleton';
+import { SectionTopBanner } from '../common/SectionTopBanner';
+import { useVerticalSectionBanners } from '../../hooks/useVerticalSectionBanners';
 
 interface EcommercePageProps {
   onShopCollectionPress?: () => void;
@@ -338,6 +340,7 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
   const { setActiveCategory } = useCategory();
   const { isDarkMode } = useTheme();
   const { t, isBangla } = useLanguage();
+  const { isSectionVisible, getSectionBanner } = useVerticalSectionBanners('retail');
 
   const onShopCollectionPress = () => {
     if (customShopCollection) {
@@ -430,18 +433,32 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
 
   return (
     <View className="flex-1">
-      {/* 1. Ecommerce Hero Carousel (Only Images from API) */}
-      <EcommerceHeroCarousel bannerData={homeData?.banner} homeData={homeData} />
+      {/* 1. Ecommerce Hero Carousel (Dedicated /mobile/retail/hero-image API) */}
+      <EcommerceHeroCarousel vertical="retail" bannerData={homeData?.banner} homeData={homeData} />
 
       {/* 2. Favourite Categories 2-Row Horizontal Carousel (Manual swipe, 2.5 cards visible) */}
-      <FavouriteCategoriesCarousel categories={homeData?.categories} />
+      {isSectionVisible('categories') && (
+        <>
+          <SectionTopBanner banner={getSectionBanner('categories')} vertical="ecommerce" />
+          <FavouriteCategoriesCarousel categories={homeData?.categories} />
+        </>
+      )}
 
-      {/* 3. Recommended for you Section */}
-      <FlashDeal
-        items={homeData?.flashDeals?.items}
-        title="Recommended for you"
-        countdown={homeData?.flashDeals?.countdown}
-      />
+      {/* 3. Recommended for you Section (Flash Deals) */}
+      {isSectionVisible('flash-deals') && (
+        <>
+          <SectionTopBanner
+            banner={getSectionBanner('flash-deals')}
+            vertical="ecommerce"
+            fallbackSubCategory="Deals"
+          />
+          <FlashDeal
+            items={homeData?.flashDeals?.items}
+            title="Recommended for you"
+            countdown={homeData?.flashDeals?.countdown}
+          />
+        </>
+      )}
 
       {/* 4. Weekday Deals Section (Red Banner, Category Tabs, Countdown Timer, Overlapping Cards) */}
       <WeekdayDeals
@@ -457,23 +474,41 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         onPress={onExploreDealsPress}
       />
 
-      {/* 6. Refresh with Himalaya Section */}
-      <ProductDealCarousel
-        title="Refresh with Himalaya"
-        titleBn="হিমালয়ার সাথে ফ্রেশ থাকুন"
-        items={homeData?.beauty}
-        defaultProducts={HIMALAYA_PRODUCTS}
-        seeAllSubCategory="Beauty"
-      />
+      {/* 6. Refresh with Himalaya Section (Beauty) */}
+      {isSectionVisible('beauty') && (
+        <>
+          <SectionTopBanner
+            banner={getSectionBanner('beauty')}
+            vertical="ecommerce"
+            fallbackSubCategory="Beauty"
+          />
+          <ProductDealCarousel
+            title="Refresh with Himalaya"
+            titleBn="হিমালয়ার সাথে ফ্রেশ থাকুন"
+            items={homeData?.beauty}
+            defaultProducts={HIMALAYA_PRODUCTS}
+            seeAllSubCategory="Beauty"
+          />
+        </>
+      )}
 
-      {/* 7. Hot & Trending Right Now Section */}
-      <ProductDealCarousel
-        title="Hot & Trending Right Now 🔥"
-        titleBn="এই মুহূর্তে ট্রেন্ডিং 🔥"
-        items={homeData?.bestSellers}
-        defaultProducts={TRENDING_PRODUCTS}
-        seeAllSubCategory="Deals"
-      />
+      {/* 7. Hot & Trending Right Now Section (Best Sellers) */}
+      {isSectionVisible('best-sellers') && (
+        <>
+          <SectionTopBanner
+            banner={getSectionBanner('best-sellers')}
+            vertical="ecommerce"
+            fallbackSubCategory="Deals"
+          />
+          <ProductDealCarousel
+            title="Hot & Trending Right Now 🔥"
+            titleBn="এই মুহূর্তে ট্রেন্ডিং 🔥"
+            items={homeData?.bestSellers}
+            defaultProducts={TRENDING_PRODUCTS}
+            seeAllSubCategory="Deals"
+          />
+        </>
+      )}
 
       {/* 8. Second Single Promo Banner Section from API */}
       <PromoSingleBanner
@@ -484,34 +519,61 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
       />
 
       {/* 9. Next Section 1: Tech & Smart Gadgets (Website API Category) */}
-      <ProductDealCarousel
-        title={sections?.gadgetSection?.title || 'Tech & Smart Gadgets'}
-        titleBn={sections?.gadgetSection?.titleBn || 'স্মার্ট ইলেকট্রনিক্স ও গ্যাজেটস'}
-        items={homeData?.gadgets || ecommerceData.smartElectronics}
-        showDiscountRibbon={false}
-        badgePattern={['Top Seller', 'New', 'Most Picked']}
-        seeAllSubCategory="Gadgets"
-      />
+      {isSectionVisible('gadgets') && (
+        <>
+          <SectionTopBanner
+            banner={getSectionBanner('gadgets')}
+            vertical="ecommerce"
+            fallbackSubCategory="Gadgets"
+          />
+          <ProductDealCarousel
+            title={sections?.gadgetSection?.title || 'Tech & Smart Gadgets'}
+            titleBn={sections?.gadgetSection?.titleBn || 'স্মার্ট ইলেকট্রনিক্স ও গ্যাজেটস'}
+            items={homeData?.gadgets || ecommerceData.smartElectronics}
+            showDiscountRibbon={false}
+            badgePattern={['Top Seller', 'New', 'Most Picked']}
+            seeAllSubCategory="Gadgets"
+          />
+        </>
+      )}
 
       {/* 10. Next Section 2: Trendy Fashion & Apparel (Website API Category) */}
-      <ProductDealCarousel
-        title={sections?.trendyFashion?.title || 'Trendy Fashion & Apparel'}
-        titleBn={sections?.trendyFashion?.titleBn || 'ট্রেন্ডি ফ্যাশন ও পোশাক'}
-        items={homeData?.fashion || ecommerceData.trendyFashion}
-        showDiscountRibbon={false}
-        badgePattern={['Most Picked', 'Buy & Save', 'Most Picked']}
-        seeAllSubCategory="Fashion"
-      />
+      {isSectionVisible('trendy-fashion') && (
+        <>
+          <SectionTopBanner
+            banner={getSectionBanner('trendy-fashion')}
+            vertical="ecommerce"
+            fallbackSubCategory="Fashion"
+          />
+          <ProductDealCarousel
+            title={sections?.trendyFashion?.title || 'Trendy Fashion & Apparel'}
+            titleBn={sections?.trendyFashion?.titleBn || 'ট্রেন্ডি ফ্যাশন ও পোশাক'}
+            items={homeData?.fashion || ecommerceData.trendyFashion}
+            showDiscountRibbon={false}
+            badgePattern={['Most Picked', 'Buy & Save', 'Most Picked']}
+            seeAllSubCategory="Fashion"
+          />
+        </>
+      )}
 
       {/* 11. Next Section 3: Watches, Shoes & Bags (Website API Category) */}
-      <ProductDealCarousel
-        title={sections?.accessoriesSection?.title || 'Watches, Shoes & Bags'}
-        titleBn={sections?.accessoriesSection?.titleBn || 'ঘড়ি, জুতো ও ব্যাগ'}
-        items={homeData?.accessories || ecommerceData.watchesAccessories}
-        showDiscountRibbon={false}
-        badgePattern={['Most Picked', 'B2G1', '']}
-        seeAllSubCategory="Accessories"
-      />
+      {isSectionVisible('accessories') && (
+        <>
+          <SectionTopBanner
+            banner={getSectionBanner('accessories')}
+            vertical="ecommerce"
+            fallbackSubCategory="Accessories"
+          />
+          <ProductDealCarousel
+            title={sections?.accessoriesSection?.title || 'Watches, Shoes & Bags'}
+            titleBn={sections?.accessoriesSection?.titleBn || 'ঘড়ি, জুতো ও ব্যাগ'}
+            items={homeData?.accessories || ecommerceData.watchesAccessories}
+            showDiscountRibbon={false}
+            badgePattern={['Most Picked', 'B2G1', '']}
+            seeAllSubCategory="Accessories"
+          />
+        </>
+      )}
 
       {/* 12. Next Section 4: Trending This Week 🚀 (Website API Category with Discount Ribbons) */}
       <ProductDealCarousel
@@ -555,38 +617,52 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         seeAllSubCategory="Beauty"
       />
 
-      {/* 16. Happy Hour Section (Red Banner, Real API Category Tabs, Countdown, Overlapping Cards) */}
-      <WeekdayDeals
-        title={isBangla ? 'হ্যাপি আওয়ার!!!' : 'Happy Hour!!!'}
-        hideDays={true}
-        initialCountdown={{ days: 0, hours: 13, minutes: 10, seconds: 34 }}
-        defaultCategoryId="home-decor"
-        reverseCategories={true}
-        showCardBadge={false}
-        homeData={homeData}
-        categories={homeData?.categories}
-        items={homeData?.homeDecoration || homeData?.flashDeals?.items}
-      />
+      {/* 16. Happy Hour Section (Home Decoration) */}
+      {isSectionVisible('home-decoration') && (
+        <>
+          <SectionTopBanner banner={getSectionBanner('home-decoration')} vertical="ecommerce" />
+          <WeekdayDeals
+            title={isBangla ? 'হ্যাপি আওয়ার!!!' : 'Happy Hour!!!'}
+            hideDays={true}
+            initialCountdown={{ days: 0, hours: 13, minutes: 10, seconds: 34 }}
+            defaultCategoryId="home-decor"
+            reverseCategories={true}
+            showCardBadge={false}
+            homeData={homeData}
+            categories={homeData?.categories}
+            items={homeData?.homeDecoration || homeData?.flashDeals?.items}
+          />
+        </>
+      )}
 
-      {/* 17. Highlighted Ecommerce Picks Strip (Soft Cyan-Blue Gradient Band) */}
-      <ProductDealCarousel
-        hideHeader={true}
-        containerGradientColors={
-          isDarkMode
-            ? ['#0F2933', '#133845', '#0B1F28']
-            : ['#F4FCFF', '#DCF6FE', '#A6E5FA']
-        }
-        items={
-          homeData?.newArrivals && homeData.newArrivals.length > 0
-            ? homeData.newArrivals
-            : homeData?.homeDecoration && homeData.homeDecoration.length > 0
-            ? homeData.homeDecoration
-            : ecommerceData.newArrivals
-        }
-        showDiscountRibbon={true}
-        badgePattern={['Most Picked']}
-        seeAllSubCategory="NewArrivals"
-      />
+      {/* 17. Highlighted Ecommerce Picks Strip (New Arrivals) */}
+      {isSectionVisible('new-arrivals') && (
+        <>
+          <SectionTopBanner
+            banner={getSectionBanner('new-arrivals')}
+            vertical="ecommerce"
+            fallbackSubCategory="NewArrivals"
+          />
+          <ProductDealCarousel
+            hideHeader={true}
+            containerGradientColors={
+              isDarkMode
+                ? ['#0F2933', '#133845', '#0B1F28']
+                : ['#F4FCFF', '#DCF6FE', '#A6E5FA']
+            }
+            items={
+              homeData?.newArrivals && homeData.newArrivals.length > 0
+                ? homeData.newArrivals
+                : homeData?.homeDecoration && homeData.homeDecoration.length > 0
+                ? homeData.homeDecoration
+                : ecommerceData.newArrivals
+            }
+            showDiscountRibbon={true}
+            badgePattern={['Most Picked']}
+            seeAllSubCategory="NewArrivals"
+          />
+        </>
+      )}
 
       {/* 18. Bottom Showcase: Green Essentials Banner, 2-Column Category Cards, Brand Logos Strip & Trust Badges */}
       <EcommerceBottomShowcase

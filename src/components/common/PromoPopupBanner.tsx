@@ -4,32 +4,33 @@ import {
   Modal,
   TouchableOpacity,
   Image,
+  Linking,
   useWindowDimensions,
   TouchableWithoutFeedback,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { AppText as Text } from './AppText';
-import { API_BASE_URL, API_SECRET_KEY, resolveImageUrl } from '../../api/config';
+import { apiRequest } from '../../api/client';
+import { API_BASE_URL, resolveImageUrl } from '../../api/config';
 import { API_ENDPOINTS } from '../../api/endpoints';
-import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
 import { rootNavigate } from '../../navigation/navigationRef';
 
 export interface PopupBannerData {
-  id?: string;
-  title?: string;
-  titleBn?: string;
-  subtitle?: string;
-  imageUrl?: string;
-  targetCategory?: 'ecommerce' | 'grocery' | 'food' | 'pharmacy' | 'services' | string;
-  link?: string;
-  isActive?: boolean;
+  image: string;
+  offerLink?: string;
+}
+
+interface PopupApiResponse {
+  success?: boolean;
+  active?: boolean;
+  popup?: {
+    image?: string;
+    offerLink?: string;
+  } | null;
 }
 
 export const PromoPopupBanner: React.FC = () => {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const { isBangla } = useLanguage();
   const { setActiveCategory } = useCategory();
 
   const [visible, setVisible] = useState<boolean>(false);
@@ -40,57 +41,29 @@ export const PromoPopupBanner: React.FC = () => {
 
     const fetchPopupBanner = async () => {
       try {
-        if (!API_BASE_URL) {
-          // No API base URL configured; show fallback design popup
-          if (isMounted) setVisible(true);
-          return;
-        }
+        if (!API_BASE_URL) return;
 
-        const headers: Record<string, string> = {
-          Accept: 'application/json',
-        };
-        if (API_SECRET_KEY) {
-          headers['x-api-key'] = API_SECRET_KEY;
-        }
-
-        const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.POPUP_BANNER}`, {
+        const json = await apiRequest<PopupApiResponse>(API_ENDPOINTS.POPUP_BANNER, {
           method: 'GET',
-          headers,
         });
 
-        if (res.ok) {
-          const json = await res.json();
-          const raw = json?.data?.popup || json?.popup || json?.data || json;
-
-          if (raw && typeof raw === 'object') {
-            if (raw.isActive === false || raw.enabled === false) {
-              return;
-            }
-            const img = resolveImageUrl(
-              raw.imageUrl || raw.image || raw.bannerImage || raw.poster
-            );
-            if (isMounted) {
-              setBannerData({
-                id: String(raw.id || 'api-popup'),
-                title: raw.title,
-                titleBn: raw.titleBn,
-                subtitle: raw.subtitle,
-                imageUrl: img || undefined,
-                targetCategory: raw.targetCategory || raw.category,
-                link: raw.link || raw.ctaLink,
-                isActive: true,
-              });
-              setVisible(true);
-              return;
-            }
+        if (
+          json?.success === true &&
+          json?.active === true &&
+          typeof json?.popup?.image === 'string' &&
+          json.popup.image.trim().length > 0
+        ) {
+          const img = resolveImageUrl(json.popup.image) || json.popup.image.trim();
+          if (isMounted && img) {
+            setBannerData({
+              image: img,
+              offerLink: json.popup.offerLink,
+            });
+            setVisible(true);
           }
         }
-      } catch (err) {
-        // Fallback silently to default promotional popup when endpoint is unavailable
-      }
-
-      if (isMounted) {
-        setVisible(true);
+      } catch {
+        // Skip popup silently if endpoint fails or is disabled
       }
     };
 
@@ -110,25 +83,49 @@ export const PromoPopupBanner: React.FC = () => {
 
   const handleBannerPress = () => {
     setVisible(false);
-    const cat = bannerData?.targetCategory;
-    if (
-      cat === 'ecommerce' ||
-      cat === 'grocery' ||
-      cat === 'food' ||
-      cat === 'pharmacy' ||
-      cat === 'services'
-    ) {
-      setActiveCategory(cat);
+    const link = bannerData?.offerLink?.trim();
+
+    if (!link) {
+      rootNavigate('OffersTab');
+      return;
+    }
+
+    if (link.startsWith('http://') || link.startsWith('https://')) {
+      Linking.openURL(link).catch(() => {});
+      return;
+    }
+
+    const lower = link.toLowerCase();
+    if (lower.includes('grocery')) {
+      setActiveCategory('grocery');
+      rootNavigate('HomeTab');
+      return;
+    }
+    if (lower.includes('food')) {
+      setActiveCategory('food');
+      rootNavigate('HomeTab');
+      return;
+    }
+    if (lower.includes('pharmacy')) {
+      setActiveCategory('pharmacy');
+      rootNavigate('HomeTab');
+      return;
+    }
+    if (lower.includes('services')) {
+      setActiveCategory('services');
+      rootNavigate('HomeTab');
+      return;
+    }
+    if (lower.includes('e-commerce') || lower.includes('mode=ecommerce')) {
+      setActiveCategory('ecommerce');
       rootNavigate('HomeTab');
       return;
     }
 
-    if (bannerData?.link?.toLowerCase().includes('offer')) {
-      rootNavigate('OffersTab');
-    }
+    rootNavigate('OffersTab');
   };
 
-  if (!visible) return null;
+  if (!visible || !bannerData?.image) return null;
 
   const cardWidth = Math.min(screenWidth * 0.84, 360);
   const cardHeight = Math.min(screenHeight * 0.65, 520);
@@ -198,113 +195,11 @@ export const PromoPopupBanner: React.FC = () => {
                   elevation: 14,
                 }}
               >
-                {bannerData?.imageUrl ? (
-                  <Image
-                    source={{ uri: bannerData.imageUrl }}
-                    style={{ width: '100%', height: '100%' }}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <LinearGradient
-                    colors={['#38BDF8', '#0284C7', '#0369A1']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={{
-                      flex: 1,
-                      padding: 20,
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    {/* Top Campaign Header */}
-                    <View className="items-center mt-3">
-                      <View className="bg-amber-400 px-3.5 py-1 rounded-full mb-3 shadow-sm">
-                        <Text className="text-slate-900 text-[11px] font-black tracking-wider uppercase">
-                          {isBangla ? 'স্পেশাল ক্যাম্পেইন' : 'SPECIAL CAMPAIGN'}
-                        </Text>
-                      </View>
-                      <Text
-                        className="text-white text-2xl sm:text-3xl font-black text-center leading-8"
-                        style={{
-                          textShadowColor: 'rgba(0,0,0,0.25)',
-                          textShadowOffset: { width: 0, height: 2 },
-                          textShadowRadius: 6,
-                        }}
-                      >
-                        {isBangla
-                          ? bannerData?.titleBn || 'সুপার সেভার\nমাসিক বাজার'
-                          : bannerData?.title || 'Super Saver\nMonthly Deals'}
-                      </Text>
-                      <Text className="text-sky-100 text-xs sm:text-sm font-bold text-center mt-2">
-                        {bannerData?.subtitle ||
-                          (isBangla
-                            ? 'প্রতিদিনের প্রয়োজনীয় পণ্যে বিশাল ছাড়!'
-                            : 'Mega discounts on your daily essentials!')}
-                      </Text>
-                    </View>
-
-                    {/* Center Visual Icon Showcase */}
-                    <View className="items-center justify-center my-2">
-                      <View
-                        style={{
-                          width: 128,
-                          height: 128,
-                          borderRadius: 64,
-                          backgroundColor: 'rgba(255,255,255,0.18)',
-                          borderWidth: 2,
-                          borderColor: 'rgba(255,255,255,0.35)',
-                        }}
-                        className="items-center justify-center"
-                      >
-                        <Ionicons name="cart" size={64} color="#FFFFFF" />
-                      </View>
-                    </View>
-
-                    {/* Bottom Promo Coupons Strip (matching reference layout) */}
-                    <View className="flex-row gap-2.5">
-                      <View
-                        style={{
-                          flex: 1,
-                          backgroundColor: '#16A34A',
-                          borderRadius: 14,
-                          padding: 10,
-                          borderWidth: 1.5,
-                          borderColor: '#86EFAC',
-                        }}
-                      >
-                        <Text className="text-white text-xl font-black">8%</Text>
-                        <Text className="text-green-100 text-[10px] font-bold">
-                          {isBangla ? 'কোড: JADU8' : 'CODE: JADU8'}
-                        </Text>
-                        <View className="bg-amber-400 px-1.5 py-0.5 rounded mt-1.5">
-                          <Text className="text-slate-900 text-[9px] font-black text-center">
-                            Max ৳200
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View
-                        style={{
-                          flex: 1,
-                          backgroundColor: '#16A34A',
-                          borderRadius: 14,
-                          padding: 10,
-                          borderWidth: 1.5,
-                          borderColor: '#86EFAC',
-                        }}
-                      >
-                        <Text className="text-white text-xl font-black">20%</Text>
-                        <Text className="text-green-100 text-[10px] font-bold">
-                          {isBangla ? 'কোড: JADUFIRST' : 'CODE: JADUFIRST'}
-                        </Text>
-                        <View className="bg-amber-400 px-1.5 py-0.5 rounded mt-1.5">
-                          <Text className="text-slate-900 text-[9px] font-black text-center">
-                            Max ৳250
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  </LinearGradient>
-                )}
+                <Image
+                  source={{ uri: bannerData.image }}
+                  style={{ width: '100%', height: '100%' }}
+                  resizeMode="cover"
+                />
               </TouchableOpacity>
             </View>
           </TouchableWithoutFeedback>

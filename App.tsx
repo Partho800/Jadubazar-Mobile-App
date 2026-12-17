@@ -12,6 +12,7 @@ import { ScrollProvider } from './src/context/ScrollContext';
 import { FlyToCartProvider } from './src/context/FlyToCartContext';
 import { MenuDrawerProvider } from './src/context/MenuDrawerContext';
 import { UserProvider } from './src/context/UserContext';
+import { CallProvider } from './src/context/CallContext';
 import { AppNavigator } from './src/navigation/AppNavigator';
 import { navigationRef } from './src/navigation/navigationRef';
 
@@ -65,7 +66,8 @@ export default function App() {
         <ThemeProvider>
           <LanguageProvider>
             <UserProvider>
-              <ProductProvider>
+              <CallProvider>
+                <ProductProvider>
                 <ServiceProvider>
                   <CategoryProvider>
                     <ScrollProvider>
@@ -80,6 +82,7 @@ export default function App() {
                   </CategoryProvider>
                 </ServiceProvider>
               </ProductProvider>
+              </CallProvider>
             </UserProvider>
           </LanguageProvider>
         </ThemeProvider>

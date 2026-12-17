@@ -65,7 +65,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#FFBE00"
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "extra": {
       "eas": {

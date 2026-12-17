@@ -21,6 +21,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
 import { useUser } from '../../context/UserContext';
+import { useCall } from '../../context/CallContext';
 import { AppText as Text } from './AppText';
 import { SupportAgentAvatar } from './SupportAgentAvatar';
 import {
@@ -72,6 +73,7 @@ export const SupportChatFloatingButton: React.FC = () => {
   const { isBangla } = useLanguage();
   const { activeCategoryColor } = useCategory();
   const { user, isLoggedIn } = useUser();
+  const { startCall: startWebRTCCall } = useCall();
 
   const [isOpen, setIsOpen] = useState(false);
   const [inputText, setInputText] = useState('');
@@ -385,6 +387,34 @@ export const SupportChatFloatingButton: React.FC = () => {
 
     const targetOrderId = overrideOrderId || customOrderId || activeOrderId || null;
     currentCallOrderIdRef.current = targetOrderId;
+
+    const isRiderCall = Boolean(recipientName);
+    const startedWebRTC = await startWebRTCCall({
+      targetId: targetOrderId || 'admin_support',
+      targetType: isRiderCall ? 'rider' : 'agent',
+      channel: isRiderCall ? 'CUSTOMER_RIDER' : 'CUSTOMER_SUPPORT',
+      peerName: recipientName || agentName,
+      peerRole: recipientRole || (isRiderCall ? (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider') : agentRole),
+      orderId: targetOrderId,
+      isBangla,
+    });
+
+    if (startedWebRTC) {
+      // Log call initiation to backend REST API in background
+      try {
+        await initiateCallMutation({
+          orderId: targetOrderId || 'support',
+          callerRole: 'customer',
+          callPurpose: targetOrderId ? 'ORDER_SUPPORT' : 'GENERAL_INQUIRY',
+          callType: 'voip',
+          customerId: user?.id,
+          customerPhone: user?.phone,
+        }).unwrap();
+      } catch (e) {
+        console.log('[Call] Initiate API note:', e);
+      }
+      return;
+    }
 
     if (recipientName) {
       setActiveCallRecipient({

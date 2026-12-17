@@ -22,6 +22,21 @@ export const WS_BASE_URL: string =
     ? API_BASE_URL.replace(/^http/i, 'ws').replace(/\/api\/ecommerce\/?$/i, '') + '/ws'
     : '');
 
+const API_DOMAIN: string = API_BASE_URL
+  .replace(/\/api\/ecommerce-app\/?$/i, '')
+  .replace(/\/api\/ecommerce\/?$/i, '')
+  .replace(/\/+$/, '');
+
+export const CALL_SOCKET_URL: string = (
+  process.env.EXPO_PUBLIC_CALL_SOCKET_URL ||
+  process.env.EXPO_PUBLIC_SOCKET_URL ||
+  API_DOMAIN
+).replace(/\/+$/, '');
+
+export const ICE_SERVERS_URL: string = API_DOMAIN
+  ? `${API_DOMAIN}/api/support/webrtc/ice-servers`
+  : '';
+
 /**
  * Resolves local/relative image URLs dynamically using API_BASE_URL from .env
  * Zero hardcoded domain strings.

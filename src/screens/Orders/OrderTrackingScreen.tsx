@@ -819,6 +819,7 @@ export const OrderTrackingScreen: React.FC = () => {
       mergedOrder?.assignedRider ||
       {};
 
+    const id = String(rawRider.id || rawRider._id || rawRider.riderId || mergedOrder?.riderId || '');
     const name = rawRider.name || rawRider.riderName || rawRider.fullName || (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider');
     const phone = rawRider.phone || rawRider.mobile || rawRider.contactNumber || '';
     const avatar = resolveImageUrl(rawRider.avatar || rawRider.image || rawRider.photo);
@@ -826,7 +827,7 @@ export const OrderTrackingScreen: React.FC = () => {
     const rating = rawRider.rating ? String(rawRider.rating) : '4.9';
     const totalDeliveries = rawRider.totalDeliveries ? `${rawRider.totalDeliveries}+` : '150+';
 
-    return { name, phone, avatar, bikeModel, rating, totalDeliveries };
+    return { id, name, phone, avatar, bikeModel, rating, totalDeliveries };
   }, [liveTrackingData, riderApiData, mergedOrder, isBangla]);
 
   // Estimated Delivery from API
@@ -1080,7 +1081,8 @@ export const OrderTrackingScreen: React.FC = () => {
       startGlobalSupportCall(
         String(displayOrderNumber || targetId),
         riderInfo.name || (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider'),
-        isBangla ? 'অ্যাসাইনড রাইডার' : 'Assigned Rider'
+        isBangla ? 'অ্যাসাইনড রাইডার' : 'Assigned Rider',
+        riderInfo.id || undefined
       );
     } catch (e) {
       Alert.alert(

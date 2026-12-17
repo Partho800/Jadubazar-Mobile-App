@@ -47,7 +47,7 @@ export interface SupportChatMessage {
 
 // Global hooks for Order Tracking screen or other views to control support call & chat
 let globalOpenSupportChat: ((orderId?: string) => void) | null = null;
-let globalStartSupportCall: ((orderId?: string, recipientName?: string, recipientRole?: string) => void) | null = null;
+let globalStartSupportCall: ((orderId?: string, recipientName?: string, recipientRole?: string, recipientId?: string) => void) | null = null;
 let globalHideFloatingButton = false;
 const hideListeners: Array<(hide: boolean) => void> = [];
 
@@ -62,9 +62,9 @@ export const openGlobalSupportChat = (orderId?: string) => {
   }
 };
 
-export const startGlobalSupportCall = (orderId?: string, recipientName?: string, recipientRole?: string) => {
+export const startGlobalSupportCall = (orderId?: string, recipientName?: string, recipientRole?: string, recipientId?: string) => {
   if (globalStartSupportCall) {
-    globalStartSupportCall(orderId, recipientName, recipientRole);
+    globalStartSupportCall(orderId, recipientName, recipientRole, recipientId);
   }
 };
 
@@ -374,7 +374,8 @@ export const SupportChatFloatingButton: React.FC = () => {
   const handleStartInAppCall = async (
     overrideOrderId?: string,
     recipientName?: string,
-    recipientRole?: string
+    recipientRole?: string,
+    recipientId?: string
   ) => {
     if (!isLoggedIn) {
       Alert.alert(
@@ -402,7 +403,7 @@ export const SupportChatFloatingButton: React.FC = () => {
 
     const isRiderCall = Boolean(recipientName);
     const startedWebRTC = await startWebRTCCall({
-      targetId: targetOrderId || 'admin_support',
+      targetId: isRiderCall ? (recipientId || targetOrderId || 'admin_support') : 'admin_support',
       targetType: isRiderCall ? 'rider' : 'agent',
       channel: isRiderCall ? 'CUSTOMER_RIDER' : 'CUSTOMER_SUPPORT',
       peerName: recipientName || agentName,
@@ -620,9 +621,9 @@ export const SupportChatFloatingButton: React.FC = () => {
       setIsOpen(true);
     };
 
-    globalStartSupportCall = (orderId?: string, recipientName?: string, recipientRole?: string) => {
+    globalStartSupportCall = (orderId?: string, recipientName?: string, recipientRole?: string, recipientId?: string) => {
       if (orderId) setCustomOrderId(orderId);
-      handleStartInAppCall(orderId, recipientName, recipientRole);
+      handleStartInAppCall(orderId, recipientName, recipientRole, recipientId);
     };
 
     return () => {

@@ -708,12 +708,13 @@ export const ProfileScreen: React.FC = () => {
     setIsChatModalVisible(true);
   };
 
-  const handleCallRider = async (orderId: string, riderName?: string) => {
+  const handleCallRider = async (orderId: string, riderName?: string, riderId?: string) => {
     await requestMicrophonePermission(isBangla);
     startGlobalSupportCall(
       orderId,
       riderName || (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider'),
-      isBangla ? 'অ্যাসাইনড রাইডার' : 'Assigned Rider'
+      isBangla ? 'অ্যাসাইনড রাইডার' : 'Assigned Rider',
+      riderId
     );
   };
 
@@ -2847,7 +2848,7 @@ export const ProfileScreen: React.FC = () => {
                         <View className="flex-row items-center gap-2.5">
                           <TouchableOpacity
                             activeOpacity={0.85}
-                            onPress={() => handleCallRider(order.id, order.rider?.name)}
+                            onPress={() => handleCallRider(order.id, order.rider?.name, (order.rider as any)?.id || (order.rider as any)?._id || (order as any)?.riderId)}
                             className="flex-1 py-3 rounded-xl bg-[#10B981] active:bg-emerald-600 flex-row items-center justify-center gap-1.5 shadow-sm shadow-emerald-500/20"
                           >
                             <Ionicons name="call" size={16} color="#FFFFFF" />

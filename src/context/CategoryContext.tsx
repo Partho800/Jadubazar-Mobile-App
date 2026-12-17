@@ -119,9 +119,23 @@ export const CategoryProvider: React.FC<{ children: ReactNode }> = ({ children }
     }
 
     try {
-      const landingRes = await apiRequest<any>(`${API_ENDPOINTS.STOREFRONT.LANDING}?platform=mobile`, {
+      const landingRes = await apiRequest<any>(`${API_ENDPOINTS.NAVIGATION.LANDING}?platform=mobile`, {
         method: 'GET',
       });
+      if (landingRes?.success && Array.isArray(landingRes?.subHeaderCategories)) {
+        const sorted = [...landingRes.subHeaderCategories]
+          .filter((item: any) => item && item.enabled !== false)
+          .sort((a: any, b: any) => (a.order ?? 99) - (b.order ?? 99))
+          .map((item: any) => ({
+            id: item.id,
+            label: item.name || item.id,
+            labelBn: item.nameBn || item.name || item.id,
+            enabled: item.enabled,
+            order: item.order,
+            isPostLoginLanding: item.isPostLoginLanding,
+          }));
+        setSubHeaderTabs((prev) => (prev.length > 0 ? prev : sorted));
+      }
       return resolveLandingVertical(landingRes);
     } catch {
       return null;

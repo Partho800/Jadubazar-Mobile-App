@@ -44,7 +44,7 @@ export const LoginScreen: React.FC = () => {
       if (!applied) {
         try {
           const landingRes = await apiRequest<any>(
-            `${API_ENDPOINTS.STOREFRONT.LANDING}?platform=mobile`,
+            `${API_ENDPOINTS.NAVIGATION.LANDING}?platform=mobile`,
             { method: 'GET' }
           );
           applyPostLoginLanding(landingRes);

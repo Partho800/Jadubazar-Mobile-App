@@ -22,6 +22,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useCategory } from '../../context/CategoryContext';
 import { useUser } from '../../context/UserContext';
 import { useCall } from '../../context/CallContext';
+import { requestMicrophonePermission } from '../../utils/permissionHelper';
 import { AppText as Text } from './AppText';
 import { SupportAgentAvatar } from './SupportAgentAvatar';
 import {
@@ -381,6 +382,17 @@ export const SupportChatFloatingButton: React.FC = () => {
         isBangla
           ? 'সরাসরি অ্যাপে কথা বলতে অনুগ্রহ করে আপনার অ্যাকাউন্টে লগইন করুন।'
           : 'Please log in to your account first to initiate an in-app call.'
+      );
+      return;
+    }
+
+    const hasMicPermission = await requestMicrophonePermission(isBangla);
+    if (!hasMicPermission) {
+      Alert.alert(
+        isBangla ? 'মাইক্রোফোন পারমিশন প্রয়োজন' : 'Microphone Permission Required',
+        isBangla
+          ? 'ভয়েস কল করতে অনুগ্রহ করে সেটিংস থেকে মাইক্রোফোন অনুমতি দিন।'
+          : 'Please allow microphone access in settings to make in-app voice calls.'
       );
       return;
     }

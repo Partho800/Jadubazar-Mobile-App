@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import { PermissionsAndroid, Platform, Alert } from 'react-native';
+import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { requestPushNotificationPermission } from '../services/pushNotificationService';
 
 /**
@@ -66,5 +67,11 @@ export const requestMicrophonePermission = async (isBangla: boolean = false): Pr
     }
   }
 
-  return true;
+  try {
+    const { granted } = await requestRecordingPermissionsAsync();
+    return granted;
+  } catch (err) {
+    console.warn('iOS Microphone permission error:', err);
+    return true;
+  }
 };

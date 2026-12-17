@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import {
   RTCPeerConnection,
   RTCSessionDescription,
@@ -16,6 +17,7 @@ import {
 import { API_SECRET_KEY, ICE_SERVERS_URL } from '../api/config';
 import { storage } from '../storage/storage';
 import { requestMicrophonePermission } from '../utils/permissionHelper';
+import { displayIncomingCallNotification } from '../services/pushNotificationService';
 
 export type WebRTCCallState =
   | 'idle'
@@ -417,41 +419,56 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
     });
   }, []);
 
+  const handleIncomingCallPayload = useCallback((data: CallIncomingPayload) => {
+    if (!data?.callId || callStateRef.current !== 'idle') return;
+
+    const callerType = (data.callerType || 'agent') as CallTargetType;
+    const peerName =
+      data.callerName ||
+      (callerType === 'rider' ? 'Delivery Rider' : 'JaduBazar Support');
+
+    const incomingInfo: ActiveCallInfo = {
+      callId: data.callId,
+      peerName,
+      peerRole:
+        callerType === 'rider' ? 'Delivery Rider' : 'Customer Support',
+      targetId: data.callerId || '',
+      targetType: callerType,
+      channel:
+        data.channel ||
+        (callerType === 'rider' ? 'CUSTOMER_RIDER' : 'CUSTOMER_SUPPORT'),
+      orderId: data.orderId || null,
+      isVideo: Boolean(data.isVideo),
+      direction: 'incoming',
+    };
+
+    setActiveCall(incomingInfo);
+    activeCallRef.current = incomingInfo;
+    setCallState('incoming');
+
+    callSocket.emit('call:ringing', { callId: data.callId });
+
+    if (AppState.currentState !== 'active') {
+      displayIncomingCallNotification(peerName, {
+        callId: data.callId,
+        callerId: data.callerId,
+        callerType,
+        callerName: peerName,
+        channel: incomingInfo.channel,
+        orderId: data.orderId,
+      }).catch(() => {});
+    }
+
+    try {
+      InCallManager.startRingtone('_DEFAULT_', [0, 500, 1000], 'default', 45);
+    } catch (e) {
+      // ignore
+    }
+  }, []);
+
   // Register Socket.IO signaling event listeners
   useEffect(() => {
-    const unsubIncoming = callSocket.on('call:incoming', (data: CallIncomingPayload) => {
-      if (!data?.callId || callStateRef.current !== 'idle') return;
-
-      const callerType = (data.callerType || 'agent') as CallTargetType;
-      const incomingInfo: ActiveCallInfo = {
-        callId: data.callId,
-        peerName:
-          data.callerName ||
-          (callerType === 'rider' ? 'Delivery Rider' : 'JaduBazar Support'),
-        peerRole:
-          callerType === 'rider' ? 'Delivery Rider' : 'Customer Support',
-        targetId: data.callerId || '',
-        targetType: callerType,
-        channel:
-          data.channel ||
-          (callerType === 'rider' ? 'CUSTOMER_RIDER' : 'CUSTOMER_SUPPORT'),
-        orderId: data.orderId || null,
-        isVideo: Boolean(data.isVideo),
-        direction: 'incoming',
-      };
-
-      setActiveCall(incomingInfo);
-      activeCallRef.current = incomingInfo;
-      setCallState('incoming');
-
-      callSocket.emit('call:ringing', { callId: data.callId });
-
-      try {
-        InCallManager.startRingtone('_DEFAULT_', [0, 500, 1000], 'default', 45);
-      } catch (e) {
-        // ignore
-      }
-    });
+    const unsubIncoming = callSocket.on('call:incoming', handleIncomingCallPayload);
 
     const unsubRinging = callSocket.on('call:ringing', (data: { callId?: string }) => {
       if (activeCallRef.current && data?.callId === activeCallRef.current.callId) {
@@ -588,7 +605,7 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       unsubFailed();
       unsubEnded();
     };
-  }, [cleanupCall, clearCallTimeout, processQueuedCandidates]);
+  }, [cleanupCall, clearCallTimeout, handleIncomingCallPayload, processQueuedCandidates]);
 
   return {
     callState,
@@ -603,5 +620,6 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
     endCall,
     toggleMute,
     toggleSpeaker,
+    handleIncomingCallPayload,
   };
 }

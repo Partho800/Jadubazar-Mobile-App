@@ -45,6 +45,16 @@ export async function initializePushNotificationChannels(): Promise<void> {
         lightColor: '#10B981',
         showBadge: true,
       });
+
+      await Notifications.setNotificationChannelAsync('incoming_calls', {
+        name: 'Incoming Voice Calls',
+        importance: Notifications.AndroidImportance.MAX,
+        sound: 'default',
+        vibrationPattern: [0, 500, 500, 500],
+        lightColor: '#FFBE00',
+        enableVibrate: true,
+        showBadge: true,
+      });
     } catch (e) {
       console.warn('[PushNotificationService] Error setting notification channels:', e);
     }
@@ -199,6 +209,46 @@ export async function displayLocalPushNotification(
 }
 
 /**
+ * Displays a high-priority incoming call heads-up notification when app is backgrounded.
+ */
+export async function displayIncomingCallNotification(
+  callerName: string,
+  data: Record<string, any>
+): Promise<string> {
+  await initializePushNotificationChannels();
+  return await Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Incoming Voice Call',
+      body: `${callerName} is calling you on JaduBazar`,
+      data: { ...data, type: 'incoming_call' },
+      sound: 'default',
+      priority: Notifications.AndroidNotificationPriority.MAX,
+      badge: 1,
+    },
+    trigger: null,
+  });
+}
+
+let incomingCallHandler: ((data: Record<string, any>) => void) | null = null;
+let pendingIncomingCallData: Record<string, any> | null = null;
+
+export function registerIncomingCallHandler(
+  handler: (data: Record<string, any>) => void
+): () => void {
+  incomingCallHandler = handler;
+  if (pendingIncomingCallData) {
+    const data = pendingIncomingCallData;
+    pendingIncomingCallData = null;
+    handler(data);
+  }
+  return () => {
+    if (incomingCallHandler === handler) {
+      incomingCallHandler = null;
+    }
+  };
+}
+
+/**
  * Sets up global listener for when user taps on a push notification from the phone's notification shade.
  */
 let responseListenerSubscription: any = null;
@@ -206,14 +256,36 @@ let responseListenerSubscription: any = null;
 export function setupNotificationListeners(): void {
   if (responseListenerSubscription) return;
 
+  const handleResponseData = (data: Record<string, any> | undefined) => {
+    if (!data) return;
+    if (data.type === 'incoming_call' || data.callId) {
+      if (incomingCallHandler) {
+        incomingCallHandler(data);
+      } else {
+        pendingIncomingCallData = data;
+      }
+      return;
+    }
+    if (data.orderId) {
+      rootNavigate('OrderTracking', { orderId: data.orderId });
+    } else {
+      rootNavigate('Notifications');
+    }
+  };
+
+  // Handle cold-start tap when app was killed
+  Notifications.getLastNotificationResponseAsync()
+    .then((lastResponse) => {
+      if (lastResponse) {
+        handleResponseData(lastResponse.notification.request.content.data as Record<string, any>);
+      }
+    })
+    .catch(() => {});
+
   responseListenerSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
     try {
-      const data = response.notification.request.content.data;
-      if (data?.orderId) {
-        rootNavigate('OrderTracking', { orderId: data.orderId });
-      } else {
-        rootNavigate('Notifications');
-      }
+      const data = response.notification.request.content.data as Record<string, any>;
+      handleResponseData(data);
     } catch (e) {
       console.warn('[PushNotificationService] Error handling notification tap:', e);
     }

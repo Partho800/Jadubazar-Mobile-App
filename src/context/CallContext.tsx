@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from './UserContext';
 import { useLanguage } from './LanguageContext';
 import { callSocket } from '../services/callSocket';
+import { registerIncomingCallHandler } from '../services/pushNotificationService';
 import {
   useWebRTCCall,
   WebRTCCallState,
@@ -71,6 +72,27 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       callSocket.disconnect();
     };
   }, [isLoggedIn, user?.id]);
+
+  // Trigger Global Incoming Call UI when user taps an incoming_call push notification
+  useEffect(() => {
+    const unsub = registerIncomingCallHandler(async (data) => {
+      if (isLoggedIn && user?.id) {
+        await callSocket.connect(String(user.id));
+      }
+      if (data?.callId) {
+        webrtc.handleIncomingCallPayload({
+          callId: String(data.callId),
+          callerId: data.callerId ? String(data.callerId) : undefined,
+          callerType: data.callerType ? String(data.callerType) : 'agent',
+          callerName: data.callerName ? String(data.callerName) : undefined,
+          channel: data.channel,
+          orderId: data.orderId ? String(data.orderId) : null,
+          isVideo: Boolean(data.isVideo),
+        });
+      }
+    });
+    return unsub;
+  }, [isLoggedIn, user?.id, webrtc]);
 
   const startCallWithUser = async (
     params: Omit<StartCallParams, 'callerId' | 'callerName' | 'callerPhone'>

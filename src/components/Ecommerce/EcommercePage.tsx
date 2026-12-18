@@ -10,7 +10,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
 import { retailService, RetailHomeResponse } from '../../api/services/retail.service';
-import { useGetRetailHomeQuery } from '../../api/rtk/retailApi';
+import { useGetRetailHomeQuery, useGetRetailCategoriesQuery } from '../../api/rtk/retailApi';
 import { apiRequest } from '../../api/client';
 import { resolveImageUrl } from '../../api/config';
 
@@ -365,6 +365,7 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
     }
   };
   const { data: rtkHomeData, isLoading: isRtkLoading } = useGetRetailHomeQuery();
+  const { data: rtkCategoriesData } = useGetRetailCategoriesQuery();
   const [localHomeData, setLocalHomeData] = useState<RetailHomeResponse | null>(null);
   const [v2Sections, setV2Sections] = useState<Record<string, any>>({});
 
@@ -519,19 +520,22 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
       {/* 1. Ecommerce Hero Carousel (Dedicated /mobile/retail/hero-image API) */}
       <EcommerceHeroCarousel vertical="retail" bannerData={homeData?.banner} homeData={homeData} />
 
-      {/* 2. Favourite Categories 2-Row Horizontal Carousel (Manual swipe, 2.5 cards visible) */}
+      {/* 2. Favourite Categories 2-Row Horizontal Carousel (All Retail Categories from API) */}
       {isV2SectionVisible('categories') && (
         <>
           <SectionTopBanner banner={getV2SectionBanner('categories')} vertical="ecommerce" />
           <FavouriteCategoriesCarousel
+            title={
+              isBangla
+                ? v2Sections['categories']?.sectionMeta?.titleBn || 'ফ্যাভরিট ক্যাটাগরি'
+                : v2Sections['categories']?.sectionMeta?.title || 'FAVOURITE CATEGORIES'
+            }
             categories={
-              Array.isArray(v2Sections['categories']?.categories) &&
-              v2Sections['categories'].categories.length > 0
-                ? v2Sections['categories'].categories
-                : Array.isArray(v2Sections['categories']?.items) &&
-                  v2Sections['categories'].items.length > 0
-                ? v2Sections['categories'].items
-                : homeData?.categories
+              Array.isArray(rtkCategoriesData?.categories) && rtkCategoriesData.categories.length > 0
+                ? rtkCategoriesData.categories
+                : Array.isArray(homeData?.categories) && homeData.categories.length > 0
+                ? homeData.categories
+                : v2Sections['categories']?.categories
             }
           />
         </>

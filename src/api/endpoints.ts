@@ -12,6 +12,7 @@ export const API_ENDPOINTS = {
     LOGIN: '/auth/login',
     REGISTER: '/auth/registration',
     GOOGLE: '/auth/google',
+    GOOGLE_VERIFY_PHONE: '/auth/google/verify-phone',
     ME: '/auth/me',
     LOGOUT: '/auth/logout',
     CHANGE_PASSWORD: '/auth/change-password',

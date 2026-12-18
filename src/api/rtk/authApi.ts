@@ -19,6 +19,7 @@ export interface RegisterRequest {
   email?: string;
   phone?: string;
   password?: string;
+  phoneVerificationToken?: string;
 }
 
 export interface GoogleAuthRequest {
@@ -50,6 +51,10 @@ export interface AuthResponse {
   customer?: any;
   client?: any;
   postLoginLanding?: PostLoginLanding;
+  phoneVerified?: boolean;
+  requiresPhoneVerification?: boolean;
+  verified?: boolean;
+  phoneVerificationToken?: string;
   message?: string;
   error?: string;
 }
@@ -280,19 +285,31 @@ export const authApi = baseApi.injectEndpoints({
       }),
     }),
 
-    sendOtp: builder.mutation<{ success: boolean; message: string; phone: string; expiresIn?: number; debugOtp?: string }, { phone: string }>({
-      query: ({ phone }) => ({
+    sendOtp: builder.mutation<
+      { success: boolean; message: string; phone: string; expiresIn?: number; debugOtp?: string },
+      { phone: string; purpose?: 'google_link' | 'registration' | 'login' }
+    >({
+      query: ({ phone, purpose }) => ({
         url: API_ENDPOINTS.AUTH.OTP_SEND,
         method: 'POST',
-        body: { phone: phone.trim() },
+        body: { phone: phone.trim(), ...(purpose ? { purpose } : {}) },
       }),
     }),
 
-    verifyOtp: builder.mutation<AuthResponse, { phone: string; otp: string; name?: string }>({
-      query: ({ phone, otp, name }) => ({
+    verifyOtp: builder.mutation<
+      AuthResponse,
+      { phone: string; otp: string; name?: string; purpose?: 'google_link' | 'registration' | 'login' }
+    >({
+      query: ({ phone, otp, name, purpose }) => ({
         url: API_ENDPOINTS.AUTH.OTP_VERIFY,
         method: 'POST',
-        body: { phone: phone.trim(), otp: otp.trim(), name: name?.trim(), platform: 'mobile' },
+        body: {
+          phone: phone.trim(),
+          otp: otp.trim(),
+          name: name?.trim(),
+          ...(purpose ? { purpose } : {}),
+          platform: 'mobile',
+        },
       }),
       transformResponse: (response: any) => {
         if (response?.success === false || response?.status === 'error' || response?.error) {
@@ -306,6 +323,10 @@ export const authApi = baseApi.injectEndpoints({
           user: response?.client || response?.user || response?.data?.user,
           customer: response?.client || response?.user,
           postLoginLanding: response?.postLoginLanding,
+          verified: response?.verified,
+          phoneVerificationToken: response?.phoneVerificationToken,
+          phoneVerified: response?.phoneVerified,
+          requiresPhoneVerification: response?.requiresPhoneVerification,
           message: response?.message,
         };
       },
@@ -316,6 +337,37 @@ export const authApi = baseApi.injectEndpoints({
           if (data?.token) {
             await storage.setItem('auth_token', data.token);
             const userObj = data.user || data.customer;
+            if (userObj) {
+              await storage.setItem('auth_user', JSON.stringify(userObj));
+            }
+          }
+        } catch (e) {}
+      },
+    }),
+
+    googleVerifyPhone: builder.mutation<AuthResponse, { phone: string; otp: string }>({
+      query: ({ phone, otp }) => ({
+        url: API_ENDPOINTS.AUTH.GOOGLE_VERIFY_PHONE,
+        method: 'POST',
+        body: { phone: phone.trim(), otp: otp.trim(), platform: 'mobile' },
+      }),
+      transformResponse: (response: any) => {
+        const token = response?.token || response?.data?.token;
+        const user = response?.client || response?.user || response?.data?.client || response?.data?.user || response?.data;
+        return {
+          ...response,
+          token,
+          user,
+          client: response?.client,
+        };
+      },
+      invalidatesTags: ['User'],
+      async onQueryStarted(arg, { queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          if (data?.token) {
+            await storage.setItem('auth_token', data.token);
+            const userObj = data.client || data.user || data.data?.client || data.data?.user;
             if (userObj) {
               await storage.setItem('auth_user', JSON.stringify(userObj));
             }
@@ -350,4 +402,5 @@ export const {
   useResetPasswordMutation,
   useSendOtpMutation,
   useVerifyOtpMutation,
+  useGoogleVerifyPhoneMutation,
 } = authApi;

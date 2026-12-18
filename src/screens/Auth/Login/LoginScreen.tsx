@@ -27,6 +27,7 @@ import {
   useGoogleAuthMutation,
   useSendOtpMutation,
   useVerifyOtpMutation,
+  useGoogleVerifyPhoneMutation,
 } from '../../../api/rtk/authApi';
 import { storage } from '../../../storage/storage';
 import { setHideSupportFloatingButton } from '../../../components/common/SupportChatFloatingButton';
@@ -77,6 +78,7 @@ export const LoginScreen: React.FC = () => {
   const [googleAuthMutation, { isLoading: isGoogleAuthLoading }] = useGoogleAuthMutation();
   const [sendOtpMutation, { isLoading: isSendingOtp }] = useSendOtpMutation();
   const [verifyOtpMutation, { isLoading: isVerifyingOtp }] = useVerifyOtpMutation();
+  const [googleVerifyPhoneMutation] = useGoogleVerifyPhoneMutation();
 
   // Active Tab: Login vs Register
   const [activeTab, setActiveTab] = useState<'login' | 'register'>(initialTab);
@@ -143,6 +145,8 @@ export const LoginScreen: React.FC = () => {
       let authToken: string | null = null;
       let userData: any = null;
       let postLoginLanding: any = null;
+      let apiPhoneVerified: boolean | undefined = undefined;
+      let apiRequiresPhoneVerification: boolean | undefined = undefined;
 
       // 1. Direct Central Google Auth Endpoint (POST /api/ecommerce/auth/google)
       try {
@@ -159,6 +163,8 @@ export const LoginScreen: React.FC = () => {
           authToken = googleRes.token;
           userData = googleRes.client || googleRes.user || googleRes.data;
           postLoginLanding = googleRes.postLoginLanding;
+          apiPhoneVerified = googleRes.phoneVerified;
+          apiRequiresPhoneVerification = googleRes.requiresPhoneVerification;
         }
       } catch (googleApiErr: any) {
         // If /auth/google is not yet active or returns error, fallback gracefully to standard auth
@@ -232,12 +238,18 @@ export const LoginScreen: React.FC = () => {
       };
 
       const isExplicitlyUnverified =
+        apiRequiresPhoneVerification === true ||
+        apiPhoneVerified === false ||
         userData?.phoneVerified === false ||
         userData?.isPhoneVerified === false ||
         userData?.isVerified === false;
 
+      const isExplicitlyVerified =
+        apiPhoneVerified === true && apiRequiresPhoneVerification === false;
+
       const hasVerifiedPhone =
-        resolvedPhone.replace(/\D/g, '').length >= 10 && !isExplicitlyUnverified;
+        isExplicitlyVerified ||
+        (resolvedPhone.replace(/\D/g, '').length >= 10 && !isExplicitlyUnverified);
 
       if (!hasVerifiedPhone) {
         setPendingGoogleAuth({
@@ -279,7 +291,7 @@ export const LoginScreen: React.FC = () => {
 
     setIsGoogleVerifying(true);
     try {
-      const res = await sendOtpMutation({ phone: cleanPhone }).unwrap();
+      const res = await sendOtpMutation({ phone: cleanPhone, purpose: 'google_link' }).unwrap();
       if (res?.success === false) {
         throw new Error(res?.message || 'Failed to send verification code.');
       }
@@ -288,13 +300,15 @@ export const LoginScreen: React.FC = () => {
         Alert.alert('Verification Code Sent', `Your OTP code is: ${res.debugOtp}`);
       }
     } catch (err: any) {
-      setGoogleVerifyError(err?.data?.message || err?.message || 'Failed to send OTP. Please try again.');
+      setGoogleVerifyError(
+        err?.data?.message || err?.message || 'Failed to send OTP. Please try again.'
+      );
     } finally {
       setIsGoogleVerifying(false);
     }
   };
 
-  // Post-Google Phone Verification: Step 2 (Verify OTP & Complete Login)
+  // Post-Google Phone Verification: Step 2 (Verify OTP & Link via /auth/google/verify-phone)
   const handleGoogleVerifyPhoneOtp = async () => {
     if (!pendingGoogleAuth) return;
     setGoogleVerifyError(null);
@@ -308,29 +322,27 @@ export const LoginScreen: React.FC = () => {
 
     setIsGoogleVerifying(true);
     try {
-      const otpRes = await verifyOtpMutation({
+      const verifyRes = await googleVerifyPhoneMutation({
         phone: cleanPhone,
         otp: cleanOtp,
-        name: pendingGoogleAuth.userProfile.name,
       }).unwrap();
 
-      if (otpRes?.success === false) {
-        throw new Error(otpRes?.message || (otpRes as any)?.error || 'Invalid or expired OTP code.');
+      if (verifyRes?.success === false) {
+        throw new Error(
+          verifyRes?.message || (verifyRes as any)?.error || 'Invalid or expired OTP code.'
+        );
       }
 
-      const finalToken = pendingGoogleAuth.authToken || otpRes?.token || undefined;
+      const finalToken = verifyRes?.token || pendingGoogleAuth.authToken || undefined;
       if (finalToken) {
         await storage.setItem('auth_token', finalToken);
       }
 
-      // Sync verified phone number to ERP profile if authenticated
-      try {
-        await authService.updateProfile({ phone: cleanPhone });
-      } catch {}
-
+      const verifiedUser = verifyRes?.client || verifyRes?.user || pendingGoogleAuth.userData || {};
       const updatedProfile = {
         ...pendingGoogleAuth.userProfile,
-        phone: cleanPhone,
+        name: verifiedUser?.name || pendingGoogleAuth.userProfile.name,
+        phone: verifiedUser?.phone || cleanPhone,
       };
 
       await storage.setItem(
@@ -340,10 +352,11 @@ export const LoginScreen: React.FC = () => {
       await storage.setItem('auth_user', JSON.stringify(updatedProfile));
 
       loginUser(updatedProfile, finalToken);
+      const nextLanding = verifyRes?.postLoginLanding || pendingGoogleAuth.postLoginLanding;
       setShowGooglePhoneModal(false);
       setPendingGoogleAuth(null);
 
-      await navigateAfterAuth(pendingGoogleAuth.postLoginLanding);
+      await navigateAfterAuth(nextLanding);
     } catch (err: any) {
       setGoogleVerifyError(
         err?.data?.message || err?.message || 'Invalid or expired verification code.'
@@ -507,7 +520,7 @@ export const LoginScreen: React.FC = () => {
 
     setIsLoading(true);
     try {
-      const otpRes = await sendOtpMutation({ phone: cleanPhone }).unwrap();
+      const otpRes = await sendOtpMutation({ phone: cleanPhone, purpose: 'registration' }).unwrap();
       setRegisterStep('otp');
       setOtpCode('');
       Alert.alert(
@@ -546,9 +559,10 @@ export const LoginScreen: React.FC = () => {
         phone: cleanPhone,
         otp: cleanOtp,
         name: cleanName,
+        purpose: 'registration',
       }).unwrap();
 
-      if (otpRes?.success === false || !otpRes?.token) {
+      if (otpRes?.success === false || (!otpRes?.verified && !otpRes?.token && !otpRes?.phoneVerificationToken)) {
         throw new Error(
           otpRes?.message || (otpRes as any)?.error || 'Invalid or expired OTP verification code.'
         );
@@ -565,6 +579,7 @@ export const LoginScreen: React.FC = () => {
           email: cleanEmail || undefined,
           phone: cleanPhone,
           password: password,
+          phoneVerificationToken: otpRes?.phoneVerificationToken,
         }).unwrap();
         if (regRes?.token) token = regRes.token;
         if (regRes?.user || regRes?.data?.user || regRes?.client) {
@@ -633,7 +648,7 @@ export const LoginScreen: React.FC = () => {
     }
     setIsLoading(true);
     try {
-      const res = await sendOtpMutation({ phone: cleanPhone }).unwrap();
+      const res = await sendOtpMutation({ phone: cleanPhone, purpose: 'registration' }).unwrap();
       Alert.alert(
         'Code Resent!',
         res?.message || `A new verification code was sent to ${cleanPhone}.`

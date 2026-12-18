@@ -237,6 +237,21 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
   });
 
   useEffect(() => {
+    if (!initialCountdown) return;
+    setTimeLeft({
+      days: initialCountdown.days ?? 0,
+      hours: initialCountdown.hours ?? 0,
+      minutes: initialCountdown.minutes ?? 0,
+      seconds: initialCountdown.seconds ?? 0,
+    });
+  }, [
+    initialCountdown?.days,
+    initialCountdown?.hours,
+    initialCountdown?.minutes,
+    initialCountdown?.seconds,
+  ]);
+
+  useEffect(() => {
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev.seconds > 0) {
@@ -332,6 +347,25 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
     const slugLower = (selectedCat.slug || '').toLowerCase();
     const idLower = String(selectedCat.id || '').toLowerCase();
     const fullKey = `${nameLower} ${slugLower} ${idLower}`;
+
+    // 2. Match against passed live `items` by category id / slug / name
+    if (items && Array.isArray(items) && items.length > 0) {
+      const itemMatches = items.filter((prod: any) => {
+        const pCatId = String(prod?.category?.id || prod?.categoryId || '').toLowerCase();
+        const pCatSlug = String(prod?.category?.slug || prod?.categorySlug || '').toLowerCase();
+        const pCatName = String(
+          typeof prod?.category === 'string' ? prod.category : prod?.category?.name || prod?.categoryName || ''
+        ).toLowerCase();
+        return (
+          (idLower && pCatId === idLower) ||
+          (slugLower && (pCatSlug === slugLower || pCatId === slugLower)) ||
+          (nameLower && pCatName === nameLower)
+        );
+      });
+      if (itemMatches.length > 0) {
+        return itemMatches.map((p: any, i: number) => mapToDealProduct(p, i, isBangla));
+      }
+    }
 
     let rawItems: any[] = [];
 

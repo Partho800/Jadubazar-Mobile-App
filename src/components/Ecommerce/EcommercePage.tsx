@@ -372,6 +372,14 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
     sectionBanner?: { image?: string; link?: string } | null;
     sectionMeta?: { title?: string; titleBn?: string };
   } | null>(null);
+  const [weekdayDealsSection, setWeekdayDealsSection] = useState<{
+    items?: any[];
+    tabs?: any[];
+    countdown?: { days?: number; hours?: number; minutes?: number; seconds?: number };
+    sectionEnabled?: boolean;
+    sectionBanner?: { image?: string; link?: string } | null;
+    sectionMeta?: { title?: string; titleBn?: string; countdown?: any };
+  } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -379,6 +387,13 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
       .then((res) => {
         if (isMounted && res?.success) {
           setRecommendedSection(res);
+        }
+      })
+      .catch(() => {});
+    apiRequest<any>('/retail/home/weekday-deals?platform=mobile', { method: 'GET' })
+      .then((res) => {
+        if (isMounted && res?.success) {
+          setWeekdayDealsSection(res);
         }
       })
       .catch(() => {});
@@ -497,12 +512,44 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         </>
       )}
 
-      {/* 4. Weekday Deals Section (Red Banner, Category Tabs, Countdown Timer, Overlapping Cards) */}
-      <WeekdayDeals
-        homeData={homeData}
-        categories={homeData?.categories}
-        items={homeData?.gadgets || homeData?.flashDeals?.items}
-      />
+      {/* 4. Weekday Deals Section (Dedicated /retail/home/weekday-deals?platform=mobile) */}
+      {isSectionVisible('weekday-deals') && weekdayDealsSection?.sectionEnabled !== false && (
+        <>
+          <SectionTopBanner
+            banner={
+              weekdayDealsSection?.sectionBanner?.image
+                ? {
+                    image: resolveImageUrl(weekdayDealsSection.sectionBanner.image),
+                    link: weekdayDealsSection.sectionBanner.link || null,
+                  }
+                : getSectionBanner('weekday-deals')
+            }
+            vertical="ecommerce"
+            fallbackSubCategory="Deals"
+          />
+          <WeekdayDeals
+            title={
+              isBangla
+                ? weekdayDealsSection?.sectionMeta?.titleBn || 'উইকডে ডিলস!!!'
+                : weekdayDealsSection?.sectionMeta?.title || 'Weekday Deals!!!'
+            }
+            initialCountdown={
+              weekdayDealsSection?.countdown || weekdayDealsSection?.sectionMeta?.countdown
+            }
+            homeData={homeData}
+            categories={
+              Array.isArray(weekdayDealsSection?.tabs) && weekdayDealsSection.tabs.length > 0
+                ? weekdayDealsSection.tabs
+                : homeData?.categories
+            }
+            items={
+              Array.isArray(weekdayDealsSection?.items) && weekdayDealsSection.items.length > 0
+                ? weekdayDealsSection.items
+                : homeData?.gadgets || homeData?.flashDeals?.items
+            }
+          />
+        </>
+      )}
 
       {/* 5. First Single Promo Banner Section from API */}
       <PromoSingleBanner

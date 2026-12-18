@@ -19,6 +19,7 @@ import { AppText as Text } from '../common/AppText';
 
 import { foodData } from '../../data/productsData';
 import { formatAmount } from '../../utils/formatPrice';
+import { resolveImageUrl } from '../../api/config';
 
 export interface PreOrderPlatterItem {
   id: string;
@@ -37,8 +38,10 @@ export interface PreOrderPlatterItem {
 const PREORDER_PLATTERS: PreOrderPlatterItem[] = (foodData.preorderPlatters as PreOrderPlatterItem[]) || [];
 
 interface FoodPreOrderPlattersProps {
-  platters?: PreOrderPlatterItem[];
+  platters?: any[];
   suggestedProducts?: any[];
+  title?: string;
+  titleBn?: string;
   onPreOrderPress?: (item: PreOrderPlatterItem) => void;
   onViewAllPress?: () => void;
 }
@@ -46,6 +49,8 @@ interface FoodPreOrderPlattersProps {
 export const FoodPreOrderPlatters: React.FC<FoodPreOrderPlattersProps> = ({
   platters,
   suggestedProducts,
+  title,
+  titleBn,
   onPreOrderPress,
   onViewAllPress,
 }) => {
@@ -59,7 +64,24 @@ export const FoodPreOrderPlatters: React.FC<FoodPreOrderPlattersProps> = ({
   const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<string[]>([]);
   const [activeSuggestionCat, setActiveSuggestionCat] = useState<string>('ALL');
 
-  const displayPlatters = platters && platters.length > 0 ? platters : PREORDER_PLATTERS;
+  const displayPlatters = useMemo<PreOrderPlatterItem[]>(() => {
+    const rawList = platters && platters.length > 0 ? platters : PREORDER_PLATTERS;
+    return rawList.map((item: any, idx: number) => ({
+      id: String(item.id || `platter-${idx}`),
+      name: isBangla && item.titleBn ? item.titleBn : item.name || item.title || 'Pre-Order Platter',
+      category: item.category || 'Pre-Order Platters',
+      price: Number(item.price) || 0,
+      originalPrice: item.originalPrice ?? item.prevPrice ? Number(item.originalPrice ?? item.prevPrice) : undefined,
+      rating: Number(item.rating) || 4.8,
+      reviewsCount: Number(item.reviewsCount) || 0,
+      imageUrl: resolveImageUrl(item.imageUrl || item.image || '') || '',
+      discountBadge: item.discountBadge,
+      prepTime: item.prepTime || item.preparationTime,
+      timeTag:
+        item.timeTag ||
+        (item.preOrderAdvanceHours ? `${item.preOrderAdvanceHours}h Advance` : undefined),
+    }));
+  }, [platters, isBangla]);
 
   const regularSuggestions = useMemo(() => {
     const fallbackSpecials = (foodData.specialDishes as any[]) || [];
@@ -225,7 +247,7 @@ export const FoodPreOrderPlatters: React.FC<FoodPreOrderPlattersProps> = ({
               isDarkMode ? 'text-slate-50' : 'text-slate-900'
             }`}
           >
-            {isBangla ? 'প্রি-অর্ডার প্ল্যাটার' : 'Pre-Order Platters'}
+            {isBangla ? titleBn || 'প্রি-অর্ডার প্ল্যাটার' : title || 'Pre-Order Platters'}
           </Text>
         </View>
 

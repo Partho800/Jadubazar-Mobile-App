@@ -6,6 +6,10 @@ import { useTheme } from '../../context/ThemeContext';
 import { cartStore } from '../../store/cartStore';
 import { foodService, FoodPageFeed } from '../../api/services/food.service';
 import { useGetFoodPageFeedQuery } from '../../api/rtk/foodApi';
+import { apiRequest } from '../../api/client';
+import { resolveImageUrl } from '../../api/config';
+import { SectionTopBanner } from '../common/SectionTopBanner';
+import { useVerticalSectionBanners } from '../../hooks/useVerticalSectionBanners';
 
 import { FoodHeroCarousel } from './FoodHeroCarousel';
 import { FoodFavouriteCuisines } from './FoodFavouriteCuisines';
@@ -27,10 +31,32 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
 }) => {
   const { setActiveCategory, setActiveSubCategory } = useCategory();
   const { isDarkMode } = useTheme();
+  const { isSectionVisible, getSectionBanner } = useVerticalSectionBanners('food');
 
   const { data: rtkFoodFeed } = useGetFoodPageFeedQuery();
   const [localFoodFeed, setLocalFoodFeed] = useState<FoodPageFeed | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [preOrderSection, setPreOrderSection] = useState<{
+    platters?: any[];
+    items?: any[];
+    sectionEnabled?: boolean;
+    sectionBanner?: { image?: string; link?: string } | null;
+    sectionMeta?: { title?: string; titleBn?: string };
+  } | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    apiRequest<any>('/food/home/pre-order?platform=mobile', { method: 'GET' })
+      .then((res) => {
+        if (isMounted && res?.success) {
+          setPreOrderSection(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const foodFeed = rtkFoodFeed || localFoodFeed;
 
@@ -115,18 +141,41 @@ export const FoodDeliveryPage: React.FC<FoodDeliveryPageProps> = ({
         }}
       />
 
-      {/* 5. Special 24h Advance Pre-Order Platters (moved up after offers) */}
-      <FoodPreOrderPlatters
-        platters={foodFeed?.preorderDishes}
-        suggestedProducts={[
-          ...(foodFeed?.specialDishes || []),
-          ...(foodFeed?.kacchiDishes || []),
-          ...(foodFeed?.burgerDishes || []),
-          ...(foodFeed?.dessertDishes || []),
-        ]}
-        onPreOrderPress={handleAddToCart}
-        onViewAllPress={() => handleFoodCategoryClick('Pre-Order Platters')}
-      />
+      {/* 5. Special 24h Advance Pre-Order Platters (Shared Web = Mobile /food/home/pre-order) */}
+      {isSectionVisible('pre-order') && preOrderSection?.sectionEnabled !== false && (
+        <>
+          <SectionTopBanner
+            banner={
+              preOrderSection?.sectionBanner?.image
+                ? {
+                    image: resolveImageUrl(preOrderSection.sectionBanner.image),
+                    link: preOrderSection.sectionBanner.link || null,
+                  }
+                : getSectionBanner('pre-order')
+            }
+            vertical="food"
+          />
+          <FoodPreOrderPlatters
+            title={preOrderSection?.sectionMeta?.title}
+            titleBn={preOrderSection?.sectionMeta?.titleBn}
+            platters={
+              Array.isArray(preOrderSection?.platters) && preOrderSection.platters.length > 0
+                ? preOrderSection.platters
+                : Array.isArray(preOrderSection?.items) && preOrderSection.items.length > 0
+                ? preOrderSection.items
+                : foodFeed?.preorderDishes
+            }
+            suggestedProducts={[
+              ...(foodFeed?.specialDishes || []),
+              ...(foodFeed?.kacchiDishes || []),
+              ...(foodFeed?.burgerDishes || []),
+              ...(foodFeed?.dessertDishes || []),
+            ]}
+            onPreOrderPress={handleAddToCart}
+            onViewAllPress={() => handleFoodCategoryClick('Pre-Order Platters')}
+          />
+        </>
+      )}
 
       {/* Popular Dishes & Chef Specials (From GET /api/ecommerce/food/dishes) */}
       <FoodPopularSpecials

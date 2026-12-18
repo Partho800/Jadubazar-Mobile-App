@@ -559,25 +559,34 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
       return {
         essentialsImage:
           resolveImageUrl(
-            homeData?.showcaseBanners?.essentialsBanner?.image ||
+            bottomPromoData?.stockUp?.image ||
+              homeData?.showcaseBanners?.essentialsBanner?.image ||
               homeData?.essentialsBanner?.image ||
               homeData?.staples?.[0]?.image
           ) || GROCERY_DEFAULT_ESSENTIALS_IMAGE,
         leftImage:
           resolveImageUrl(
-            homeData?.showcaseBanners?.meatBanner?.image ||
+            bottomPromoData?.leftCard?.image ||
+              homeData?.showcaseBanners?.meatBanner?.image ||
               homeData?.meatFish?.[0]?.image
           ) || GROCERY_DEFAULT_MEAT_IMAGE,
         rightImage:
           resolveImageUrl(
-            homeData?.showcaseBanners?.fishBanner?.image ||
+            bottomPromoData?.rightCard?.image ||
+              homeData?.showcaseBanners?.fishBanner?.image ||
               homeData?.meatFish?.[1]?.image
           ) || GROCERY_DEFAULT_FISH_IMAGE,
         leftSubCat: 'Fish & Meat',
         rightSubCat: 'Fish & Meat',
-        leftTitle: isBangla ? 'তাজা\nমাংস' : 'Fresh\nMeat',
-        rightTop: isBangla ? 'তাজা' : 'Fresh',
-        rightBottom: isBangla ? 'মাছ' : 'Fish',
+        leftTitle: isBangla
+          ? bottomPromoData?.leftCard?.titleBn || 'তাজা\nমাংস'
+          : bottomPromoData?.leftCard?.title || 'Fresh\nMeat',
+        rightTop: isBangla
+          ? bottomPromoData?.rightCard?.titleBn || 'তাজা'
+          : bottomPromoData?.rightCard?.title?.split(' ')[0] || 'Fresh',
+        rightBottom: isBangla
+          ? ''
+          : bottomPromoData?.rightCard?.title?.split(' ').slice(1).join(' ') || 'Fish',
       };
     }
 

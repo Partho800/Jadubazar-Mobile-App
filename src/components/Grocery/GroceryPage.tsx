@@ -12,6 +12,10 @@ import {
 import { groceryService, GroceryHomeFeed } from '../../api/services/grocery.service';
 import { groceryData } from '../../data/productsData';
 import { GrocerySkeleton } from '../common/Skeleton';
+import { apiRequest } from '../../api/client';
+import { resolveImageUrl } from '../../api/config';
+import { SectionTopBanner } from '../common/SectionTopBanner';
+import { useVerticalSectionBanners } from '../../hooks/useVerticalSectionBanners';
 
 // Shared layout components matching Ecommerce 100% visually
 import { EcommerceHeroCarousel } from '../Ecommerce/EcommerceHeroCarousel';
@@ -175,6 +179,83 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
   const { setActiveCategory, setActiveSubCategory } = useCategory();
+  const { isSectionVisible, getSectionBanner } = useVerticalSectionBanners('grocery');
+  const [v2Sections, setV2Sections] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    let isMounted = true;
+    const slugs = [
+      'categories',
+      'recommended',
+      'weekday-deals',
+      'mid-promo-banner-1',
+      'refresh-with-himalaya',
+      'hot-trending',
+      'mid-promo-banner-2',
+      'unilever-week',
+      'cleaning',
+      'snacks-beverages',
+      'trending-this-week',
+      'todays-featured-finds',
+      'spice-up-cooking-game',
+      'fresh-produce',
+      'happy-hour',
+      'bottom-promo',
+      'partner-brands',
+      'trust-badges',
+    ];
+
+    Promise.allSettled(
+      slugs.map((slug) =>
+        apiRequest<any>(`/grocery/home/${slug}?platform=mobile`, { method: 'GET' }).then((res) => ({
+          slug,
+          res,
+        }))
+      )
+    ).then((results) => {
+      if (!isMounted) return;
+      const next: Record<string, any> = {};
+      results.forEach((r) => {
+        if (r.status === 'fulfilled' && r.value?.res?.success) {
+          next[r.value.slug] = r.value.res;
+        }
+      });
+      if (Object.keys(next).length > 0) {
+        setV2Sections(next);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const isV2SectionVisible = (slug: string) =>
+    isSectionVisible(slug) && v2Sections[slug]?.sectionEnabled !== false;
+
+  const getV2SectionBanner = (slug: string) => {
+    const sb = v2Sections[slug]?.sectionBanner;
+    if (sb?.image) {
+      return {
+        image: resolveImageUrl(sb.image),
+        link: sb.link || null,
+      };
+    }
+    return getSectionBanner(slug);
+  };
+
+  const deriveTabsFromItems = (sec: any, fallbackCats: any) => {
+    if (!sec) return fallbackCats;
+    if (Array.isArray(sec.tabs) && sec.tabs.length > 0) return sec.tabs;
+    return Array.from(
+      new Map(
+        (sec.items || [])
+          .map((it: any) => it?.category)
+          .filter((c: any) => c && (c.id || c.slug || c.name))
+          .map((c: any) => [String(c.id || c.slug || c.name), c])
+      ).values()
+    );
+  };
 
   // Live Backend API Queries
   const { data: rtkGroceryData, isLoading: isGroceryLoading } = useGetGroceryHomeQuery();
@@ -348,174 +429,341 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
         onBannerPress={handleExploreOffers}
       />
 
-      {/* 2. Favourite Categories 2-Row Unified Carousel */}
-      <FavouriteCategoriesCarousel
-        categories={resolvedCategories}
-        fallbackCategories={GROCERY_FALLBACK_CATEGORIES}
-        targetVertical="grocery"
-        onCategoryPress={(cat) => {
-          if (onCategoryPress) onCategoryPress(cat.id);
-          handleCategoryClick(cat.name);
-        }}
-      />
+      {/* 2. Favourite Categories 2-Row Unified Carousel (All Grocery Categories) */}
+      {isV2SectionVisible('categories') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('categories')} vertical="grocery" />
+          <FavouriteCategoriesCarousel
+            title={
+              isBangla
+                ? v2Sections['categories']?.sectionMeta?.titleBn || 'ফ্যাভরিট ক্যাটাগরি'
+                : v2Sections['categories']?.sectionMeta?.title || 'FAVOURITE CATEGORIES'
+            }
+            categories={
+              resolvedCategories && resolvedCategories.length > 0
+                ? resolvedCategories
+                : v2Sections['categories']?.categories
+            }
+            fallbackCategories={GROCERY_FALLBACK_CATEGORIES}
+            targetVertical="grocery"
+            onCategoryPress={(cat) => {
+              if (onCategoryPress) onCategoryPress(cat.id);
+              handleCategoryClick(cat.name);
+            }}
+          />
+        </>
+      )}
 
       {/* 3. Recommended for you Section */}
-      <FlashDeal
-        items={recommendedItems}
-        fallbackItems={groceryData?.freshPicks}
-        targetVertical="grocery"
-        title={isBangla ? 'আপনার জন্য প্রস্তাবিত' : 'Recommended for you'}
-        countdown={groceryHomeData?.freshDeals?.countdown}
-      />
+      {isV2SectionVisible('recommended') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('recommended')} vertical="grocery" />
+          <FlashDeal
+            items={
+              Array.isArray(v2Sections['recommended']?.items) &&
+              v2Sections['recommended'].items.length > 0
+                ? v2Sections['recommended'].items
+                : recommendedItems
+            }
+            fallbackItems={groceryData?.freshPicks}
+            targetVertical="grocery"
+            title={
+              isBangla
+                ? v2Sections['recommended']?.sectionMeta?.titleBn || 'আপনার জন্য প্রস্তাবিত'
+                : v2Sections['recommended']?.sectionMeta?.title || 'Recommended for you'
+            }
+            countdown={groceryHomeData?.freshDeals?.countdown}
+          />
+        </>
+      )}
 
-      {/* 4. Weekday Deals Section (Red Banner, Real Grocery Category Tabs, Countdown, Overlapping Cards) */}
-      <WeekdayDeals
-        title={isBangla ? 'উইকডে ডিলস!!!' : 'Weekday Deals!!!'}
-        targetVertical="grocery"
-        homeData={groceryHomeData}
-        categories={resolvedCategories}
-        fallbackCategories={GROCERY_FALLBACK_CATEGORIES}
-        fallbackCatalog={groceryCatalog}
-        items={freshProduceItems}
-      />
+      {/* 4. Weekday Deals Section */}
+      {isV2SectionVisible('weekday-deals') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('weekday-deals')} vertical="grocery" />
+          <WeekdayDeals
+            title={
+              isBangla
+                ? v2Sections['weekday-deals']?.sectionMeta?.titleBn || 'উইকডে ডিলস!!!'
+                : v2Sections['weekday-deals']?.sectionMeta?.title || 'Weekday Deals!!!'
+            }
+            initialCountdown={
+              v2Sections['weekday-deals']?.countdown || v2Sections['weekday-deals']?.sectionMeta?.countdown
+            }
+            targetVertical="grocery"
+            homeData={groceryHomeData}
+            categories={deriveTabsFromItems(v2Sections['weekday-deals'], resolvedCategories)}
+            fallbackCategories={GROCERY_FALLBACK_CATEGORIES}
+            fallbackCatalog={groceryCatalog}
+            items={
+              Array.isArray(v2Sections['weekday-deals']?.items) &&
+              v2Sections['weekday-deals'].items.length > 0
+                ? v2Sections['weekday-deals'].items
+                : freshProduceItems
+            }
+          />
+        </>
+      )}
 
-      {/* 5. First Single Promo Banner Section */}
-      <PromoSingleBanner
-        banner={
-          groceryHomeData?.promoBanners?.[0] ||
-          groceryHomeData?.showcaseBanners?.himalayaBanner
-        }
-        onPress={onBestDealsBannerPress || (() => handleCategoryClick())}
-      />
+      {/* 5. First Single Promo Banner Section (mid-promo-banner-1) */}
+      {isV2SectionVisible('mid-promo-banner-1') && (
+        <PromoSingleBanner
+          banner={
+            v2Sections['mid-promo-banner-1']?.midPromoBanner1 ||
+            v2Sections['mid-promo-banner-1']?.banner ||
+            v2Sections['mid-promo-banner-1']?.sectionBanner ||
+            groceryHomeData?.promoBanners?.[0] ||
+            groceryHomeData?.showcaseBanners?.himalayaBanner
+          }
+          onPress={onBestDealsBannerPress || (() => handleCategoryClick())}
+        />
+      )}
 
       {/* 6. Refresh with Himalaya Section */}
-      <ProductDealCarousel
-        title="Refresh with Himalaya"
-        titleBn="হিমালয়ার সাথে ফ্রেশ থাকুন"
-        items={unileverItems}
-        defaultProducts={GROCERY_HIMALAYA_PRODUCTS}
-        targetVertical="grocery"
-        seeAllSubCategory="Personal Care"
-      />
+      {isV2SectionVisible('refresh-with-himalaya') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('refresh-with-himalaya')} vertical="grocery" />
+          <ProductDealCarousel
+            title={v2Sections['refresh-with-himalaya']?.sectionMeta?.title || 'Refresh with Himalaya'}
+            titleBn={v2Sections['refresh-with-himalaya']?.sectionMeta?.titleBn || 'হিমালয়ার সাথে ফ্রেশ থাকুন'}
+            items={
+              Array.isArray(v2Sections['refresh-with-himalaya']?.items) &&
+              v2Sections['refresh-with-himalaya'].items.length > 0
+                ? v2Sections['refresh-with-himalaya'].items
+                : unileverItems
+            }
+            defaultProducts={GROCERY_HIMALAYA_PRODUCTS}
+            targetVertical="grocery"
+            seeAllSubCategory="Personal Care"
+          />
+        </>
+      )}
 
       {/* 7. Hot & Trending Right Now Section */}
-      <ProductDealCarousel
-        title="Hot & Trending Right Now 🔥"
-        titleBn="এই মুহূর্তে ট্রেন্ডিং 🔥"
-        items={hotTrendingItems}
-        defaultProducts={groceryData?.hotTrending}
-        targetVertical="grocery"
-        seeAllSubCategory="Trending"
-      />
+      {isV2SectionVisible('hot-trending') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('hot-trending')} vertical="grocery" />
+          <ProductDealCarousel
+            title={v2Sections['hot-trending']?.sectionMeta?.title || 'Hot & Trending Right Now 🔥'}
+            titleBn={v2Sections['hot-trending']?.sectionMeta?.titleBn || 'এই মুহূর্তে ট্রেন্ডিং 🔥'}
+            items={
+              Array.isArray(v2Sections['hot-trending']?.items) &&
+              v2Sections['hot-trending'].items.length > 0
+                ? v2Sections['hot-trending'].items
+                : hotTrendingItems
+            }
+            defaultProducts={groceryData?.hotTrending}
+            targetVertical="grocery"
+            seeAllSubCategory="Trending"
+          />
+        </>
+      )}
 
-      {/* 8. Second Single Promo Banner Section ("BEST DEALS!") */}
-      <PromoSingleBanner
-        banner={
-          groceryHomeData?.bestDealsBanner ||
-          groceryHomeData?.promoBanners?.[1]
-        }
-        localAsset={require('../../../assets/banners/best_deals_banner.png')}
-        height={145}
-        onPress={onBestDealsBannerPress || handleExploreOffers}
-      />
+      {/* 8. Second Single Promo Banner Section (mid-promo-banner-2) */}
+      {isV2SectionVisible('mid-promo-banner-2') && (
+        <PromoSingleBanner
+          banner={
+            v2Sections['mid-promo-banner-2']?.midPromoBanner2 ||
+            v2Sections['mid-promo-banner-2']?.banner ||
+            v2Sections['mid-promo-banner-2']?.sectionBanner ||
+            groceryHomeData?.bestDealsBanner ||
+            groceryHomeData?.promoBanners?.[1]
+          }
+          localAsset={require('../../../assets/banners/best_deals_banner.png')}
+          height={145}
+          onPress={onBestDealsBannerPress || handleExploreOffers}
+        />
+      )}
 
       {/* 9. Unilever Week Section */}
-      <ProductDealCarousel
-        title="Unilever Week"
-        titleBn="ইউনিলিভার সপ্তাহ"
-        items={unileverItems}
-        defaultProducts={groceryData?.unileverWeek}
-        showDiscountRibbon={false}
-        badgePattern={['Top Seller', 'New', 'Most Picked']}
-        targetVertical="grocery"
-        seeAllSubCategory="Personal Care"
-      />
+      {isV2SectionVisible('unilever-week') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('unilever-week')} vertical="grocery" />
+          <ProductDealCarousel
+            title={v2Sections['unilever-week']?.sectionMeta?.title || 'Unilever Week'}
+            titleBn={v2Sections['unilever-week']?.sectionMeta?.titleBn || 'ইউনিলিভার সপ্তাহ'}
+            items={
+              Array.isArray(v2Sections['unilever-week']?.items) &&
+              v2Sections['unilever-week'].items.length > 0
+                ? v2Sections['unilever-week'].items
+                : unileverItems
+            }
+            defaultProducts={groceryData?.unileverWeek}
+            showDiscountRibbon={false}
+            badgePattern={['Top Seller', 'New', 'Most Picked']}
+            targetVertical="grocery"
+            seeAllSubCategory="Personal Care"
+          />
+        </>
+      )}
 
       {/* 10. Everyday Cleaning Essentials Section */}
-      <ProductDealCarousel
-        title="Everyday Cleaning Essentials"
-        titleBn="দৈনন্দিন পরিষ্কারের সামগ্রী"
-        items={cleaningItems}
-        defaultProducts={groceryData?.dailyEssentials}
-        showDiscountRibbon={false}
-        badgePattern={['Most Picked', 'Buy & Save', 'Most Picked']}
-        targetVertical="grocery"
-        seeAllSubCategory="Household & Cleaning"
-      />
+      {isV2SectionVisible('cleaning') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('cleaning')} vertical="grocery" />
+          <ProductDealCarousel
+            title={v2Sections['cleaning']?.sectionMeta?.title || 'Everyday Cleaning Essentials'}
+            titleBn={v2Sections['cleaning']?.sectionMeta?.titleBn || 'দৈনন্দিন পরিষ্কারের সামগ্রী'}
+            items={
+              Array.isArray(v2Sections['cleaning']?.items) &&
+              v2Sections['cleaning'].items.length > 0
+                ? v2Sections['cleaning'].items
+                : cleaningItems
+            }
+            defaultProducts={groceryData?.dailyEssentials}
+            showDiscountRibbon={false}
+            badgePattern={['Most Picked', 'Buy & Save', 'Most Picked']}
+            targetVertical="grocery"
+            seeAllSubCategory="Household & Cleaning"
+          />
+        </>
+      )}
 
       {/* 11. Snacks, Noodles & More Section */}
-      <ProductDealCarousel
-        title="Snacks, Noodles & More"
-        titleBn="স্ন্যাকস, নুডলস ও আরও অনেক কিছু"
-        items={snacksItems}
-        defaultProducts={groceryData?.snacksNoodles}
-        showDiscountRibbon={false}
-        badgePattern={['Most Picked', 'B2G1', '']}
-        targetVertical="grocery"
-        seeAllSubCategory="Snacks & Biscuits"
-      />
+      {isV2SectionVisible('snacks-beverages') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('snacks-beverages')} vertical="grocery" />
+          <ProductDealCarousel
+            title={v2Sections['snacks-beverages']?.sectionMeta?.title || 'Snacks, Noodles & More'}
+            titleBn={v2Sections['snacks-beverages']?.sectionMeta?.titleBn || 'স্ন্যাকস, নুডলস ও আরও অনেক কিছু'}
+            items={
+              Array.isArray(v2Sections['snacks-beverages']?.items) &&
+              v2Sections['snacks-beverages'].items.length > 0
+                ? v2Sections['snacks-beverages'].items
+                : snacksItems
+            }
+            defaultProducts={groceryData?.snacksNoodles}
+            showDiscountRibbon={false}
+            badgePattern={['Most Picked', 'B2G1', '']}
+            targetVertical="grocery"
+            seeAllSubCategory="Snacks & Biscuits"
+          />
+        </>
+      )}
 
-      {/* 12. Trending This Week 🚀 Section */}
-      <ProductDealCarousel
-        title="Trending This Week 🚀"
-        titleBn="এই সপ্তাহের ট্রেন্ডিং 🚀"
-        items={hotTrendingItems}
-        defaultProducts={groceryData?.hotTrending}
-        showDiscountRibbon={true}
-        badgePattern={['Most Picked']}
-        targetVertical="grocery"
-        seeAllSubCategory="Fresh Vegetables"
-      />
+      {/* 12. Trending This Week Section */}
+      {isV2SectionVisible('trending-this-week') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('trending-this-week')} vertical="grocery" />
+          <ProductDealCarousel
+            title={v2Sections['trending-this-week']?.sectionMeta?.title || 'Trending This Week 🚀'}
+            titleBn={v2Sections['trending-this-week']?.sectionMeta?.titleBn || 'এই সপ্তাহের ট্রেন্ডিং 🚀'}
+            items={
+              Array.isArray(v2Sections['trending-this-week']?.items) &&
+              v2Sections['trending-this-week'].items.length > 0
+                ? v2Sections['trending-this-week'].items
+                : hotTrendingItems
+            }
+            defaultProducts={groceryData?.hotTrending}
+            showDiscountRibbon={true}
+            badgePattern={['Most Picked']}
+            targetVertical="grocery"
+            seeAllSubCategory="Fresh Vegetables"
+          />
+        </>
+      )}
 
-      {/* 13. Today's Featured Finds Section (Dark Teal/Green Background) */}
-      <ProductDealCarousel
-        title="Today's Featured Finds"
-        titleBn="আজকের বিশেষ কালেকশন"
-        items={todaysFeaturedItems}
-        defaultProducts={groceryData?.todaysFeatured}
-        containerBgColor="#0D3B34"
-        titleColor="#FFFFFF"
-        showDiscountRibbon={true}
-        targetVertical="grocery"
-        seeAllSubCategory="Dairy & Eggs"
-      />
+      {/* 13. Today's Featured Finds Section */}
+      {isV2SectionVisible('todays-featured-finds') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('todays-featured-finds')} vertical="grocery" />
+          <ProductDealCarousel
+            title={v2Sections['todays-featured-finds']?.sectionMeta?.title || "Today's Featured Finds"}
+            titleBn={v2Sections['todays-featured-finds']?.sectionMeta?.titleBn || 'আজকের বিশেষ কালেকশন'}
+            items={
+              Array.isArray(v2Sections['todays-featured-finds']?.items) &&
+              v2Sections['todays-featured-finds'].items.length > 0
+                ? v2Sections['todays-featured-finds'].items
+                : todaysFeaturedItems
+            }
+            defaultProducts={groceryData?.todaysFeatured}
+            containerBgColor="#0D3B34"
+            titleColor="#FFFFFF"
+            showDiscountRibbon={true}
+            targetVertical="grocery"
+            seeAllSubCategory="Dairy & Eggs"
+          />
+        </>
+      )}
 
-      {/* 14. ✨ Spice Up Your Cooking Game Section */}
-      <ProductDealCarousel
-        title="✨ Spice Up Your Cooking Game"
-        titleBn="✨ রান্নার সেরা মশলা কালেকশন"
-        items={cookingItems}
-        defaultProducts={groceryData?.dailyEssentials}
-        showDiscountRibbon={true}
-        targetVertical="grocery"
-        seeAllSubCategory="Atta, Maida & Suji"
-      />
+      {/* 14. Spice Up Your Cooking Game Section */}
+      {isV2SectionVisible('spice-up-cooking-game') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('spice-up-cooking-game')} vertical="grocery" />
+          <ProductDealCarousel
+            title={v2Sections['spice-up-cooking-game']?.sectionMeta?.title || '✨ Spice Up Your Cooking Game'}
+            titleBn={v2Sections['spice-up-cooking-game']?.sectionMeta?.titleBn || '✨ রান্নার সেরা মশলা কালেকশন'}
+            items={
+              Array.isArray(v2Sections['spice-up-cooking-game']?.items) &&
+              v2Sections['spice-up-cooking-game'].items.length > 0
+                ? v2Sections['spice-up-cooking-game'].items
+                : cookingItems
+            }
+            defaultProducts={groceryData?.dailyEssentials}
+            showDiscountRibbon={true}
+            targetVertical="grocery"
+            seeAllSubCategory="Atta, Maida & Suji"
+          />
+        </>
+      )}
 
       {/* 15. Fresh Produce & Fruits Section */}
-      <ProductDealCarousel
-        title="Fresh Produce & Fruits"
-        titleBn="তাজা সবজি ও ফলমূল"
-        items={freshProduceItems}
-        defaultProducts={groceryData?.freshPicks}
-        showDiscountRibbon={true}
-        targetVertical="grocery"
-        seeAllSubCategory="Fresh Vegetables"
-      />
+      {isV2SectionVisible('fresh-produce') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('fresh-produce')} vertical="grocery" />
+          <ProductDealCarousel
+            title={v2Sections['fresh-produce']?.sectionMeta?.title || 'Fresh Produce & Fruits'}
+            titleBn={v2Sections['fresh-produce']?.sectionMeta?.titleBn || 'তাজা সবজি ও ফলমূল'}
+            items={
+              Array.isArray(v2Sections['fresh-produce']?.items) &&
+              v2Sections['fresh-produce'].items.length > 0
+                ? v2Sections['fresh-produce'].items
+                : freshProduceItems
+            }
+            defaultProducts={groceryData?.freshPicks}
+            showDiscountRibbon={true}
+            targetVertical="grocery"
+            seeAllSubCategory="Fresh Vegetables"
+          />
+        </>
+      )}
 
-      {/* 16. Happy Hour Section (Red Banner, Grocery Categories, Countdown, Overlapping Cards) */}
-      <WeekdayDeals
-        title={isBangla ? 'হ্যাপি আওয়ার!!!' : 'Happy Hour!!!'}
-        hideDays={true}
-        initialCountdown={{ days: 0, hours: 13, minutes: 10, seconds: 34 }}
-        reverseCategories={true}
-        showCardBadge={false}
-        targetVertical="grocery"
-        homeData={groceryHomeData}
-        categories={resolvedCategories}
-        fallbackCategories={GROCERY_FALLBACK_CATEGORIES}
-        fallbackCatalog={groceryCatalog}
-        items={groceryHomeData?.happyHourDeals || freshProduceItems}
-      />
+      {/* 16. Happy Hour Section */}
+      {isV2SectionVisible('happy-hour') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('happy-hour')} vertical="grocery" />
+          <WeekdayDeals
+            title={
+              isBangla
+                ? v2Sections['happy-hour']?.sectionMeta?.titleBn || 'হ্যাপি আওয়ার!!!'
+                : v2Sections['happy-hour']?.sectionMeta?.title || 'Happy Hour!!!'
+            }
+            hideDays={true}
+            initialCountdown={
+              v2Sections['happy-hour']?.countdown ||
+              v2Sections['happy-hour']?.sectionMeta?.countdown || {
+                days: 0,
+                hours: 13,
+                minutes: 10,
+                seconds: 34,
+              }
+            }
+            reverseCategories={true}
+            showCardBadge={false}
+            targetVertical="grocery"
+            homeData={groceryHomeData}
+            categories={deriveTabsFromItems(v2Sections['happy-hour'], resolvedCategories)}
+            fallbackCategories={GROCERY_FALLBACK_CATEGORIES}
+            fallbackCatalog={groceryCatalog}
+            items={
+              Array.isArray(v2Sections['happy-hour']?.items) &&
+              v2Sections['happy-hour'].items.length > 0
+                ? v2Sections['happy-hour'].items
+                : groceryHomeData?.happyHourDeals || freshProduceItems
+            }
+          />
+        </>
+      )}
 
       {/* 17. Highlighted Grocery Picks Strip (Soft Cyan-Blue Gradient Band) */}
       <ProductDealCarousel
@@ -533,11 +781,14 @@ export const GroceryPage: React.FC<GroceryPageProps> = ({
         seeAllSubCategory="Atta, Maida & Suji"
       />
 
-      {/* 18. Bottom Showcase: Essentials Banner, Fresh Meat & Fresh Fish Cards, Grocery Company Logos & Trust Badges */}
+      {/* 18. Bottom Showcase: bottom-promo, partner-brands & trust-badges */}
       <EcommerceBottomShowcase
         homeData={groceryHomeData}
         targetVertical="grocery"
         onShopNowPress={() => handleCategoryClick()}
+        bottomPromoData={v2Sections['bottom-promo']?.bottomPromo}
+        partnerBrandsData={v2Sections['partner-brands']?.partnerBrands}
+        trustBadgesData={v2Sections['trust-badges']?.trustBadges}
       />
     </View>
   );

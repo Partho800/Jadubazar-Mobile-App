@@ -593,10 +593,8 @@ export const MenuDrawerModal: React.FC<MenuDrawerModalProps> = ({ onNavigateToTa
                   activeOpacity={0.7}
                   onPress={async () => {
                     closeMenuDrawer();
-                    try {
-                      await logoutMutation().unwrap();
-                    } catch (e) {}
                     await logoutUser();
+                    logoutMutation().catch(() => {});
                     rootNavigate('MainTabs', { screen: 'HomeTab' });
                   }}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}

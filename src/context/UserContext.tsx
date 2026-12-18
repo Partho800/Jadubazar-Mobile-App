@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { storage } from '../storage/storage';
 import { authService } from '../api/services/auth.service';
 import { store } from '../store';
+import { baseApi } from '../api/rtk/baseApi';
 import { setCredentials, updateProfile as rtkUpdateProfile, logoutUser as rtkLogoutUser } from '../store/slices/authSlice';
 import { notificationApi } from '../api/rtk/notificationApi';
 import { registerDevicePushToken } from '../services/pushNotificationService';
@@ -365,6 +366,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setGlobalIsLoggedIn(false);
     setUser(emptyUser);
     store.dispatch(rtkLogoutUser());
+    store.dispatch(baseApi.util.resetApiState());
 
     // 3. Instantly wipe synchronous local storage so page reload never sees old session
     storage.removeItemSync(AUTH_STORAGE_KEY);

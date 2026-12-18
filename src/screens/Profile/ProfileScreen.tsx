@@ -1665,7 +1665,27 @@ export const ProfileScreen: React.FC = () => {
 
                   <TouchableOpacity
                     activeOpacity={0.85}
-                    onPress={() => {
+                    onPress={async () => {
+                      const performLogout = async () => {
+                        await logoutUser();
+                        try {
+                          rootNavigate('MainTabs', { screen: 'HomeTab' });
+                        } catch (e) {}
+                      };
+
+                      if (Platform.OS === 'web') {
+                        const confirmed =
+                          typeof window !== 'undefined' && typeof window.confirm === 'function'
+                            ? window.confirm(
+                                isBangla ? 'আপনি কি লগ আউট করতে চান?' : 'Are you sure you want to log out?'
+                              )
+                            : true;
+                        if (confirmed) {
+                          await performLogout();
+                        }
+                        return;
+                      }
+
                       Alert.alert(
                         isBangla ? 'লগ আউট' : 'Log Out',
                         isBangla ? 'আপনি কি লগ আউট করতে চান?' : 'Are you sure you want to log out?',
@@ -1674,12 +1694,7 @@ export const ProfileScreen: React.FC = () => {
                           {
                             text: isBangla ? 'লগ আউট' : 'Log Out',
                             style: 'destructive',
-                            onPress: async () => {
-                              await logoutUser();
-                              try {
-                                rootNavigate('HomeTab');
-                              } catch (e) {}
-                            },
+                            onPress: performLogout,
                           },
                         ]
                       );

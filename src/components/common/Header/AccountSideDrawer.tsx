@@ -354,10 +354,8 @@ export const AccountSideDrawer: React.FC = () => {
             activeOpacity={0.8}
             onPress={async () => {
               closeAccountSideDrawer();
-              try {
-                await logoutMutation().unwrap();
-              } catch (e) {}
               await logoutUser();
+              logoutMutation().catch(() => {});
               rootNavigate('MainTabs', { screen: 'HomeTab' });
             }}
             style={{

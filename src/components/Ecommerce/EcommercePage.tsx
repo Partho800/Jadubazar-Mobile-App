@@ -366,54 +366,87 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
   };
   const { data: rtkHomeData, isLoading: isRtkLoading } = useGetRetailHomeQuery();
   const [localHomeData, setLocalHomeData] = useState<RetailHomeResponse | null>(null);
-  const [recommendedSection, setRecommendedSection] = useState<{
-    items?: any[];
-    sectionEnabled?: boolean;
-    sectionBanner?: { image?: string; link?: string } | null;
-    sectionMeta?: { title?: string; titleBn?: string };
-  } | null>(null);
-  const [weekdayDealsSection, setWeekdayDealsSection] = useState<{
-    items?: any[];
-    tabs?: any[];
-    countdown?: { days?: number; hours?: number; minutes?: number; seconds?: number };
-    sectionEnabled?: boolean;
-    sectionBanner?: { image?: string; link?: string } | null;
-    sectionMeta?: { title?: string; titleBn?: string; countdown?: any };
-  } | null>(null);
-  const [himalayaSection, setHimalayaSection] = useState<{
-    items?: any[];
-    sectionEnabled?: boolean;
-    sectionBanner?: { image?: string; link?: string } | null;
-    sectionMeta?: { title?: string; titleBn?: string };
-  } | null>(null);
+  const [v2Sections, setV2Sections] = useState<Record<string, any>>({});
 
   useEffect(() => {
     let isMounted = true;
-    apiRequest<any>('/retail/home/recommended?platform=mobile', { method: 'GET' })
-      .then((res) => {
-        if (isMounted && res?.success) {
-          setRecommendedSection(res);
+    const slugs = [
+      'categories',
+      'recommended',
+      'weekday-deals',
+      'mid-promo-banner-1',
+      'refresh-with-himalaya',
+      'hot-trending',
+      'mid-promo-banner-2',
+      'gadgets',
+      'trendy-fashion',
+      'watches-shoes-bags',
+      'trending-this-week',
+      'todays-featured-finds',
+      'spice-up-cooking-game',
+      'body-spray-perfume',
+      'happy-hour',
+      'bottom-promo',
+      'partner-brands',
+      'trust-badges',
+    ];
+
+    Promise.allSettled(
+      slugs.map((slug) =>
+        apiRequest<any>(`/retail/home/${slug}?platform=mobile`, { method: 'GET' }).then((res) => ({
+          slug,
+          res,
+        }))
+      )
+    ).then((results) => {
+      if (!isMounted) return;
+      const next: Record<string, any> = {};
+      results.forEach((r) => {
+        if (r.status === 'fulfilled' && r.value?.res?.success) {
+          next[r.value.slug] = r.value.res;
         }
-      })
-      .catch(() => {});
-    apiRequest<any>('/retail/home/weekday-deals?platform=mobile', { method: 'GET' })
-      .then((res) => {
-        if (isMounted && res?.success) {
-          setWeekdayDealsSection(res);
-        }
-      })
-      .catch(() => {});
-    apiRequest<any>('/retail/home/refresh-with-himalaya?platform=mobile', { method: 'GET' })
-      .then((res) => {
-        if (isMounted && res?.success) {
-          setHimalayaSection(res);
-        }
-      })
-      .catch(() => {});
+      });
+      if (Object.keys(next).length > 0) {
+        setV2Sections(next);
+      }
+    });
+
     return () => {
       isMounted = false;
     };
   }, []);
+
+  const recommendedSection = v2Sections['recommended'] || null;
+  const weekdayDealsSection = v2Sections['weekday-deals'] || null;
+  const himalayaSection = v2Sections['refresh-with-himalaya'] || null;
+  const happyHourSection = v2Sections['happy-hour'] || null;
+
+  const isV2SectionVisible = (slug: string) =>
+    isSectionVisible(slug) && v2Sections[slug]?.sectionEnabled !== false;
+
+  const getV2SectionBanner = (slug: string) => {
+    const sb = v2Sections[slug]?.sectionBanner;
+    if (sb?.image) {
+      return {
+        image: resolveImageUrl(sb.image),
+        link: sb.link || null,
+      };
+    }
+    return getSectionBanner(slug);
+  };
+
+  const deriveTabsFromItems = (sec: any, fallbackCats: any) => {
+    if (!sec) return fallbackCats;
+    if (Array.isArray(sec.tabs) && sec.tabs.length > 0) return sec.tabs;
+    return Array.from(
+      new Map(
+        (sec.items || [])
+          .map((it: any) => it?.category)
+          .filter((c: any) => c && (c.id || c.slug || c.name))
+          .map((c: any) => [String(c.id || c.slug || c.name), c])
+      ).values()
+    );
+  };
 
   const hasValidRtkData = Boolean(
     rtkHomeData &&
@@ -487,10 +520,20 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
       <EcommerceHeroCarousel vertical="retail" bannerData={homeData?.banner} homeData={homeData} />
 
       {/* 2. Favourite Categories 2-Row Horizontal Carousel (Manual swipe, 2.5 cards visible) */}
-      {isSectionVisible('categories') && (
+      {isV2SectionVisible('categories') && (
         <>
-          <SectionTopBanner banner={getSectionBanner('categories')} vertical="ecommerce" />
-          <FavouriteCategoriesCarousel categories={homeData?.categories} />
+          <SectionTopBanner banner={getV2SectionBanner('categories')} vertical="ecommerce" />
+          <FavouriteCategoriesCarousel
+            categories={
+              Array.isArray(v2Sections['categories']?.categories) &&
+              v2Sections['categories'].categories.length > 0
+                ? v2Sections['categories'].categories
+                : Array.isArray(v2Sections['categories']?.items) &&
+                  v2Sections['categories'].items.length > 0
+                ? v2Sections['categories'].items
+                : homeData?.categories
+            }
+          />
         </>
       )}
 
@@ -550,20 +593,7 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
               weekdayDealsSection?.countdown || weekdayDealsSection?.sectionMeta?.countdown
             }
             homeData={homeData}
-            categories={
-              weekdayDealsSection
-                ? Array.isArray(weekdayDealsSection.tabs) && weekdayDealsSection.tabs.length > 0
-                  ? weekdayDealsSection.tabs
-                  : Array.from(
-                      new Map(
-                        (weekdayDealsSection.items || [])
-                          .map((it: any) => it?.category)
-                          .filter((c: any) => c && (c.id || c.slug || c.name))
-                          .map((c: any) => [String(c.id || c.slug || c.name), c])
-                      ).values()
-                    )
-                : homeData?.categories
-            }
+            categories={deriveTabsFromItems(weekdayDealsSection, homeData?.categories)}
             items={
               Array.isArray(weekdayDealsSection?.items) && weekdayDealsSection.items.length > 0
                 ? weekdayDealsSection.items
@@ -573,12 +603,20 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         </>
       )}
 
-      {/* 5. First Single Promo Banner Section from API */}
-      <PromoSingleBanner
-        banner={homeData?.topBanner?.banner1 || (Array.isArray(homeData?.banners) ? homeData.banners[0] : undefined)}
-        height={145}
-        onPress={onExploreDealsPress}
-      />
+      {/* 5. First Single Promo Banner Section (mid-promo-banner-1) */}
+      {isV2SectionVisible('mid-promo-banner-1') && (
+        <PromoSingleBanner
+          banner={
+            v2Sections['mid-promo-banner-1']?.midPromoBanner1 ||
+            v2Sections['mid-promo-banner-1']?.banner ||
+            v2Sections['mid-promo-banner-1']?.sectionBanner ||
+            homeData?.topBanner?.banner1 ||
+            (Array.isArray(homeData?.banners) ? homeData.banners[0] : undefined)
+          }
+          height={145}
+          onPress={onExploreDealsPress}
+        />
+      )}
 
       {/* 6. Refresh with Himalaya Section (Dedicated /retail/home/refresh-with-himalaya?platform=mobile) */}
       {isSectionVisible('refresh-with-himalaya') && himalayaSection?.sectionEnabled !== false && (
@@ -609,44 +647,62 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         </>
       )}
 
-      {/* 7. Hot & Trending Right Now Section (Best Sellers) */}
-      {isSectionVisible('best-sellers') && (
+      {/* 7. Hot & Trending Right Now Section (hot-trending) */}
+      {isV2SectionVisible('hot-trending') && (
         <>
           <SectionTopBanner
-            banner={getSectionBanner('best-sellers')}
+            banner={getV2SectionBanner('hot-trending')}
             vertical="ecommerce"
             fallbackSubCategory="Deals"
           />
           <ProductDealCarousel
-            title="Hot & Trending Right Now 🔥"
-            titleBn="এই মুহূর্তে ট্রেন্ডিং 🔥"
-            items={homeData?.bestSellers}
+            title={v2Sections['hot-trending']?.sectionMeta?.title || 'Hot & Trending Right Now 🔥'}
+            titleBn={v2Sections['hot-trending']?.sectionMeta?.titleBn || 'এই মুহূর্তে ট্রেন্ডিং 🔥'}
+            items={
+              Array.isArray(v2Sections['hot-trending']?.items) &&
+              v2Sections['hot-trending'].items.length > 0
+                ? v2Sections['hot-trending'].items
+                : homeData?.bestSellers
+            }
             defaultProducts={TRENDING_PRODUCTS}
             seeAllSubCategory="Deals"
           />
         </>
       )}
 
-      {/* 8. Second Single Promo Banner Section from API */}
-      <PromoSingleBanner
-        banner={homeData?.topBanner?.banner2 || homeData?.bottomBanner || (Array.isArray(homeData?.banners) ? homeData.banners[1] : undefined)}
-        localAsset={require('../../../assets/banners/best_deals_banner.png')}
-        height={145}
-        onPress={onExploreDealsPress}
-      />
+      {/* 8. Second Single Promo Banner Section (mid-promo-banner-2) */}
+      {isV2SectionVisible('mid-promo-banner-2') && (
+        <PromoSingleBanner
+          banner={
+            v2Sections['mid-promo-banner-2']?.midPromoBanner2 ||
+            v2Sections['mid-promo-banner-2']?.banner ||
+            v2Sections['mid-promo-banner-2']?.sectionBanner ||
+            homeData?.topBanner?.banner2 ||
+            homeData?.bottomBanner ||
+            (Array.isArray(homeData?.banners) ? homeData.banners[1] : undefined)
+          }
+          localAsset={require('../../../assets/banners/best_deals_banner.png')}
+          height={145}
+          onPress={onExploreDealsPress}
+        />
+      )}
 
-      {/* 9. Next Section 1: Tech & Smart Gadgets (Website API Category) */}
-      {isSectionVisible('gadgets') && (
+      {/* 9. Next Section 1: Tech & Smart Gadgets (gadgets) */}
+      {isV2SectionVisible('gadgets') && (
         <>
           <SectionTopBanner
-            banner={getSectionBanner('gadgets')}
+            banner={getV2SectionBanner('gadgets')}
             vertical="ecommerce"
             fallbackSubCategory="Gadgets"
           />
           <ProductDealCarousel
-            title={sections?.gadgetSection?.title || 'Tech & Smart Gadgets'}
-            titleBn={sections?.gadgetSection?.titleBn || 'স্মার্ট ইলেকট্রনিক্স ও গ্যাজেটস'}
-            items={homeData?.gadgets || ecommerceData.smartElectronics}
+            title={v2Sections['gadgets']?.sectionMeta?.title || sections?.gadgetSection?.title || 'Tech & Smart Gadgets'}
+            titleBn={v2Sections['gadgets']?.sectionMeta?.titleBn || sections?.gadgetSection?.titleBn || 'স্মার্ট ইলেকট্রনিক্স ও গ্যাজেটস'}
+            items={
+              Array.isArray(v2Sections['gadgets']?.items) && v2Sections['gadgets'].items.length > 0
+                ? v2Sections['gadgets'].items
+                : homeData?.gadgets || ecommerceData.smartElectronics
+            }
             showDiscountRibbon={false}
             badgePattern={['Top Seller', 'New', 'Most Picked']}
             seeAllSubCategory="Gadgets"
@@ -654,18 +710,22 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         </>
       )}
 
-      {/* 10. Next Section 2: Trendy Fashion & Apparel (Website API Category) */}
-      {isSectionVisible('trendy-fashion') && (
+      {/* 10. Next Section 2: Trendy Fashion & Apparel (trendy-fashion) */}
+      {isV2SectionVisible('trendy-fashion') && (
         <>
           <SectionTopBanner
-            banner={getSectionBanner('trendy-fashion')}
+            banner={getV2SectionBanner('trendy-fashion')}
             vertical="ecommerce"
             fallbackSubCategory="Fashion"
           />
           <ProductDealCarousel
-            title={sections?.trendyFashion?.title || 'Trendy Fashion & Apparel'}
-            titleBn={sections?.trendyFashion?.titleBn || 'ট্রেন্ডি ফ্যাশন ও পোশাক'}
-            items={homeData?.fashion || ecommerceData.trendyFashion}
+            title={v2Sections['trendy-fashion']?.sectionMeta?.title || sections?.trendyFashion?.title || 'Trendy Fashion & Apparel'}
+            titleBn={v2Sections['trendy-fashion']?.sectionMeta?.titleBn || sections?.trendyFashion?.titleBn || 'ট্রেন্ডি ফ্যাশন ও পোশাক'}
+            items={
+              Array.isArray(v2Sections['trendy-fashion']?.items) && v2Sections['trendy-fashion'].items.length > 0
+                ? v2Sections['trendy-fashion'].items
+                : homeData?.fashion || ecommerceData.trendyFashion
+            }
             showDiscountRibbon={false}
             badgePattern={['Most Picked', 'Buy & Save', 'Most Picked']}
             seeAllSubCategory="Fashion"
@@ -673,18 +733,23 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         </>
       )}
 
-      {/* 11. Next Section 3: Watches, Shoes & Bags (Website API Category) */}
-      {isSectionVisible('accessories') && (
+      {/* 11. Next Section 3: Watches, Shoes & Bags (watches-shoes-bags) */}
+      {isV2SectionVisible('watches-shoes-bags') && (
         <>
           <SectionTopBanner
-            banner={getSectionBanner('accessories')}
+            banner={getV2SectionBanner('watches-shoes-bags')}
             vertical="ecommerce"
             fallbackSubCategory="Accessories"
           />
           <ProductDealCarousel
-            title={sections?.accessoriesSection?.title || 'Watches, Shoes & Bags'}
-            titleBn={sections?.accessoriesSection?.titleBn || 'ঘড়ি, জুতো ও ব্যাগ'}
-            items={homeData?.accessories || ecommerceData.watchesAccessories}
+            title={v2Sections['watches-shoes-bags']?.sectionMeta?.title || sections?.accessoriesSection?.title || 'Watches, Shoes & Bags'}
+            titleBn={v2Sections['watches-shoes-bags']?.sectionMeta?.titleBn || sections?.accessoriesSection?.titleBn || 'ঘড়ি, জুতো ও ব্যাগ'}
+            items={
+              Array.isArray(v2Sections['watches-shoes-bags']?.items) &&
+              v2Sections['watches-shoes-bags'].items.length > 0
+                ? v2Sections['watches-shoes-bags'].items
+                : homeData?.accessories || ecommerceData.watchesAccessories
+            }
             showDiscountRibbon={false}
             badgePattern={['Most Picked', 'B2G1', '']}
             seeAllSubCategory="Accessories"
@@ -692,62 +757,134 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         </>
       )}
 
-      {/* 12. Next Section 4: Trending This Week 🚀 (Website API Category with Discount Ribbons) */}
-      <ProductDealCarousel
-        title="Trending This Week 🚀"
-        titleBn="এই সপ্তাহের ট্রেন্ডিং 🚀"
-        items={homeData?.bestSellers || homeData?.flashDeals?.items || ecommerceData.bestSellers}
-        showDiscountRibbon={true}
-        badgePattern={['Most Picked']}
-        seeAllSubCategory="Deals"
-      />
-
-      {/* 13. Today's Featured Finds Section (Dark Teal/Green Background Showcase) */}
-      <ProductDealCarousel
-        title="Today's Featured Finds"
-        titleBn="আজকের বিশেষ কালেকশন"
-        items={homeData?.todaysFeatured || (Array.isArray(homeData?.flashDeals?.items) ? homeData.flashDeals.items.slice(0, 8) : undefined)}
-        defaultProducts={TODAYS_FEATURED_PRODUCTS}
-        containerBgColor="#0D3B34"
-        titleColor="#FFFFFF"
-        showDiscountRibbon={true}
-        seeAllSubCategory="Deals"
-      />
-
-      {/* 14. ✨ Spice Up Your Cooking Game Section */}
-      <ProductDealCarousel
-        title="✨ Spice Up Your Cooking Game"
-        titleBn="✨ রান্নার সেরা মশলা কালেকশন"
-        items={homeData?.spices || homeData?.dailyEssentials}
-        defaultProducts={SPICE_COOKING_PRODUCTS}
-        showDiscountRibbon={true}
-        seeAllSubCategory="Cooking"
-      />
-
-      {/* 15. Body Spray & Perfume Section */}
-      <ProductDealCarousel
-        title="Body Spray & Perfume"
-        titleBn="বডি স্প্রে ও পারফিউম"
-        items={homeData?.fragrance || homeData?.beauty}
-        defaultProducts={BODY_SPRAY_PRODUCTS}
-        showDiscountRibbon={true}
-        seeAllSubCategory="Beauty"
-      />
-
-      {/* 16. Happy Hour Section (Home Decoration) */}
-      {isSectionVisible('home-decoration') && (
+      {/* 12. Next Section 4: Trending This Week (trending-this-week) */}
+      {isV2SectionVisible('trending-this-week') && (
         <>
-          <SectionTopBanner banner={getSectionBanner('home-decoration')} vertical="ecommerce" />
+          <SectionTopBanner
+            banner={getV2SectionBanner('trending-this-week')}
+            vertical="ecommerce"
+            fallbackSubCategory="Deals"
+          />
+          <ProductDealCarousel
+            title={v2Sections['trending-this-week']?.sectionMeta?.title || 'Trending This Week 🚀'}
+            titleBn={v2Sections['trending-this-week']?.sectionMeta?.titleBn || 'এই সপ্তাহের ট্রেন্ডিং 🚀'}
+            items={
+              Array.isArray(v2Sections['trending-this-week']?.items) &&
+              v2Sections['trending-this-week'].items.length > 0
+                ? v2Sections['trending-this-week'].items
+                : homeData?.bestSellers || homeData?.flashDeals?.items || ecommerceData.bestSellers
+            }
+            showDiscountRibbon={true}
+            badgePattern={['Most Picked']}
+            seeAllSubCategory="Deals"
+          />
+        </>
+      )}
+
+      {/* 13. Today's Featured Finds Section (todays-featured-finds) */}
+      {isV2SectionVisible('todays-featured-finds') && (
+        <>
+          <SectionTopBanner
+            banner={getV2SectionBanner('todays-featured-finds')}
+            vertical="ecommerce"
+            fallbackSubCategory="Deals"
+          />
+          <ProductDealCarousel
+            title={v2Sections['todays-featured-finds']?.sectionMeta?.title || "Today's Featured Finds"}
+            titleBn={v2Sections['todays-featured-finds']?.sectionMeta?.titleBn || 'আজকের বিশেষ কালেকশন'}
+            items={
+              Array.isArray(v2Sections['todays-featured-finds']?.items) &&
+              v2Sections['todays-featured-finds'].items.length > 0
+                ? v2Sections['todays-featured-finds'].items
+                : homeData?.todaysFeatured || (Array.isArray(homeData?.flashDeals?.items) ? homeData.flashDeals.items.slice(0, 8) : undefined)
+            }
+            defaultProducts={TODAYS_FEATURED_PRODUCTS}
+            containerBgColor="#0D3B34"
+            titleColor="#FFFFFF"
+            showDiscountRibbon={true}
+            seeAllSubCategory="Deals"
+          />
+        </>
+      )}
+
+      {/* 14. Spice Up Your Cooking Game Section (spice-up-cooking-game) */}
+      {isV2SectionVisible('spice-up-cooking-game') && (
+        <>
+          <SectionTopBanner
+            banner={getV2SectionBanner('spice-up-cooking-game')}
+            vertical="ecommerce"
+            fallbackSubCategory="Cooking"
+          />
+          <ProductDealCarousel
+            title={v2Sections['spice-up-cooking-game']?.sectionMeta?.title || '✨ Spice Up Your Cooking Game'}
+            titleBn={v2Sections['spice-up-cooking-game']?.sectionMeta?.titleBn || '✨ রান্নার সেরা মশলা কালেকশন'}
+            items={
+              Array.isArray(v2Sections['spice-up-cooking-game']?.items) &&
+              v2Sections['spice-up-cooking-game'].items.length > 0
+                ? v2Sections['spice-up-cooking-game'].items
+                : homeData?.spices || homeData?.dailyEssentials
+            }
+            defaultProducts={SPICE_COOKING_PRODUCTS}
+            showDiscountRibbon={true}
+            seeAllSubCategory="Cooking"
+          />
+        </>
+      )}
+
+      {/* 15. Body Spray & Perfume Section (body-spray-perfume) */}
+      {isV2SectionVisible('body-spray-perfume') && (
+        <>
+          <SectionTopBanner
+            banner={getV2SectionBanner('body-spray-perfume')}
+            vertical="ecommerce"
+            fallbackSubCategory="Beauty"
+          />
+          <ProductDealCarousel
+            title={v2Sections['body-spray-perfume']?.sectionMeta?.title || 'Body Spray & Perfume'}
+            titleBn={v2Sections['body-spray-perfume']?.sectionMeta?.titleBn || 'বডি স্প্রে ও পারফিউম'}
+            items={
+              Array.isArray(v2Sections['body-spray-perfume']?.items) &&
+              v2Sections['body-spray-perfume'].items.length > 0
+                ? v2Sections['body-spray-perfume'].items
+                : homeData?.fragrance || homeData?.beauty
+            }
+            defaultProducts={BODY_SPRAY_PRODUCTS}
+            showDiscountRibbon={true}
+            seeAllSubCategory="Beauty"
+          />
+        </>
+      )}
+
+      {/* 16. Happy Hour Section (happy-hour) */}
+      {isV2SectionVisible('happy-hour') && (
+        <>
+          <SectionTopBanner banner={getV2SectionBanner('happy-hour')} vertical="ecommerce" />
           <WeekdayDeals
-            title={isBangla ? 'হ্যাপি আওয়ার!!!' : 'Happy Hour!!!'}
+            title={
+              isBangla
+                ? happyHourSection?.sectionMeta?.titleBn || 'হ্যাপি আওয়ার!!!'
+                : happyHourSection?.sectionMeta?.title || 'Happy Hour!!!'
+            }
             hideDays={true}
-            initialCountdown={{ days: 0, hours: 13, minutes: 10, seconds: 34 }}
+            initialCountdown={
+              happyHourSection?.countdown ||
+              happyHourSection?.sectionMeta?.countdown || {
+                days: 0,
+                hours: 13,
+                minutes: 10,
+                seconds: 34,
+              }
+            }
             defaultCategoryId="home-decor"
             reverseCategories={true}
             showCardBadge={false}
             homeData={homeData}
-            categories={homeData?.categories}
-            items={homeData?.homeDecoration || homeData?.flashDeals?.items}
+            categories={deriveTabsFromItems(happyHourSection, homeData?.categories)}
+            items={
+              Array.isArray(happyHourSection?.items) && happyHourSection.items.length > 0
+                ? happyHourSection.items
+                : homeData?.homeDecoration || homeData?.flashDeals?.items
+            }
           />
         </>
       )}
@@ -781,10 +918,13 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         </>
       )}
 
-      {/* 18. Bottom Showcase: Green Essentials Banner, 2-Column Category Cards, Brand Logos Strip & Trust Badges */}
+      {/* 18. Bottom Showcase: bottom-promo, partner-brands & trust-badges */}
       <EcommerceBottomShowcase
         homeData={homeData}
         onShopNowPress={onShopCollectionPress}
+        bottomPromoData={v2Sections['bottom-promo']?.bottomPromo}
+        partnerBrandsData={v2Sections['partner-brands']?.partnerBrands}
+        trustBadgesData={v2Sections['trust-badges']?.trustBadges}
       />
     </View>
   );

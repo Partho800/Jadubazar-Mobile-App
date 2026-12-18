@@ -22,6 +22,9 @@ interface EcommerceBottomShowcaseProps {
   homeData?: any;
   targetVertical?: 'ecommerce' | 'grocery' | 'pharmacy';
   onShopNowPress?: () => void;
+  bottomPromoData?: any;
+  partnerBrandsData?: any;
+  trustBadgesData?: any;
 }
 
 interface BrandDisplayItem {
@@ -466,6 +469,9 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
   homeData,
   targetVertical = 'ecommerce',
   onShopNowPress,
+  bottomPromoData,
+  partnerBrandsData,
+  trustBadgesData,
 }) => {
   const { isDarkMode } = useTheme();
   const { isBangla } = useLanguage();
@@ -509,7 +515,9 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
         ? PHARMACY_COMPANY_BRANDS
         : CURATED_COMPANY_BRANDS;
     const rawApiBrands =
-      isEcommerce && brandsResponse?.brands && brandsResponse.brands.length > 0
+      Array.isArray(partnerBrandsData?.items) && partnerBrandsData.items.length > 0
+        ? partnerBrandsData.items
+        : isEcommerce && brandsResponse?.brands && brandsResponse.brands.length > 0
         ? brandsResponse.brands
         : Array.isArray(homeData?.brands) && homeData.brands.length > 0
         ? homeData.brands
@@ -543,7 +551,7 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
     });
 
     return matched;
-  }, [brandsResponse, homeData, targetVertical, isEcommerce]);
+  }, [partnerBrandsData, brandsResponse, homeData, targetVertical, isEcommerce]);
 
   // Vertical-specific showcase copy & images via clean lookup
   const verticalConfig = useMemo(() => {
@@ -602,30 +610,39 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
     return {
       essentialsImage:
         resolveImageUrl(
-          homeData?.essentialsBanner?.image ||
+          bottomPromoData?.stockUp?.image ||
+            homeData?.essentialsBanner?.image ||
             homeData?.banners?.[2]?.image ||
             homeData?.homeDecoration?.[0]?.imageUrl ||
             homeData?.homeDecoration?.[0]?.image
         ) || DEFAULT_ESSENTIALS_IMAGE,
       leftImage:
         resolveImageUrl(
-          homeData?.fashion?.[0]?.imageUrl ||
+          bottomPromoData?.leftCard?.image ||
+            homeData?.fashion?.[0]?.imageUrl ||
             homeData?.fashion?.[0]?.image ||
             ecommerceData?.trendyFashion?.[0]?.imageUrl
         ) || ecommerceData?.trendyFashion?.[0]?.imageUrl,
       rightImage:
         resolveImageUrl(
-          homeData?.gadgets?.[0]?.imageUrl ||
+          bottomPromoData?.rightCard?.image ||
+            homeData?.gadgets?.[0]?.imageUrl ||
             homeData?.gadgets?.[0]?.image ||
             ecommerceData?.smartElectronics?.[0]?.imageUrl
         ) || ecommerceData?.smartElectronics?.[0]?.imageUrl,
       leftSubCat: 'Fashion',
       rightSubCat: 'Gadgets',
-      leftTitle: isBangla ? 'ট্রেন্ডি\nফ্যাশন' : 'Trendy\nFashion',
-      rightTop: isBangla ? 'স্মার্ট' : 'Smart',
-      rightBottom: isBangla ? 'গ্যাজেটস' : 'Gadgets',
+      leftTitle: isBangla
+        ? bottomPromoData?.leftCard?.titleBn || 'ট্রেন্ডি\nফ্যাশন'
+        : bottomPromoData?.leftCard?.title || 'Trendy\nFashion',
+      rightTop: isBangla
+        ? bottomPromoData?.rightCard?.titleBn || 'স্মার্ট'
+        : bottomPromoData?.rightCard?.title?.split(' ')[0] || 'Smart',
+      rightBottom: isBangla
+        ? ''
+        : bottomPromoData?.rightCard?.title?.split(' ').slice(1).join(' ') || 'Gadgets',
     };
-  }, [targetVertical, homeData, isBangla]);
+  }, [targetVertical, homeData, isBangla, bottomPromoData]);
 
   const essentialsImage = verticalConfig.essentialsImage;
   const leftPromoImage = verticalConfig.leftImage;
@@ -636,9 +653,35 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
   const rightPromoTopTitle = verticalConfig.rightTop;
   const rightPromoBottomTitle = verticalConfig.rightBottom;
 
+  const resolvedTrustBadges = useMemo(() => {
+    const iconMap: Record<string, keyof typeof Ionicons.glyphMap> = {
+      Clock: 'time-outline',
+      ShieldCheck: 'shield-checkmark-outline',
+      Headphones: 'headset-outline',
+      CreditCard: 'wallet-outline',
+    };
+    if (Array.isArray(trustBadgesData?.items) && trustBadgesData.items.length > 0) {
+      return trustBadgesData.items.map((item: any, idx: number) => ({
+        id: String(item.id || `trust-${idx}`),
+        titleEn: item.title || 'Verified Service',
+        titleBn: item.titleBn || item.title || 'নির্ভরযোগ্য সেবা',
+        iconName: iconMap[item.icon] || 'shield-checkmark-outline',
+      }));
+    }
+    return TRUST_BADGES;
+  }, [trustBadgesData]);
+
+  const showStockUp = bottomPromoData?.stockUp?.enabled !== false;
+  const showSplitCards =
+    bottomPromoData?.leftCard?.enabled !== false ||
+    bottomPromoData?.rightCard?.enabled !== false;
+  const showPartnerBrands = partnerBrandsData?.enabled !== false;
+  const showTrustBadges = trustBadgesData?.enabled !== false;
+
   return (
     <View style={styles.wrapper}>
       {/* 1. Full-Width Green Essentials Banner ("STOCK UP ON ESSENTIALS") */}
+      {showStockUp && (
       <TouchableOpacity
         activeOpacity={0.92}
         onPress={() => navigateToCategory()}
@@ -664,18 +707,24 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
 
         <View style={styles.essentialsContent}>
           <Text style={styles.essentialsTitle}>
-            {isBangla ? 'নিত্যপ্রয়োজনীয়\nপণ্য কিনুন' : 'STOCK UP ON\nESSENTIALS'}
+            {isBangla
+              ? bottomPromoData?.stockUp?.titleBn || 'নিত্যপ্রয়োজনীয়\nপণ্য কিনুন'
+              : bottomPromoData?.stockUp?.title || 'STOCK UP ON\nESSENTIALS'}
           </Text>
 
           <View style={[styles.redShopBtn, { backgroundColor: baseColor }]}>
             <Text style={styles.shopBtnText}>
-              {isBangla ? 'এখনই কিনুন' : 'SHOP NOW'}
+              {isBangla
+                ? bottomPromoData?.stockUp?.buttonLabelBn || 'এখনই কিনুন'
+                : bottomPromoData?.stockUp?.buttonLabel || 'SHOP NOW'}
             </Text>
           </View>
         </View>
       </TouchableOpacity>
+      )}
 
       {/* 2. Side-by-Side 2 Category Promo Cards */}
+      {showSplitCards && (
       <View style={styles.twoColRow}>
         {/* Left Warm Yellow Promo Card */}
         <TouchableOpacity
@@ -758,8 +807,10 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
           </View>
         </TouchableOpacity>
       </View>
+      )}
 
       {/* 3. Horizontal Brand Logos Strip (Real API Brands) */}
+      {showPartnerBrands && (
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -787,10 +838,12 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
           </TouchableOpacity>
         ))}
       </ScrollView>
+      )}
 
       {/* 4. 2x2 Trust & Delivery Feature Badges */}
+      {showTrustBadges && (
       <View style={styles.trustGrid}>
-        {TRUST_BADGES.map((item) => (
+        {resolvedTrustBadges.map((item: any) => (
           <View
             key={item.id}
             style={[
@@ -828,6 +881,7 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
           </View>
         ))}
       </View>
+      )}
     </View>
   );
 };

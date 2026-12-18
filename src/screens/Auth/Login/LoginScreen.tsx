@@ -739,7 +739,7 @@ export const LoginScreen: React.FC = () => {
                 <TextInput
                   className={`flex-1 text-[15px] font-semibold ${inputText}`}
                   style={{ height: 48 }}
-                  placeholder="01XXXXXXXXX"
+                  placeholder="01712345678"
                   placeholderTextColor={placeholderColor}
                   value={googlePhone}
                   onChangeText={(t) => {
@@ -767,26 +767,22 @@ export const LoginScreen: React.FC = () => {
             </>
           ) : (
             <>
-              <Text className={`text-xs font-bold mb-2 ${textPrimary}`}>Verification Code</Text>
-              <View
-                className={`flex-row items-center border rounded-2xl px-4 mb-6 ${inputBg}`}
-                style={{ height: 54 }}
-              >
-                <Ionicons name="key-outline" size={20} color="#94A3B8" style={{ marginRight: 10 }} />
-                <TextInput
-                  className={`flex-1 text-base font-black tracking-widest ${inputText}`}
-                  style={{ height: 48 }}
-                  placeholder="Enter 4-digit OTP"
-                  placeholderTextColor={placeholderColor}
-                  value={googleOtp}
-                  onChangeText={(t) => {
-                    setGoogleOtp(t);
-                    setGoogleVerifyError(null);
-                  }}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                />
-              </View>
+              <Text className="text-xs font-bold text-slate-400 mb-1.5 ml-1">
+                Enter 4-Digit Verification Code
+              </Text>
+              <TextInput
+                className={`h-16 border rounded-2xl px-4 text-2xl tracking-[12px] text-center font-black mb-6 ${inputBg} ${inputText}`}
+                placeholder="• • • •"
+                placeholderTextColor={placeholderColor}
+                value={googleOtp}
+                onChangeText={(t) => {
+                  setGoogleOtp(t);
+                  setGoogleVerifyError(null);
+                }}
+                keyboardType="number-pad"
+                maxLength={6}
+                autoFocus={true}
+              />
 
               <TouchableOpacity
                 className="bg-[#FFBE00] rounded-2xl justify-center items-center mb-4"

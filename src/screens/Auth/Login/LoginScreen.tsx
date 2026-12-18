@@ -9,6 +9,7 @@ import {
   Platform,
   Alert,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
@@ -83,6 +84,21 @@ export const LoginScreen: React.FC = () => {
 
   // Registration multi-step state: 'form' -> 'otp'
   const [registerStep, setRegisterStep] = useState<'form' | 'otp'>('form');
+
+  // Post-Google Phone OTP Verification Modal state
+  const [showGooglePhoneModal, setShowGooglePhoneModal] = useState<boolean>(false);
+  const [googleVerifyStep, setGoogleVerifyStep] = useState<'phone' | 'otp'>('phone');
+  const [googlePhone, setGooglePhone] = useState<string>('');
+  const [googleOtp, setGoogleOtp] = useState<string>('');
+  const [googleVerifyError, setGoogleVerifyError] = useState<string | null>(null);
+  const [isGoogleVerifying, setIsGoogleVerifying] = useState<boolean>(false);
+  const [pendingGoogleAuth, setPendingGoogleAuth] = useState<{
+    authToken: string | null;
+    userData: any;
+    userProfile: { name: string; email: string; avatar?: string; phone: string };
+    postLoginLanding: any;
+    cleanEmail: string;
+  } | null>(null);
 
   // Input fields
   const [emailOrPhone, setEmailOrPhone] = useState(''); // Used for Login (Email or Phone) & Register (Email)
@@ -199,15 +215,49 @@ export const LoginScreen: React.FC = () => {
         await storage.setItem('auth_token', authToken);
       }
 
+      let cachedGoogleProfile: any = null;
+      try {
+        const cachedStr = await storage.getItem(`user_cache_${cleanEmail}`);
+        if (cachedStr) cachedGoogleProfile = JSON.parse(cachedStr);
+      } catch {}
+
+      const resolvedPhone = String(
+        userData?.phone || userInfo.phone || cachedGoogleProfile?.phone || ''
+      ).trim();
+
       const userProfile = {
         name: userData?.name || fallbackName,
         email: cleanEmail,
         avatar: userInfo.picture || userData?.image || userData?.avatar,
-        phone: userData?.phone || userInfo.phone || '',
+        phone: resolvedPhone,
       };
 
+      const isExplicitlyUnverified =
+        userData?.phoneVerified === false ||
+        userData?.isPhoneVerified === false ||
+        userData?.isVerified === false;
+
+      const hasVerifiedPhone =
+        resolvedPhone.replace(/\D/g, '').length >= 10 && !isExplicitlyUnverified;
+
+      if (!hasVerifiedPhone) {
+        setPendingGoogleAuth({
+          authToken,
+          userData,
+          userProfile,
+          postLoginLanding,
+          cleanEmail,
+        });
+        setGooglePhone('');
+        setGoogleOtp('');
+        setGoogleVerifyError(null);
+        setGoogleVerifyStep('phone');
+        setShowGooglePhoneModal(true);
+        return;
+      }
+
       await storage.setItem('auth_user', JSON.stringify(userProfile));
-      loginUser(userProfile);
+      loginUser(userProfile, authToken || undefined);
 
       await navigateAfterAuth(postLoginLanding);
     } catch (err: any) {
@@ -216,6 +266,91 @@ export const LoginScreen: React.FC = () => {
       Alert.alert('Google Sign-In Error', msg);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // Post-Google Phone Verification: Step 1 (Send OTP)
+  const handleGoogleSendPhoneOtp = async () => {
+    setGoogleVerifyError(null);
+    const cleanPhone = googlePhone.replace(/\D/g, '');
+    if (!cleanPhone || cleanPhone.length < 11) {
+      setGoogleVerifyError('Please enter a valid 11-digit mobile number.');
+      return;
+    }
+
+    setIsGoogleVerifying(true);
+    try {
+      const res = await sendOtpMutation({ phone: cleanPhone }).unwrap();
+      if (res?.success === false) {
+        throw new Error(res?.message || 'Failed to send verification code.');
+      }
+      setGoogleVerifyStep('otp');
+      if (res?.debugOtp) {
+        Alert.alert('Verification Code Sent', `Your OTP code is: ${res.debugOtp}`);
+      }
+    } catch (err: any) {
+      setGoogleVerifyError(err?.data?.message || err?.message || 'Failed to send OTP. Please try again.');
+    } finally {
+      setIsGoogleVerifying(false);
+    }
+  };
+
+  // Post-Google Phone Verification: Step 2 (Verify OTP & Complete Login)
+  const handleGoogleVerifyPhoneOtp = async () => {
+    if (!pendingGoogleAuth) return;
+    setGoogleVerifyError(null);
+    const cleanPhone = googlePhone.replace(/\D/g, '');
+    const cleanOtp = googleOtp.trim();
+
+    if (!cleanOtp || cleanOtp.length < 4) {
+      setGoogleVerifyError('Please enter the 4-digit verification code.');
+      return;
+    }
+
+    setIsGoogleVerifying(true);
+    try {
+      const otpRes = await verifyOtpMutation({
+        phone: cleanPhone,
+        otp: cleanOtp,
+        name: pendingGoogleAuth.userProfile.name,
+      }).unwrap();
+
+      if (otpRes?.success === false) {
+        throw new Error(otpRes?.message || (otpRes as any)?.error || 'Invalid or expired OTP code.');
+      }
+
+      const finalToken = pendingGoogleAuth.authToken || otpRes?.token || undefined;
+      if (finalToken) {
+        await storage.setItem('auth_token', finalToken);
+      }
+
+      // Sync verified phone number to ERP profile if authenticated
+      try {
+        await authService.updateProfile({ phone: cleanPhone });
+      } catch {}
+
+      const updatedProfile = {
+        ...pendingGoogleAuth.userProfile,
+        phone: cleanPhone,
+      };
+
+      await storage.setItem(
+        `user_cache_${pendingGoogleAuth.cleanEmail}`,
+        JSON.stringify({ ...updatedProfile, phoneVerified: true })
+      );
+      await storage.setItem('auth_user', JSON.stringify(updatedProfile));
+
+      loginUser(updatedProfile, finalToken);
+      setShowGooglePhoneModal(false);
+      setPendingGoogleAuth(null);
+
+      await navigateAfterAuth(pendingGoogleAuth.postLoginLanding);
+    } catch (err: any) {
+      setGoogleVerifyError(
+        err?.data?.message || err?.message || 'Invalid or expired verification code.'
+      );
+    } finally {
+      setIsGoogleVerifying(false);
     }
   };
 
@@ -995,6 +1130,166 @@ export const LoginScreen: React.FC = () => {
           </>
         )}
       </ScrollView>
+
+      {/* Post-Google Phone OTP Verification Popup */}
+      <Modal
+        visible={showGooglePhoneModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isGoogleVerifying) setShowGooglePhoneModal(false);
+        }}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            paddingHorizontal: 20,
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              borderRadius: 24,
+              padding: 22,
+              backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
+              borderWidth: 1,
+              borderColor: isDarkMode ? '#1E293B' : '#E2E8F0',
+            }}
+          >
+            <View className="flex-row items-center justify-between mb-3">
+              <View className="flex-row items-center">
+                <View className="w-9 h-9 rounded-full bg-[#FEF3C7] items-center justify-center mr-2.5">
+                  <Ionicons name="shield-checkmark-outline" size={20} color="#D97706" />
+                </View>
+                <Text className={`text-lg font-black ${textPrimary}`}>
+                  {googleVerifyStep === 'phone' ? 'Verify Mobile Number' : 'Enter OTP Code'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  if (!isGoogleVerifying) {
+                    setShowGooglePhoneModal(false);
+                    setPendingGoogleAuth(null);
+                  }
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={22} color={isDarkMode ? '#94A3B8' : '#64748B'} />
+              </TouchableOpacity>
+            </View>
+
+            <Text className={`text-xs mb-4 leading-5 ${textMuted}`}>
+              {googleVerifyStep === 'phone'
+                ? 'Please add and verify your mobile number to complete your Google sign-in.'
+                : `We sent a verification code via SMS to +88${googlePhone.replace(/\D/g, '')}.`}
+            </Text>
+
+            {googleVerifyError && (
+              <View
+                className={`mb-4 p-3 rounded-xl border ${
+                  isDarkMode ? 'bg-red-950/40 border-red-900' : 'bg-red-50 border-red-200'
+                }`}
+              >
+                <Text className="text-red-500 text-xs font-medium">{googleVerifyError}</Text>
+              </View>
+            )}
+
+            {googleVerifyStep === 'phone' ? (
+              <>
+                <Text className={`text-xs font-bold mb-1.5 ${textPrimary}`}>Mobile Number</Text>
+                <View
+                  className={`flex-row items-center border rounded-2xl px-4 h-13 mb-4 ${inputBg}`}
+                >
+                  <Ionicons name="call-outline" size={18} color="#94A3B8" style={{ marginRight: 10 }} />
+                  <TextInput
+                    className={`flex-1 text-sm font-semibold ${textPrimary}`}
+                    placeholder="01XXXXXXXXX"
+                    placeholderTextColor="#94A3B8"
+                    value={googlePhone}
+                    onChangeText={(t) => {
+                      setGooglePhone(t);
+                      setGoogleVerifyError(null);
+                    }}
+                    keyboardType="phone-pad"
+                    maxLength={15}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  className="h-13 bg-[#FFBE00] rounded-2xl justify-center items-center"
+                  onPress={handleGoogleSendPhoneOtp}
+                  activeOpacity={0.88}
+                  disabled={isGoogleVerifying}
+                >
+                  {isGoogleVerifying ? (
+                    <ActivityIndicator size="small" color="#000000" />
+                  ) : (
+                    <Text className="text-black text-sm font-black">Send OTP</Text>
+                  )}
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <Text className={`text-xs font-bold mb-1.5 ${textPrimary}`}>Verification Code</Text>
+                <View
+                  className={`flex-row items-center border rounded-2xl px-4 h-13 mb-4 ${inputBg}`}
+                >
+                  <Ionicons name="key-outline" size={18} color="#94A3B8" style={{ marginRight: 10 }} />
+                  <TextInput
+                    className={`flex-1 text-base font-black tracking-widest ${textPrimary}`}
+                    placeholder="Enter 4-digit OTP"
+                    placeholderTextColor="#94A3B8"
+                    value={googleOtp}
+                    onChangeText={(t) => {
+                      setGoogleOtp(t);
+                      setGoogleVerifyError(null);
+                    }}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  className="h-13 bg-[#FFBE00] rounded-2xl justify-center items-center mb-3"
+                  onPress={handleGoogleVerifyPhoneOtp}
+                  activeOpacity={0.88}
+                  disabled={isGoogleVerifying}
+                >
+                  {isGoogleVerifying ? (
+                    <ActivityIndicator size="small" color="#000000" />
+                  ) : (
+                    <Text className="text-black text-sm font-black">Verify & Continue</Text>
+                  )}
+                </TouchableOpacity>
+
+                <View className="flex-row items-center justify-between pt-1">
+                  <TouchableOpacity
+                    onPress={() => {
+                      setGoogleVerifyStep('phone');
+                      setGoogleOtp('');
+                      setGoogleVerifyError(null);
+                    }}
+                    disabled={isGoogleVerifying}
+                  >
+                    <Text className="text-xs font-medium text-slate-400">← Change number</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={handleGoogleSendPhoneOtp}
+                    disabled={isGoogleVerifying}
+                  >
+                    <Text className="text-xs font-bold text-[#D97706]">Resend OTP</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 };

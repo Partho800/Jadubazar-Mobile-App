@@ -277,12 +277,11 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
 
   // Build the Real Category Tabs list from API / Catalog
   const categoriesList = useMemo(() => {
-    const baseSource =
-      categories && Array.isArray(categories) && categories.length > 0
-        ? categories
-        : fallbackCategories && fallbackCategories.length > 0
-        ? fallbackCategories
-        : API_BASE_CATEGORIES;
+    const baseSource = Array.isArray(categories)
+      ? categories
+      : fallbackCategories && fallbackCategories.length > 0
+      ? fallbackCategories
+      : API_BASE_CATEGORIES;
 
     const base = baseSource.map((cat, idx) => ({
       id: String(cat.id || cat._id || cat.slug || `cat-${idx}`),
@@ -323,6 +322,9 @@ export const WeekdayDeals: React.FC<WeekdayDealsProps> = ({
         : ecommerceData?.bestSellers || [];
 
     if (!selectedCat) {
+      if (items && Array.isArray(items) && items.length > 0) {
+        return items.map((p: any, i: number) => mapToDealProduct(p, i, isBangla));
+      }
       return defaultVerticalFallback.map((p: any, i: number) =>
         mapToDealProduct(p, i, isBangla)
       );

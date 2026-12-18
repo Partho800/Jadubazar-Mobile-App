@@ -538,8 +538,8 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
             }
             homeData={homeData}
             categories={
-              Array.isArray(weekdayDealsSection?.tabs) && weekdayDealsSection.tabs.length > 0
-                ? weekdayDealsSection.tabs
+              weekdayDealsSection
+                ? weekdayDealsSection.tabs || []
                 : homeData?.categories
             }
             items={

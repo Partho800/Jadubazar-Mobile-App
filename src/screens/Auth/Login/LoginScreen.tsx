@@ -9,7 +9,6 @@ import {
   Platform,
   Alert,
   ActivityIndicator,
-  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
@@ -661,6 +660,174 @@ export const LoginScreen: React.FC = () => {
   const inputText = isDarkMode ? 'text-white' : 'text-slate-900';
   const placeholderColor = isDarkMode ? '#64748B' : '#94A3B8';
 
+  if (showGooglePhoneModal) {
+    return (
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        <ScrollView
+          className={`flex-1 ${bg}`}
+          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 56, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Top Back Button */}
+          <TouchableOpacity
+            onPress={() => {
+              if (googleVerifyStep === 'otp') {
+                setGoogleVerifyStep('phone');
+                setGoogleOtp('');
+                setGoogleVerifyError(null);
+              } else if (!isGoogleVerifying) {
+                setShowGooglePhoneModal(false);
+                setPendingGoogleAuth(null);
+              }
+            }}
+            className="w-10 h-10 rounded-full justify-center items-start mb-6"
+            activeOpacity={0.7}
+            disabled={isGoogleVerifying}
+          >
+            <Ionicons name="arrow-back" size={24} color={isDarkMode ? '#FFFFFF' : '#0F172A'} />
+          </TouchableOpacity>
+
+          {/* Brand Logo */}
+          <View className="items-center mb-8">
+            <Image
+              source={logoSource}
+              style={{ width: 150, height: 48 }}
+              resizeMode="contain"
+            />
+          </View>
+
+          {/* Header */}
+          <View className="mb-8">
+            <View className="flex-row items-center mb-2">
+              <View className="w-9 h-9 rounded-full bg-[#FEF3C7] items-center justify-center mr-2.5">
+                <Ionicons name="shield-checkmark-outline" size={20} color="#D97706" />
+              </View>
+              <Text className={`text-2xl font-black tracking-tight ${textPrimary}`}>
+                {googleVerifyStep === 'phone' ? 'Verify Mobile Number' : 'Enter OTP Code'}
+              </Text>
+            </View>
+            <Text className={`text-sm leading-5 ${textMuted}`}>
+              {googleVerifyStep === 'phone'
+                ? 'Please add and verify your mobile number to complete your Google sign-in.'
+                : `We sent a verification code via SMS to +88${googlePhone.replace(/\D/g, '')}.`}
+            </Text>
+          </View>
+
+          {googleVerifyError && (
+            <View
+              className={`mb-5 p-3.5 rounded-2xl border ${
+                isDarkMode ? 'bg-red-950/40 border-red-900' : 'bg-red-50 border-red-200'
+              }`}
+            >
+              <Text className="text-red-500 text-xs font-medium">{googleVerifyError}</Text>
+            </View>
+          )}
+
+          {googleVerifyStep === 'phone' ? (
+            <>
+              <Text className={`text-xs font-bold mb-2 ${textPrimary}`}>Mobile Number</Text>
+              <View
+                className={`flex-row items-center border rounded-2xl px-4 mb-6 ${inputBg}`}
+                style={{ height: 54 }}
+              >
+                <Ionicons name="call-outline" size={20} color="#94A3B8" style={{ marginRight: 10 }} />
+                <TextInput
+                  className={`flex-1 text-[15px] font-semibold ${inputText}`}
+                  style={{ height: 48 }}
+                  placeholder="01XXXXXXXXX"
+                  placeholderTextColor={placeholderColor}
+                  value={googlePhone}
+                  onChangeText={(t) => {
+                    setGooglePhone(t);
+                    setGoogleVerifyError(null);
+                  }}
+                  keyboardType="phone-pad"
+                  maxLength={15}
+                />
+              </View>
+
+              <TouchableOpacity
+                className="bg-[#FFBE00] rounded-2xl justify-center items-center"
+                style={{ height: 54 }}
+                onPress={handleGoogleSendPhoneOtp}
+                activeOpacity={0.88}
+                disabled={isGoogleVerifying}
+              >
+                {isGoogleVerifying ? (
+                  <ActivityIndicator size="small" color="#000000" />
+                ) : (
+                  <Text className="text-black text-base font-black">Send OTP</Text>
+                )}
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <Text className={`text-xs font-bold mb-2 ${textPrimary}`}>Verification Code</Text>
+              <View
+                className={`flex-row items-center border rounded-2xl px-4 mb-6 ${inputBg}`}
+                style={{ height: 54 }}
+              >
+                <Ionicons name="key-outline" size={20} color="#94A3B8" style={{ marginRight: 10 }} />
+                <TextInput
+                  className={`flex-1 text-base font-black tracking-widest ${inputText}`}
+                  style={{ height: 48 }}
+                  placeholder="Enter 4-digit OTP"
+                  placeholderTextColor={placeholderColor}
+                  value={googleOtp}
+                  onChangeText={(t) => {
+                    setGoogleOtp(t);
+                    setGoogleVerifyError(null);
+                  }}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                />
+              </View>
+
+              <TouchableOpacity
+                className="bg-[#FFBE00] rounded-2xl justify-center items-center mb-4"
+                style={{ height: 54 }}
+                onPress={handleGoogleVerifyPhoneOtp}
+                activeOpacity={0.88}
+                disabled={isGoogleVerifying}
+              >
+                {isGoogleVerifying ? (
+                  <ActivityIndicator size="small" color="#000000" />
+                ) : (
+                  <Text className="text-black text-base font-black">Verify & Continue</Text>
+                )}
+              </TouchableOpacity>
+
+              <View className="flex-row items-center justify-between pt-1">
+                <TouchableOpacity
+                  onPress={() => {
+                    setGoogleVerifyStep('phone');
+                    setGoogleOtp('');
+                    setGoogleVerifyError(null);
+                  }}
+                  disabled={isGoogleVerifying}
+                >
+                  <Text className="text-xs font-medium text-slate-400">← Change mobile number</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={handleGoogleSendPhoneOtp}
+                  disabled={isGoogleVerifying}
+                >
+                  <Text className="text-xs font-bold text-[#D97706]">Resend SMS OTP</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
@@ -1130,172 +1297,6 @@ export const LoginScreen: React.FC = () => {
           </>
         )}
       </ScrollView>
-
-      {/* Post-Google Phone OTP Verification Popup */}
-      <Modal
-        visible={showGooglePhoneModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          if (!isGoogleVerifying) setShowGooglePhoneModal(false);
-        }}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(15, 23, 42, 0.65)',
-            justifyContent: 'center',
-            alignItems: 'center',
-            paddingHorizontal: 20,
-          }}
-        >
-          <View
-            style={{
-              width: '100%',
-              maxWidth: 420,
-              borderRadius: 24,
-              padding: 22,
-              backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF',
-              borderWidth: 1,
-              borderColor: isDarkMode ? '#1E293B' : '#E2E8F0',
-            }}
-          >
-            <View className="flex-row items-center justify-between mb-3">
-              <View className="flex-row items-center">
-                <View className="w-9 h-9 rounded-full bg-[#FEF3C7] items-center justify-center mr-2.5">
-                  <Ionicons name="shield-checkmark-outline" size={20} color="#D97706" />
-                </View>
-                <Text className={`text-lg font-black ${textPrimary}`}>
-                  {googleVerifyStep === 'phone' ? 'Verify Mobile Number' : 'Enter OTP Code'}
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => {
-                  if (!isGoogleVerifying) {
-                    setShowGooglePhoneModal(false);
-                    setPendingGoogleAuth(null);
-                  }
-                }}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons name="close" size={22} color={isDarkMode ? '#94A3B8' : '#64748B'} />
-              </TouchableOpacity>
-            </View>
-
-            <Text className={`text-xs mb-4 leading-5 ${textMuted}`}>
-              {googleVerifyStep === 'phone'
-                ? 'Please add and verify your mobile number to complete your Google sign-in.'
-                : `We sent a verification code via SMS to +88${googlePhone.replace(/\D/g, '')}.`}
-            </Text>
-
-            {googleVerifyError && (
-              <View
-                className={`mb-4 p-3 rounded-xl border ${
-                  isDarkMode ? 'bg-red-950/40 border-red-900' : 'bg-red-50 border-red-200'
-                }`}
-              >
-                <Text className="text-red-500 text-xs font-medium">{googleVerifyError}</Text>
-              </View>
-            )}
-
-            {googleVerifyStep === 'phone' ? (
-              <>
-                <Text className={`text-xs font-bold mb-2 ${textPrimary}`}>Mobile Number</Text>
-                <View
-                  className={`flex-row items-center border rounded-2xl px-4 mb-4 ${inputBg}`}
-                  style={{ height: 52 }}
-                >
-                  <Ionicons name="call-outline" size={18} color="#94A3B8" style={{ marginRight: 10 }} />
-                  <TextInput
-                    className={`flex-1 text-[15px] font-semibold ${textPrimary}`}
-                    style={{ height: 48 }}
-                    placeholder="01XXXXXXXXX"
-                    placeholderTextColor="#94A3B8"
-                    value={googlePhone}
-                    onChangeText={(t) => {
-                      setGooglePhone(t);
-                      setGoogleVerifyError(null);
-                    }}
-                    keyboardType="phone-pad"
-                    maxLength={15}
-                  />
-                </View>
-
-                <TouchableOpacity
-                  className="bg-[#FFBE00] rounded-2xl justify-center items-center"
-                  style={{ height: 52 }}
-                  onPress={handleGoogleSendPhoneOtp}
-                  activeOpacity={0.88}
-                  disabled={isGoogleVerifying}
-                >
-                  {isGoogleVerifying ? (
-                    <ActivityIndicator size="small" color="#000000" />
-                  ) : (
-                    <Text className="text-black text-[15px] font-black">Send OTP</Text>
-                  )}
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <Text className={`text-xs font-bold mb-2 ${textPrimary}`}>Verification Code</Text>
-                <View
-                  className={`flex-row items-center border rounded-2xl px-4 mb-4 ${inputBg}`}
-                  style={{ height: 52 }}
-                >
-                  <Ionicons name="key-outline" size={18} color="#94A3B8" style={{ marginRight: 10 }} />
-                  <TextInput
-                    className={`flex-1 text-base font-black tracking-widest ${textPrimary}`}
-                    style={{ height: 48 }}
-                    placeholder="Enter 4-digit OTP"
-                    placeholderTextColor="#94A3B8"
-                    value={googleOtp}
-                    onChangeText={(t) => {
-                      setGoogleOtp(t);
-                      setGoogleVerifyError(null);
-                    }}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                  />
-                </View>
-
-                <TouchableOpacity
-                  className="bg-[#FFBE00] rounded-2xl justify-center items-center mb-3"
-                  style={{ height: 52 }}
-                  onPress={handleGoogleVerifyPhoneOtp}
-                  activeOpacity={0.88}
-                  disabled={isGoogleVerifying}
-                >
-                  {isGoogleVerifying ? (
-                    <ActivityIndicator size="small" color="#000000" />
-                  ) : (
-                    <Text className="text-black text-[15px] font-black">Verify & Continue</Text>
-                  )}
-                </TouchableOpacity>
-
-                <View className="flex-row items-center justify-between pt-1">
-                  <TouchableOpacity
-                    onPress={() => {
-                      setGoogleVerifyStep('phone');
-                      setGoogleOtp('');
-                      setGoogleVerifyError(null);
-                    }}
-                    disabled={isGoogleVerifying}
-                  >
-                    <Text className="text-xs font-medium text-slate-400">← Change number</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={handleGoogleSendPhoneOtp}
-                    disabled={isGoogleVerifying}
-                  >
-                    <Text className="text-xs font-bold text-[#D97706]">Resend OTP</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
     </KeyboardAvoidingView>
   );
 };

@@ -81,7 +81,9 @@ export const EcommerceStickyCategoryBar: React.FC<EcommerceStickyCategoryBarProp
 
   const renderedCategories =
     subHeaderTabs.length > 0
-      ? subHeaderTabs.map((tab) => {
+      ? subHeaderTabs
+          .filter((tab) => tab.id !== 'offers')
+          .map((tab) => {
           const meta = iconMetaById[tab.id] || {
             iconName: 'grid-outline',
             defaultColor: '#2563EB',

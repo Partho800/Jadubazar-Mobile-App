@@ -539,7 +539,16 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
             homeData={homeData}
             categories={
               weekdayDealsSection
-                ? weekdayDealsSection.tabs || []
+                ? Array.isArray(weekdayDealsSection.tabs) && weekdayDealsSection.tabs.length > 0
+                  ? weekdayDealsSection.tabs
+                  : Array.from(
+                      new Map(
+                        (weekdayDealsSection.items || [])
+                          .map((it: any) => it?.category)
+                          .filter((c: any) => c && (c.id || c.slug || c.name))
+                          .map((c: any) => [String(c.id || c.slug || c.name), c])
+                      ).values()
+                    )
                 : homeData?.categories
             }
             items={

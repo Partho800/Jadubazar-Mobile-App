@@ -380,6 +380,12 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
     sectionBanner?: { image?: string; link?: string } | null;
     sectionMeta?: { title?: string; titleBn?: string; countdown?: any };
   } | null>(null);
+  const [himalayaSection, setHimalayaSection] = useState<{
+    items?: any[];
+    sectionEnabled?: boolean;
+    sectionBanner?: { image?: string; link?: string } | null;
+    sectionMeta?: { title?: string; titleBn?: string };
+  } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -394,6 +400,13 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
       .then((res) => {
         if (isMounted && res?.success) {
           setWeekdayDealsSection(res);
+        }
+      })
+      .catch(() => {});
+    apiRequest<any>('/retail/home/refresh-with-himalaya?platform=mobile', { method: 'GET' })
+      .then((res) => {
+        if (isMounted && res?.success) {
+          setHimalayaSection(res);
         }
       })
       .catch(() => {});
@@ -567,18 +580,29 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         onPress={onExploreDealsPress}
       />
 
-      {/* 6. Refresh with Himalaya Section (Beauty) */}
-      {isSectionVisible('beauty') && (
+      {/* 6. Refresh with Himalaya Section (Dedicated /retail/home/refresh-with-himalaya?platform=mobile) */}
+      {isSectionVisible('refresh-with-himalaya') && himalayaSection?.sectionEnabled !== false && (
         <>
           <SectionTopBanner
-            banner={getSectionBanner('beauty')}
+            banner={
+              himalayaSection?.sectionBanner?.image
+                ? {
+                    image: resolveImageUrl(himalayaSection.sectionBanner.image),
+                    link: himalayaSection.sectionBanner.link || null,
+                  }
+                : getSectionBanner('refresh-with-himalaya')
+            }
             vertical="ecommerce"
             fallbackSubCategory="Beauty"
           />
           <ProductDealCarousel
-            title="Refresh with Himalaya"
-            titleBn="হিমালয়ার সাথে ফ্রেশ থাকুন"
-            items={homeData?.beauty}
+            title={himalayaSection?.sectionMeta?.title || 'Refresh with Himalaya'}
+            titleBn={himalayaSection?.sectionMeta?.titleBn || 'হিমালয়ার সাথে ফ্রেশ থাকুন'}
+            items={
+              Array.isArray(himalayaSection?.items) && himalayaSection.items.length > 0
+                ? himalayaSection.items
+                : homeData?.beauty
+            }
             defaultProducts={HIMALAYA_PRODUCTS}
             seeAllSubCategory="Beauty"
           />

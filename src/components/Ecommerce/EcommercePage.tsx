@@ -11,6 +11,8 @@ import { useLanguage } from '../../context/LanguageContext';
 import { AppText as Text } from '../common/AppText';
 import { retailService, RetailHomeResponse } from '../../api/services/retail.service';
 import { useGetRetailHomeQuery } from '../../api/rtk/retailApi';
+import { apiRequest } from '../../api/client';
+import { resolveImageUrl } from '../../api/config';
 
 // Import sub-components from same Ecommerce folder
 import { EcommerceHeroCarousel } from './EcommerceHeroCarousel';
@@ -364,6 +366,26 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
   };
   const { data: rtkHomeData, isLoading: isRtkLoading } = useGetRetailHomeQuery();
   const [localHomeData, setLocalHomeData] = useState<RetailHomeResponse | null>(null);
+  const [recommendedSection, setRecommendedSection] = useState<{
+    items?: any[];
+    sectionEnabled?: boolean;
+    sectionBanner?: { image?: string; link?: string } | null;
+    sectionMeta?: { title?: string; titleBn?: string };
+  } | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    apiRequest<any>('/retail/home/recommended?platform=mobile', { method: 'GET' })
+      .then((res) => {
+        if (isMounted && res?.success) {
+          setRecommendedSection(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const hasValidRtkData = Boolean(
     rtkHomeData &&
@@ -444,17 +466,32 @@ export const EcommercePage: React.FC<EcommercePageProps> = ({
         </>
       )}
 
-      {/* 3. Recommended for you Section (Flash Deals) */}
-      {isSectionVisible('flash-deals') && (
+      {/* 3. Recommended for you Section (Dedicated /retail/home/recommended?platform=mobile) */}
+      {isSectionVisible('recommended') && recommendedSection?.sectionEnabled !== false && (
         <>
           <SectionTopBanner
-            banner={getSectionBanner('flash-deals')}
+            banner={
+              recommendedSection?.sectionBanner?.image
+                ? {
+                    image: resolveImageUrl(recommendedSection.sectionBanner.image),
+                    link: recommendedSection.sectionBanner.link || null,
+                  }
+                : getSectionBanner('recommended')
+            }
             vertical="ecommerce"
             fallbackSubCategory="Deals"
           />
           <FlashDeal
-            items={homeData?.flashDeals?.items}
-            title="Recommended for you"
+            items={
+              Array.isArray(recommendedSection?.items) && recommendedSection.items.length > 0
+                ? recommendedSection.items
+                : homeData?.flashDeals?.items
+            }
+            title={
+              isBangla
+                ? recommendedSection?.sectionMeta?.titleBn || 'আপনার জন্য বাছাইকৃত'
+                : recommendedSection?.sectionMeta?.title || 'Recommended for you'
+            }
             countdown={homeData?.flashDeals?.countdown}
           />
         </>

@@ -1200,13 +1200,15 @@ export const LoginScreen: React.FC = () => {
 
             {googleVerifyStep === 'phone' ? (
               <>
-                <Text className={`text-xs font-bold mb-1.5 ${textPrimary}`}>Mobile Number</Text>
+                <Text className={`text-xs font-bold mb-2 ${textPrimary}`}>Mobile Number</Text>
                 <View
-                  className={`flex-row items-center border rounded-2xl px-4 h-13 mb-4 ${inputBg}`}
+                  className={`flex-row items-center border rounded-2xl px-4 mb-4 ${inputBg}`}
+                  style={{ height: 52 }}
                 >
                   <Ionicons name="call-outline" size={18} color="#94A3B8" style={{ marginRight: 10 }} />
                   <TextInput
-                    className={`flex-1 text-sm font-semibold ${textPrimary}`}
+                    className={`flex-1 text-[15px] font-semibold ${textPrimary}`}
+                    style={{ height: 48 }}
                     placeholder="01XXXXXXXXX"
                     placeholderTextColor="#94A3B8"
                     value={googlePhone}
@@ -1220,7 +1222,8 @@ export const LoginScreen: React.FC = () => {
                 </View>
 
                 <TouchableOpacity
-                  className="h-13 bg-[#FFBE00] rounded-2xl justify-center items-center"
+                  className="bg-[#FFBE00] rounded-2xl justify-center items-center"
+                  style={{ height: 52 }}
                   onPress={handleGoogleSendPhoneOtp}
                   activeOpacity={0.88}
                   disabled={isGoogleVerifying}
@@ -1228,19 +1231,21 @@ export const LoginScreen: React.FC = () => {
                   {isGoogleVerifying ? (
                     <ActivityIndicator size="small" color="#000000" />
                   ) : (
-                    <Text className="text-black text-sm font-black">Send OTP</Text>
+                    <Text className="text-black text-[15px] font-black">Send OTP</Text>
                   )}
                 </TouchableOpacity>
               </>
             ) : (
               <>
-                <Text className={`text-xs font-bold mb-1.5 ${textPrimary}`}>Verification Code</Text>
+                <Text className={`text-xs font-bold mb-2 ${textPrimary}`}>Verification Code</Text>
                 <View
-                  className={`flex-row items-center border rounded-2xl px-4 h-13 mb-4 ${inputBg}`}
+                  className={`flex-row items-center border rounded-2xl px-4 mb-4 ${inputBg}`}
+                  style={{ height: 52 }}
                 >
                   <Ionicons name="key-outline" size={18} color="#94A3B8" style={{ marginRight: 10 }} />
                   <TextInput
                     className={`flex-1 text-base font-black tracking-widest ${textPrimary}`}
+                    style={{ height: 48 }}
                     placeholder="Enter 4-digit OTP"
                     placeholderTextColor="#94A3B8"
                     value={googleOtp}
@@ -1254,7 +1259,8 @@ export const LoginScreen: React.FC = () => {
                 </View>
 
                 <TouchableOpacity
-                  className="h-13 bg-[#FFBE00] rounded-2xl justify-center items-center mb-3"
+                  className="bg-[#FFBE00] rounded-2xl justify-center items-center mb-3"
+                  style={{ height: 52 }}
                   onPress={handleGoogleVerifyPhoneOtp}
                   activeOpacity={0.88}
                   disabled={isGoogleVerifying}
@@ -1262,7 +1268,7 @@ export const LoginScreen: React.FC = () => {
                   {isGoogleVerifying ? (
                     <ActivityIndicator size="small" color="#000000" />
                   ) : (
-                    <Text className="text-black text-sm font-black">Verify & Continue</Text>
+                    <Text className="text-black text-[15px] font-black">Verify & Continue</Text>
                   )}
                 </TouchableOpacity>
 

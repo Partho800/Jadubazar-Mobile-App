@@ -780,7 +780,7 @@ export const LoginScreen: React.FC = () => {
                   setGoogleVerifyError(null);
                 }}
                 keyboardType="number-pad"
-                maxLength={6}
+                maxLength={4}
                 autoFocus={true}
               />
 
@@ -1208,7 +1208,7 @@ export const LoginScreen: React.FC = () => {
                 placeholder="• • • •"
                 placeholderTextColor={placeholderColor}
                 keyboardType="number-pad"
-                maxLength={6}
+                maxLength={4}
                 autoFocus={true}
                 value={otpCode}
                 onChangeText={(text) => {

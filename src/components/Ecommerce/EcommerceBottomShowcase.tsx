@@ -585,25 +585,34 @@ export const EcommerceBottomShowcase: React.FC<EcommerceBottomShowcaseProps> = (
       return {
         essentialsImage:
           resolveImageUrl(
-            homeData?.prescriptionBanner?.image ||
+            bottomPromoData?.stockUp?.image ||
+              homeData?.prescriptionBanner?.image ||
               homeData?.everydayMedicines?.[0]?.imageUrl ||
               homeData?.products?.[0]?.imageUrl
           ) || PHARMACY_DEFAULT_ESSENTIALS_IMAGE,
         leftImage:
           resolveImageUrl(
-            homeData?.motherBaby?.[0]?.imageUrl ||
+            bottomPromoData?.leftCard?.image ||
+              homeData?.motherBaby?.[0]?.imageUrl ||
               homeData?.motherBaby?.[0]?.image
           ) || PHARMACY_DEFAULT_BABY_IMAGE,
         rightImage:
           resolveImageUrl(
-            homeData?.medicalDevices?.[0]?.imageUrl ||
+            bottomPromoData?.rightCard?.image ||
+              homeData?.medicalDevices?.[0]?.imageUrl ||
               homeData?.medicalDevices?.[0]?.image
           ) || PHARMACY_DEFAULT_DEVICE_IMAGE,
         leftSubCat: 'Mother & Baby',
         rightSubCat: 'Medical Devices',
-        leftTitle: isBangla ? 'মা ও\nশিশু' : 'Mother\n& Baby',
-        rightTop: isBangla ? 'হেলথ' : 'Medical',
-        rightBottom: isBangla ? 'ডিভাইস' : 'Devices',
+        leftTitle: isBangla
+          ? bottomPromoData?.leftCard?.titleBn || 'মা ও\nশিশু'
+          : bottomPromoData?.leftCard?.title || 'Mother\n& Baby',
+        rightTop: isBangla
+          ? bottomPromoData?.rightCard?.titleBn || 'হেলথ'
+          : bottomPromoData?.rightCard?.title?.split(' ')[0] || 'Medical',
+        rightBottom: isBangla
+          ? ''
+          : bottomPromoData?.rightCard?.title?.split(' ').slice(1).join(' ') || 'Devices',
       };
     }
 

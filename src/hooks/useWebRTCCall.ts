@@ -130,6 +130,8 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       clearCallTimeout();
 
       try {
+        InCallManager.stopRingtone();
+        InCallManager.stopRingback();
         InCallManager.stop();
       } catch (e) {
         // ignore
@@ -212,6 +214,9 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
         const state = pcAny.connectionState;
         if (state === 'connected') {
           clearCallTimeout();
+          try {
+            InCallManager.stopRingback();
+          } catch (e) {}
           setCallState('connected');
         } else if (state === 'failed' || state === 'disconnected' || state === 'closed') {
           if (callStateRef.current === 'connected') {
@@ -281,7 +286,8 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       setCallState('calling');
 
       try {
-        InCallManager.start({ media: 'audio', ringback: '_BUNDLE_' });
+        // Use _DTMF_ ringback tone so outgoing calls play a calling/ringback tone, not the incoming ringtone
+        InCallManager.start({ media: 'audio', ringback: '_DTMF_' });
         InCallManager.setForceSpeakerphoneOn(false);
       } catch (e) {
         // ignore if simulator

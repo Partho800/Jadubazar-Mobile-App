@@ -188,6 +188,9 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       const pc = new RTCPeerConnection({ iceServers });
 
       stream.getTracks().forEach((track) => {
+        if (track.kind === 'audio') {
+          track.enabled = true;
+        }
         pc.addTrack(track, stream);
       });
 
@@ -303,6 +306,7 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
         callId,
         targetId: params.targetId,
         targetType: params.targetType,
+        targetName: params.peerName,
         channel: params.channel,
         callerId: params.callerId,
         callerType: 'customer',
@@ -316,7 +320,7 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       clearCallTimeout();
       timeoutRef.current = setTimeout(() => {
         if (callStateRef.current === 'calling' || callStateRef.current === 'ringing') {
-          callSocket.emit('call:end', { callId });
+          callSocket.emit('call:cancel', { callId });
           cleanupCall('idle');
         }
       }, CALL_TIMEOUT_MS);
@@ -367,7 +371,7 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
           await pc.setLocalDescription(answer);
           callSocket.emit('call:webrtc-answer', {
             callId: info.callId,
-            sdp: answer,
+            sdp: { type: answer.type, sdp: answer.sdp },
             targetId: info.targetId,
             targetType: info.targetType,
           });
@@ -396,7 +400,11 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
   const endCall = useCallback(() => {
     const info = activeCallRef.current;
     if (info) {
-      callSocket.emit('call:end', { callId: info.callId });
+      const eventName =
+        callStateRef.current === 'calling' || callStateRef.current === 'ringing'
+          ? 'call:cancel'
+          : 'call:end';
+      callSocket.emit(eventName, { callId: info.callId });
     }
     cleanupCall('idle');
   }, [cleanupCall]);
@@ -494,19 +502,18 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
 
       try {
         InCallManager.stopRingback();
+        InCallManager.start({ media: 'audio' });
+        InCallManager.setForceSpeakerphoneOn(false);
       } catch (e) {
         // ignore
       }
 
       try {
-        const offer = await pc.createOffer({
-          offerToReceiveAudio: true,
-          offerToReceiveVideo: false,
-        });
+        const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         callSocket.emit('call:webrtc-offer', {
           callId: info.callId,
-          sdp: offer,
+          sdp: { type: offer.type, sdp: offer.sdp },
           targetId: info.targetId,
           targetType: info.targetType,
         });
@@ -535,7 +542,7 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
           await pc.setLocalDescription(answer);
           callSocket.emit('call:webrtc-answer', {
             callId: info.callId,
-            sdp: answer,
+            sdp: { type: answer.type, sdp: answer.sdp },
             targetId: info.targetId,
             targetType: info.targetType,
           });

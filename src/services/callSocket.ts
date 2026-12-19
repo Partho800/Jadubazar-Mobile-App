@@ -59,9 +59,12 @@ class CallSocketService {
     if (!userId || !CALL_SOCKET_URL) return;
 
     if (this.socket && this.currentUserId === userId) {
-      if (!this.socket.connected) {
-        this.socket.connect();
+      if (this.socket.connected) {
+        this.socket.emit('join_customer', { clientId: userId });
+        return;
       }
+      this.socket.connect();
+      await this.waitForConnection(this.socket);
       return;
     }
 
@@ -71,7 +74,7 @@ class CallSocketService {
     const token = await storage.getItem('auth_token');
     const room = `customer_${userId}`;
 
-    this.socket = io(CALL_SOCKET_URL, {
+    const socket = io(CALL_SOCKET_URL, {
       transports: ['websocket', 'polling'],
       autoConnect: true,
       reconnection: true,
@@ -90,28 +93,51 @@ class CallSocketService {
         room,
       },
     });
+    this.socket = socket;
 
-    this.socket.on('connect', () => {
-      console.log('[CallSocket] Connected:', this.socket?.id, 'joining room:', room);
+    socket.on('connect', () => {
+      console.log('[CallSocket] Connected:', socket.id, 'joining room:', room);
+      // Required ERP socket-server.ts customer room event
+      socket.emit('join_customer', { clientId: userId });
       // Support common room-join conventions on socket-server.ts
-      this.socket?.emit('join', room);
-      this.socket?.emit('join_room', { room, userId, role: 'customer' });
-      this.socket?.emit('register', { userId, role: 'customer', room });
+      socket.emit('join', room);
+      socket.emit('join_room', { room, userId, role: 'customer' });
+      socket.emit('register', { userId, role: 'customer', room });
     });
 
-    this.socket.on('disconnect', (reason) => {
+    socket.on('disconnect', (reason) => {
       console.log('[CallSocket] Disconnected:', reason);
     });
 
-    this.socket.on('connect_error', (err) => {
+    socket.on('connect_error', (err) => {
       console.log('[CallSocket] Connect error:', err?.message || err);
     });
 
     // Attach any listeners registered before connect()
     this.listeners.forEach((callbacks, event) => {
       callbacks.forEach((cb) => {
-        this.socket?.on(event, cb);
+        socket.on(event, cb);
       });
+    });
+
+    await this.waitForConnection(socket);
+  }
+
+  private waitForConnection(socket: Socket, timeoutMs = 5000): Promise<void> {
+    if (socket.connected) return Promise.resolve();
+
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        socket.off('connect', onConnect);
+        resolve();
+      }, timeoutMs);
+
+      const onConnect = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+
+      socket.once('connect', onConnect);
     });
   }
 

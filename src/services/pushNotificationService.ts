@@ -32,7 +32,6 @@ export async function initializePushNotificationChannels(): Promise<void> {
         importance: Notifications.AndroidImportance.MAX, // Pops down from the top of the mobile screen
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#F59E0B',
-        sound: 'default',
         enableVibrate: true,
         showBadge: true,
       });
@@ -40,7 +39,6 @@ export async function initializePushNotificationChannels(): Promise<void> {
       await Notifications.setNotificationChannelAsync('orders', {
         name: 'Order Tracking & Delivery',
         importance: Notifications.AndroidImportance.HIGH,
-        sound: 'default',
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#10B981',
         showBadge: true,
@@ -49,7 +47,6 @@ export async function initializePushNotificationChannels(): Promise<void> {
       await Notifications.setNotificationChannelAsync('incoming_calls', {
         name: 'Incoming Voice Calls',
         importance: Notifications.AndroidImportance.MAX,
-        sound: 'default',
         vibrationPattern: [0, 500, 500, 500],
         lightColor: '#FFBE00',
         enableVibrate: true,
@@ -200,7 +197,7 @@ export async function displayLocalPushNotification(
       title,
       body,
       data: data || {},
-      sound: 'default',
+      sound: true,
       priority: Notifications.AndroidNotificationPriority.MAX,
       badge: 1,
     },
@@ -221,7 +218,7 @@ export async function displayIncomingCallNotification(
       title: 'Incoming Voice Call',
       body: `${callerName} is calling you on JaduBazar`,
       data: { ...data, type: 'incoming_call' },
-      sound: 'default',
+      sound: true,
       priority: Notifications.AndroidNotificationPriority.MAX,
       badge: 1,
     },

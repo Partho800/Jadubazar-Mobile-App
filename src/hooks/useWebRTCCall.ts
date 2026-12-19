@@ -246,10 +246,22 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
     }
 
     try {
-      const stream = await mediaDevices.getUserMedia({
-        audio: true,
-        video: false,
-      });
+      let stream;
+      try {
+        stream = await mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          } as any,
+          video: false,
+        });
+      } catch {
+        stream = await mediaDevices.getUserMedia({
+          audio: true,
+          video: false,
+        });
+      }
       localStreamRef.current = stream;
       return stream;
     } catch (err) {
@@ -502,7 +514,7 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
 
       try {
         InCallManager.stopRingback();
-        InCallManager.start({ media: 'audio' });
+        InCallManager.setSpeakerphoneOn(false);
         InCallManager.setForceSpeakerphoneOn(false);
       } catch (e) {
         // ignore

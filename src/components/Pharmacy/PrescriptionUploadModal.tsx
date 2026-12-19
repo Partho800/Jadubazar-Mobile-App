@@ -11,6 +11,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -235,13 +236,17 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
     submitResult?.data || submitResult?.prescription;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <View className="flex-1 bg-black/60 items-center justify-center p-4">
-        <View
-          className={`w-full max-w-[540px] max-h-[92%] rounded-3xl overflow-hidden border shadow-2xl flex-col ${
-            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'
-          }`}
-        >
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={handleClose}
+    >
+      <SafeAreaView
+        edges={['top', 'bottom']}
+        className={`flex-1 w-full ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}
+      >
+        <View className="flex-1 w-full flex-col">
           {/* Header */}
           <View
             className={`px-5 py-4 border-b flex-row items-center justify-between ${
@@ -926,7 +931,7 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
             )}
           </ScrollView>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 };

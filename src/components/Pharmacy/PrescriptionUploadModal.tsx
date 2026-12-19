@@ -104,13 +104,11 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         quality: 0.8,
-        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setImageUri(uri);
+        setImageUri(asset.uri);
       }
     } catch (err) {
       console.warn('[PrescriptionUploadModal] Image picker error:', err);
@@ -133,13 +131,11 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
         quality: 0.8,
-        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setImageUri(uri);
+        setImageUri(asset.uri);
       }
     } catch (err) {
       console.warn('[PrescriptionUploadModal] Camera error:', err);
@@ -156,23 +152,29 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
       return;
     }
 
+    const cleanPhone = (contactNumber || user?.phone || '').trim();
+    if (!cleanPhone) {
+      setErrorMessage(
+        isBangla
+          ? 'অনুগ্রহ করে যোগাযোগের মোবাইল নম্বর দিন।'
+          : 'Please enter your contact phone number.'
+      );
+      return;
+    }
+
     setErrorMessage(null);
     setIsSubmitting(true);
 
     try {
       // 1. Upload prescription image via POST /api/ecommerce/upload (Multipart form-data)
       let finalFileUrl = imageUri || undefined;
-      if (imageUri && !imageUri.startsWith('http') && !imageUri.startsWith('/uploads')) {
-        try {
-          const uploadRes = await uploadService.uploadFile({
-            uri: imageUri,
-            folder: 'prescriptions',
-          });
-          if (uploadRes?.path || uploadRes?.url) {
-            finalFileUrl = uploadRes.path || uploadRes.url;
-          }
-        } catch (uploadErr) {
-          console.warn('[PrescriptionUploadModal] Upload fallback to local imageUri:', uploadErr);
+      if (imageUri && !imageUri.startsWith('http') && !imageUri.startsWith('/uploads') && !imageUri.startsWith('/api/files')) {
+        const uploadRes = await uploadService.uploadFile({
+          uri: imageUri,
+          folder: 'prescriptions',
+        });
+        if (uploadRes?.path || uploadRes?.url) {
+          finalFileUrl = uploadRes.path || uploadRes.url;
         }
       }
 

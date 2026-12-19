@@ -3,6 +3,7 @@
  * Supports POST /api/ecommerce/upload (Multipart form-data)
  */
 
+import { Platform } from 'react-native';
 import { API_ENDPOINTS } from '../endpoints';
 import { apiRequest } from '../client';
 import { resolveImageUrl } from '../config';
@@ -28,9 +29,11 @@ export const uploadService = {
    */
   async uploadFile(options: UploadOptions | string): Promise<UploadResult> {
     const fileUri = typeof options === 'string' ? options : options.uri;
+    const isDataOrBlobUri = fileUri.startsWith('data:') || fileUri.startsWith('blob:');
+    const rawTail = !isDataOrBlobUri ? fileUri.split('/').pop()?.split('?')[0] : '';
     const fileName =
       (typeof options !== 'string' && options.name) ||
-      fileUri.split('/').pop() ||
+      (rawTail && rawTail.length <= 120 ? rawTail : '') ||
       `upload_${Date.now()}.jpg`;
 
     const match = /\.(\w+)$/.exec(fileName);
@@ -42,18 +45,25 @@ export const uploadService = {
     const folder = typeof options !== 'string' ? options.folder : undefined;
 
     const formData = new FormData();
-    // React Native FormData format:
-    formData.append('file', {
-      uri: fileUri,
-      name: fileName,
-      type: mimeType,
-    } as any);
+    if (Platform.OS === 'web') {
+      const blobRes = await fetch(fileUri);
+      const blob = await blobRes.blob();
+      formData.append('file', blob, fileName);
+      formData.append('image', blob, fileName);
+    } else {
+      // React Native FormData format:
+      formData.append('file', {
+        uri: fileUri,
+        name: fileName,
+        type: mimeType,
+      } as any);
 
-    formData.append('image', {
-      uri: fileUri,
-      name: fileName,
-      type: mimeType,
-    } as any);
+      formData.append('image', {
+        uri: fileUri,
+        name: fileName,
+        type: mimeType,
+      } as any);
+    }
 
     if (folder) {
       formData.append('folder', folder);

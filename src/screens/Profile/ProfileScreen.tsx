@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { rootNavigate } from '../../navigation/navigationRef';
-import { useRoute, useNavigation, useIsFocused } from '@react-navigation/native';
+import { useRoute, useNavigation, useIsFocused, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useMenuDrawer } from '../../context/MenuDrawerContext';
@@ -157,7 +157,16 @@ export const ProfileScreen: React.FC = () => {
   // Real-time API Queries for Dashboard
   const { data: myOrdersData, refetch: refetchOrders } = useGetOrdersQuery(undefined, {
     refetchOnMountOrArgChange: true,
+    refetchOnFocus: true,
   });
+
+  useFocusEffect(
+    useCallback(() => {
+      try {
+        refetchOrders?.();
+      } catch (e) {}
+    }, [refetchOrders])
+  );
   const { data: rtkWishlist, refetch: refetchWishlist } = useGetWishlistQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
@@ -172,10 +181,35 @@ export const ProfileScreen: React.FC = () => {
   }, []);
 
   const totalOrdersCount = useMemo(() => {
-    if (Array.isArray(myOrdersData)) return myOrdersData.length;
-    if (Array.isArray((myOrdersData as any)?.orders)) return (myOrdersData as any).orders.length;
-    if (Array.isArray((myOrdersData as any)?.data)) return (myOrdersData as any).data.length;
-    return 0;
+    const list = Array.isArray(myOrdersData)
+      ? myOrdersData
+      : Array.isArray((myOrdersData as any)?.orders)
+      ? (myOrdersData as any).orders
+      : Array.isArray((myOrdersData as any)?.data)
+      ? (myOrdersData as any).data
+      : [];
+
+    const seenIds = new Set<string>();
+    const seenGroups = new Set<string>();
+    let count = 0;
+
+    for (const o of list) {
+      const ordId = String(o?.id || o?._id || '').trim();
+      if (ordId && seenIds.has(ordId)) continue;
+      if (ordId) seenIds.add(ordId);
+
+      const groupKey = String(
+        o?.orderGroupId || o?.parentOrderId || o?.checkoutId || ''
+      ).trim();
+      if (groupKey) {
+        if (seenGroups.has(groupKey)) continue;
+        seenGroups.add(groupKey);
+      }
+
+      count += 1;
+    }
+
+    return count;
   }, [myOrdersData]);
 
   const serviceBookingsCount = useMemo(() => {

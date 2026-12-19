@@ -87,7 +87,7 @@ export const orderApi = baseApi.injectEndpoints({
     getOrders: builder.query<any[], void>({
       async queryFn(_arg, _queryApi, _extraOptions, fetchWithBQ) {
         const ordersResult = await fetchWithBQ({
-          url: API_ENDPOINTS.ORDERS.BASE,
+          url: `${API_ENDPOINTS.ORDERS.BASE}?limit=100`,
           method: 'GET',
         });
         if (ordersResult.error) return { error: ordersResult.error };

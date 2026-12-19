@@ -268,7 +268,12 @@ export const LiveTrackingMapScreen: React.FC = () => {
 
   // In-App Call Handler
   const handleCallRider = () => {
-    startGlobalSupportCall(orderId, riderInfo.name, isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider');
+    startGlobalSupportCall(
+      orderId,
+      riderInfo.name,
+      isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider',
+      (riderInfo as any).id || trackingData?.rider?.id || undefined
+    );
   };
 
   // Open External Navigation (Google Maps)

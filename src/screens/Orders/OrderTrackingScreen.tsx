@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { rootNavigate } from '../../navigation/navigationRef';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -107,6 +107,54 @@ const TIMELINE_STEPS: TimelineStepInfo[] = [
   },
 ];
 
+const SERVICE_TIMELINE_STEPS: TimelineStepInfo[] = [
+  {
+    step: 1,
+    key: 'ORDER_PLACED',
+    titleEn: 'Place Order',
+    titleBn: 'Place Order',
+    subtitleEn: 'Your service order has been placed.',
+    subtitleBn: 'আপনার সার্ভিস অর্ডারটি সফলভাবে গ্রহণ করা হয়েছে।',
+    icon: 'document-text-outline',
+  },
+  {
+    step: 2,
+    key: 'CONFIRM_BOOK',
+    titleEn: 'CONFIRM BOOK',
+    titleBn: 'CONFIRM BOOK',
+    subtitleEn: 'Service booking confirmed by admin.',
+    subtitleBn: 'অ্যাডমিন আপনার সার্ভিস বুকিং নিশ্চিত করেছেন।',
+    icon: 'checkmark-circle-outline',
+  },
+  {
+    step: 3,
+    key: 'TECHNICIAN_ASSIGNED',
+    titleEn: 'TECHNICIAN ASSIGNED',
+    titleBn: 'TECHNICIAN ASSIGNED',
+    subtitleEn: 'Technician assigned. Share OTP or QR code on arrival.',
+    subtitleBn: 'টেকনিশিয়ান অ্যাসাইন করা হয়েছে। পৌঁছালে OTP বা QR কোড দিন।',
+    icon: 'construct-outline',
+  },
+  {
+    step: 4,
+    key: 'WORKING',
+    titleEn: 'Working',
+    titleBn: 'Working',
+    subtitleEn: 'OTP/QR verified. Service work is in progress.',
+    subtitleBn: 'কোড ভেরিফাই সম্পন্ন। সার্ভিসের কাজ চলছে।',
+    icon: 'construct-outline',
+  },
+  {
+    step: 5,
+    key: 'CONFIRM_SERVICE',
+    titleEn: 'CONFIRM SERVICE',
+    titleBn: 'CONFIRM SERVICE',
+    subtitleEn: 'Service completed and confirmed.',
+    subtitleBn: 'সার্ভিস সফলভাবে সম্পন্ন হয়েছে।',
+    icon: 'shield-checkmark-outline',
+  },
+];
+
 const parseDeliveryAddress = (addr: any, isBangla: boolean): string => {
   if (!addr) return isBangla ? 'ঠিকানা পাওয়া যায়নি' : 'Address not specified';
   if (typeof addr === 'string') return addr.trim() || (isBangla ? 'ঢাকা, বাংলাদেশ' : 'Dhaka, Bangladesh');
@@ -141,7 +189,7 @@ export const OrderTrackingScreen: React.FC = () => {
     isFetching: isOrdersFetching,
     refetch: refetchOrders,
   } = useGetOrdersQuery(undefined, {
-    refetchOnMountOrArgChange: false,
+    refetchOnMountOrArgChange: true,
     pollingInterval: 30000,
   });
 
@@ -162,8 +210,20 @@ export const OrderTrackingScreen: React.FC = () => {
     const incomingId = routeOrderId || routeOrderNumber || '';
     if (incomingId) {
       setSelectedOrderId(String(incomingId));
+      setLiveGpsCoords(null);
+      try {
+        refetchOrders?.();
+      } catch (e) {}
     }
-  }, [routeOrderId, routeOrderNumber]);
+  }, [routeOrderId, routeOrderNumber, refetchOrders]);
+
+  useFocusEffect(
+    useCallback(() => {
+      try {
+        refetchOrders?.();
+      } catch (e) {}
+    }, [refetchOrders])
+  );
 
   // Resolve matching active order from API
   const activeOrder = useMemo(() => {
@@ -190,6 +250,11 @@ export const OrderTrackingScreen: React.FC = () => {
           String(o.saleNumber) === String(routeOrderNumber)
       );
       if (match) return match;
+    }
+
+    // Never fall back to a previous order when an explicit orderId/orderNumber was requested
+    if (selectedOrderId || routeOrderId || routeOrderNumber) {
+      return null;
     }
 
     // Default to the first active/processing order, or latest order
@@ -658,6 +723,69 @@ export const OrderTrackingScreen: React.FC = () => {
     return list.join(' | ');
   }, [liveTrackingData, mergedOrder]);
 
+  const isServiceOrder = useMemo<boolean>(() => {
+    const candidates = [
+      mergedOrder?.orderType,
+      mergedOrder?.vertical,
+      mergedOrder?.mode,
+      mergedOrder?.category,
+      mergedOrder?.serviceType,
+      mergedOrder?.type,
+      liveTrackingData?.orderType,
+      liveTrackingData?.vertical,
+    ]
+      .filter(Boolean)
+      .map((v) => String(v).toUpperCase().trim());
+
+    if (candidates.some((v) => v.includes('SERVICE'))) return true;
+
+    if (
+      mergedOrder?.technician ||
+      mergedOrder?.assignedTechnician ||
+      mergedOrder?.technicianId ||
+      mergedOrder?.serviceJob ||
+      mergedOrder?.serviceBooking ||
+      mergedOrder?.bookingSlot ||
+      mergedOrder?.serviceDate ||
+      liveTrackingData?.technician
+    ) {
+      return true;
+    }
+
+    const orderNum = String(
+      mergedOrder?.saleNumber ||
+        mergedOrder?.orderNumber ||
+        routeOrderNumber ||
+        ''
+    )
+      .toUpperCase()
+      .trim();
+    if (orderNum.startsWith('SRV') || orderNum.startsWith('SERV')) return true;
+
+    const items = mergedOrder?.items || mergedOrder?.products || [];
+    if (
+      Array.isArray(items) &&
+      items.some((it: any) => {
+        const v = String(it?.vertical || it?.orderType || it?.type || it?.category || '')
+          .toUpperCase()
+          .trim();
+        const idStr = String(it?.id || it?.productId || '').toLowerCase();
+        return (
+          v.includes('SERVICE') ||
+          idStr.startsWith('srv-') ||
+          idStr.startsWith('emerg_') ||
+          idStr.startsWith('plan_')
+        );
+      })
+    ) {
+      return true;
+    }
+
+    return false;
+  }, [mergedOrder, liveTrackingData, routeOrderNumber]);
+
+  const activeTimelineSteps = isServiceOrder ? SERVICE_TIMELINE_STEPS : TIMELINE_STEPS;
+
   // Map API status strictly to the 5 requested timeline steps:
   // 1: ORDER PLACED
   // 2: CONFIRMED
@@ -666,6 +794,64 @@ export const OrderTrackingScreen: React.FC = () => {
   // 5: DELIVERED
   const currentStep = useMemo<TimelineStep>(() => {
     if (!rawApiStatus) return 1;
+
+    if (isServiceOrder) {
+      // Step 5: CONFIRM SERVICE
+      if (/\b(DELIVERED|COMPLETED|FINISHED|CONFIRM_SERVICE|CONFIRMED_SERVICE|SERVICE_COMPLETED|DONE)\b/.test(rawApiStatus)) {
+        return 5;
+      }
+
+      // Step 4: Working (after rider scans QR or verifies OTP)
+      if (
+        rawApiStatus.includes('WORKING') ||
+        rawApiStatus.includes('IN_PROGRESS') ||
+        rawApiStatus.includes('SERVICE_STARTED') ||
+        rawApiStatus.includes('STARTED') ||
+        rawApiStatus.includes('ONGOING') ||
+        rawApiStatus.includes('OTP_VERIFIED') ||
+        rawApiStatus.includes('VERIFIED')
+      ) {
+        return 4;
+      }
+
+      // Step 3: TECHNICIAN ASSIGNED
+      if (
+        rawApiStatus.includes('RIDER_ASSIGNED') ||
+        rawApiStatus.includes('TECHNICIAN_ASSIGNED') ||
+        rawApiStatus.includes('ASSIGN') ||
+        rawApiStatus.includes('DISPATCH') ||
+        rawApiStatus.includes('ON_THE_WAY') ||
+        rawApiStatus.includes('OUT_FOR') ||
+        rawApiStatus.includes('SHIPPED') ||
+        Boolean(
+          mergedOrder?.technician ||
+            mergedOrder?.assignedTechnician ||
+            mergedOrder?.technicianId ||
+            mergedOrder?.rider ||
+            mergedOrder?.assignedRider ||
+            liveTrackingData?.technician ||
+            liveTrackingData?.rider ||
+            riderApiData?.technician ||
+            riderApiData?.rider ||
+            riderApiData?.name
+        )
+      ) {
+        return 3;
+      }
+
+      // Step 2: CONFIRM BOOK
+      if (
+        rawApiStatus.includes('CONFIRM') ||
+        rawApiStatus.includes('BOOK') ||
+        rawApiStatus.includes('ACCEPT') ||
+        rawApiStatus.includes('APPROV')
+      ) {
+        return 2;
+      }
+
+      // Step 1: Place Order
+      return 1;
+    }
 
     // Step 5: DELIVERED (check exact tokens so OUT_FOR_DELIVERY does not match prematurely)
     if (/\b(DELIVERED|COMPLETED|FINISHED)\b/.test(rawApiStatus)) {
@@ -710,7 +896,7 @@ export const OrderTrackingScreen: React.FC = () => {
 
     // Step 1: ORDER PLACED (Default for PENDING, PLACED, or new orders)
     return 1;
-  }, [rawApiStatus]);
+  }, [rawApiStatus, isServiceOrder, mergedOrder, liveTrackingData, riderApiData]);
 
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
 
@@ -773,21 +959,29 @@ export const OrderTrackingScreen: React.FC = () => {
     return (isStrictlyOrderPlaced || Boolean(cancelEligibilityData?.canDirectCancel && currentStep === 1)) && !isCancelPending;
   }, [isStrictlyOrderPlaced, isCancelPending, cancelEligibilityData, mergedOrder, currentStep]);
 
-  // Map & Rider info are strictly locked until the order reaches SHIPPED status (Step 4 or higher)
+  // Map & Rider info are strictly locked until SHIPPED (Step 4) for normal orders, or RIDER ASSIGNED (Step 3) for service orders
   const isShipped = useMemo<boolean>(() => {
-    return currentStep >= 4;
-  }, [currentStep]);
+    return isServiceOrder ? currentStep >= 3 : currentStep >= 4;
+  }, [currentStep, isServiceOrder]);
 
-  // Check if rider is assigned from API
+  // Check if rider/technician is assigned from API
   const isRiderAssigned = useMemo<boolean>(() => {
     if (liveGpsCoords?.latitude) return true;
     if (riderLocationApiData?.data?.latitude) return true;
-    if (liveTrackingData?.rider) return true;
-    if (riderApiData?.rider || riderApiData?.name) return true;
-    if (mergedOrder?.rider || mergedOrder?.assignedRider || mergedOrder?.deliveryPartner) return true;
-    // Step 4 and 5 imply a rider is assigned in fulfillment flow
-    return currentStep >= 4;
-  }, [liveGpsCoords, riderLocationApiData, liveTrackingData, riderApiData, mergedOrder, currentStep]);
+    if (liveTrackingData?.rider || liveTrackingData?.technician) return true;
+    if (riderApiData?.rider || riderApiData?.technician || riderApiData?.name) return true;
+    if (
+      mergedOrder?.rider ||
+      mergedOrder?.assignedRider ||
+      mergedOrder?.technician ||
+      mergedOrder?.assignedTechnician ||
+      mergedOrder?.technicianId ||
+      mergedOrder?.deliveryPartner
+    ) {
+      return true;
+    }
+    return isServiceOrder ? currentStep >= 3 : currentStep >= 4;
+  }, [liveGpsCoords, riderLocationApiData, liveTrackingData, riderApiData, mergedOrder, currentStep, isServiceOrder]);
 
   // Delivery OTP from API
   const deliveryOtp = useMemo(() => {
@@ -809,18 +1003,41 @@ export const OrderTrackingScreen: React.FC = () => {
     return '1234';
   }, [mergedOrder, liveTrackingData, displayOrderNumber]);
 
-  // Rider details strictly from API
+  // Rider / Technician details strictly from API
   const riderInfo = useMemo(() => {
     const rawRider =
+      liveTrackingData?.technician ||
       liveTrackingData?.rider ||
+      riderApiData?.technician ||
       riderApiData?.rider ||
       riderApiData ||
+      mergedOrder?.technician ||
+      mergedOrder?.assignedTechnician ||
       mergedOrder?.rider ||
       mergedOrder?.assignedRider ||
       {};
 
-    const id = String(rawRider.id || rawRider._id || rawRider.riderId || mergedOrder?.riderId || '');
-    const name = rawRider.name || rawRider.riderName || rawRider.fullName || (isBangla ? 'ডেলিভারি রাইডার' : 'Delivery Rider');
+    const id = String(
+      rawRider.id ||
+        rawRider._id ||
+        rawRider.technicianId ||
+        rawRider.riderId ||
+        mergedOrder?.technicianId ||
+        mergedOrder?.riderId ||
+        ''
+    );
+    const name =
+      rawRider.name ||
+      rawRider.technicianName ||
+      rawRider.riderName ||
+      rawRider.fullName ||
+      (isServiceOrder
+        ? isBangla
+          ? 'সার্ভিস টেকনিশিয়ান'
+          : 'Service Technician'
+        : isBangla
+        ? 'ডেলিভারি রাইডার'
+        : 'Delivery Rider');
     const phone = rawRider.phone || rawRider.mobile || rawRider.contactNumber || '';
     const avatar = resolveImageUrl(rawRider.avatar || rawRider.image || rawRider.photo);
     const bikeModel = rawRider.vehicle || rawRider.bikeModel || (isBangla ? 'হোন্ডা মোটরসাইকেল' : 'Motorcycle Express');
@@ -828,7 +1045,7 @@ export const OrderTrackingScreen: React.FC = () => {
     const totalDeliveries = rawRider.totalDeliveries ? `${rawRider.totalDeliveries}+` : '150+';
 
     return { id, name, phone, avatar, bikeModel, rating, totalDeliveries };
-  }, [liveTrackingData, riderApiData, mergedOrder, isBangla]);
+  }, [liveTrackingData, riderApiData, mergedOrder, isBangla, isServiceOrder]);
 
   // Estimated Delivery from API
   const estimatedDeliveryText = useMemo(() => {
@@ -889,8 +1106,13 @@ export const OrderTrackingScreen: React.FC = () => {
   const [qrErrorMsg, setQrErrorMsg] = useState<string | null>(null);
   const [isRiderChatOpen, setIsRiderChatOpen] = useState(false);
 
+  const isQrVerificationStep = isServiceOrder ? (currentStep === 3 || currentStep === 4) : currentStep === 4;
+
   const {
     data: qrStatusData,
+    error: qrStatusError,
+    isLoading: isQrStatusLoading,
+    isFetching: isQrStatusFetching,
     refetch: refetchQrStatus,
   } = useGetDeliveryQrStatusQuery(
     {
@@ -898,11 +1120,11 @@ export const OrderTrackingScreen: React.FC = () => {
       saleNumber: activeOrder?.saleNumber || activeOrder?.orderNumber || routeOrderNumber || undefined,
     },
     {
-      skip: !targetId || currentStep !== 4,
+      skip: !targetId || !isQrVerificationStep,
     }
   );
 
-  refetchQrStatusRef.current = currentStep === 4 ? refetchQrStatus : null;
+  refetchQrStatusRef.current = isQrVerificationStep ? refetchQrStatus : null;
 
   const [generateDeliveryQrMutation, { isLoading: isGeneratingQr }] = useGenerateDeliveryQrMutation();
 
@@ -960,20 +1182,189 @@ export const OrderTrackingScreen: React.FC = () => {
     });
   }, [displayOrderNumber, targetId, isBangla, mergedOrder, deliveryAddress, orderItems, subTotalAmount, deliveryFee, discountAmount, grandTotalAmount, paymentMethodText, currentStep]);
 
-  // Reset local QR/OTP state when switching orders
+  // Reset local QR/OTP state when switching orders or moving from Step 3 -> Step 4 (Working) on Service Order
+  const autoGeneratedQrOrderRef = useRef<string | null>(null);
+  const prevServiceStepRef = useRef<TimelineStep | null>(null);
   useEffect(() => {
     setDeliveryVerification(null);
     setQrExpiresAtMs(0);
     setQrRemainingSeconds(0);
     setQrErrorMsg(null);
+    autoGeneratedQrOrderRef.current = null;
+    prevServiceStepRef.current = null;
   }, [targetId]);
 
-  // Sync active QR/OTP status fetched from GET /orders/:id/generate-qr
+  // When a Service Order moves from TECHNICIAN ASSIGNED (Step 3) -> Working (Step 4),
+  // clear the old start-work QR/OTP and generate a fresh completion QR/OTP.
   useEffect(() => {
-    if (qrStatusData?.deliveryVerification) {
-      applyServerVerification(qrStatusData.deliveryVerification);
+    if (!isServiceOrder || !targetId) return;
+    const prevStep = prevServiceStepRef.current;
+    prevServiceStepRef.current = currentStep;
+    if (prevStep === 3 && currentStep === 4) {
+      setDeliveryVerification(null);
+      setQrExpiresAtMs(0);
+      setQrRemainingSeconds(0);
+      autoGeneratedQrOrderRef.current = `${targetId}_step_4`;
+      generateDeliveryQrMutation({
+        orderId: String(targetId),
+        saleNumber: activeOrder?.saleNumber || activeOrder?.orderNumber || routeOrderNumber || undefined,
+      })
+        .unwrap()
+        .then((res: any) => {
+          const dv =
+            res?.deliveryVerification ||
+            res?.data?.deliveryVerification ||
+            (res?.otp ? res : null) ||
+            (res?.data?.otp ? res.data : null);
+          if (dv?.otp) {
+            applyServerVerification(dv);
+          }
+        })
+        .catch(() => {});
     }
-  }, [qrStatusData, applyServerVerification]);
+  }, [
+    isServiceOrder,
+    currentStep,
+    targetId,
+    generateDeliveryQrMutation,
+    activeOrder?.saleNumber,
+    activeOrder?.orderNumber,
+    routeOrderNumber,
+    applyServerVerification,
+  ]);
+
+  // Sync active QR/OTP status fetched from GET /orders/:id/generate-qr or main order/tracking payload
+  useEffect(() => {
+    const rawQr: any = qrStatusData;
+    const qrFromStatus =
+      rawQr?.deliveryVerification ||
+      rawQr?.data?.deliveryVerification ||
+      (rawQr?.otp ? rawQr : null) ||
+      (rawQr?.data?.otp ? rawQr.data : null);
+
+    const stepSpecificOtp =
+      isServiceOrder && currentStep === 4
+        ? mergedOrder?.completeOtp ||
+          mergedOrder?.completionOtp ||
+          mergedOrder?.finishOtp ||
+          mergedOrder?.endOtp ||
+          liveTrackingData?.completeOtp ||
+          liveTrackingData?.completionOtp
+        : isServiceOrder && currentStep === 3
+        ? mergedOrder?.startOtp ||
+          mergedOrder?.arrivalOtp ||
+          mergedOrder?.serviceOtp ||
+          liveTrackingData?.startOtp ||
+          liveTrackingData?.arrivalOtp
+        : undefined;
+
+    const orderLevelOtp =
+      stepSpecificOtp ||
+      mergedOrder?.deliveryOtp ||
+      mergedOrder?.otp ||
+      mergedOrder?.verificationCode ||
+      mergedOrder?.serviceOtp ||
+      liveTrackingData?.deliveryOtp ||
+      liveTrackingData?.otp ||
+      liveTrackingData?.verificationCode;
+    const orderLevelQr =
+      (isServiceOrder && currentStep === 4
+        ? mergedOrder?.completeQr || liveTrackingData?.completeQr
+        : isServiceOrder && currentStep === 3
+        ? mergedOrder?.startQr || liveTrackingData?.startQr
+        : undefined) ||
+      mergedOrder?.qrCode ||
+      mergedOrder?.deliveryQr ||
+      liveTrackingData?.qrCode ||
+      liveTrackingData?.deliveryQr;
+
+    if (__DEV__ && isQrVerificationStep) {
+      console.log('[OrderTracking QR Debug]', {
+        targetId,
+        isServiceOrder,
+        currentStep,
+        rawApiStatus,
+        qrStatusData,
+        qrStatusError,
+        orderLevelOtp,
+        hasOrderLevelQr: Boolean(orderLevelQr),
+      });
+    }
+
+    const dv =
+      qrFromStatus ||
+      mergedOrder?.deliveryVerification ||
+      liveTrackingData?.deliveryVerification ||
+      (orderLevelOtp
+        ? {
+            otp: String(orderLevelOtp),
+            qrCode: orderLevelQr ? String(orderLevelQr) : undefined,
+          }
+        : null);
+
+    if (dv?.otp) {
+      applyServerVerification(dv);
+    }
+  }, [
+    qrStatusData,
+    mergedOrder?.deliveryVerification,
+    mergedOrder?.deliveryOtp,
+    mergedOrder?.otp,
+    mergedOrder?.verificationCode,
+    mergedOrder?.serviceOtp,
+    mergedOrder?.qrCode,
+    mergedOrder?.deliveryQr,
+    liveTrackingData?.deliveryVerification,
+    liveTrackingData?.deliveryOtp,
+    liveTrackingData?.otp,
+    liveTrackingData?.verificationCode,
+    liveTrackingData?.qrCode,
+    liveTrackingData?.deliveryQr,
+    applyServerVerification,
+  ]);
+
+  // Only auto-generate via POST if GET /orders/:id/generate-qr finished and returned NO OTP (prevents overwriting Web's OTP!)
+  useEffect(() => {
+    if (!isServiceOrder || !isQrVerificationStep || !targetId) return;
+    if (isQrStatusLoading || isQrStatusFetching) return;
+    if (deliveryVerification?.otp) return;
+
+    const stepKey = `${targetId}_step_${currentStep}`;
+    if (autoGeneratedQrOrderRef.current === stepKey) return;
+
+    autoGeneratedQrOrderRef.current = stepKey;
+    generateDeliveryQrMutation({
+      orderId: String(targetId),
+      saleNumber: activeOrder?.saleNumber || activeOrder?.orderNumber || routeOrderNumber || undefined,
+    })
+      .unwrap()
+      .then((res: any) => {
+        const dv =
+          res?.deliveryVerification ||
+          res?.data?.deliveryVerification ||
+          (res?.otp ? res : null) ||
+          (res?.data?.otp ? res.data : null);
+        if (dv?.otp) {
+          applyServerVerification(dv);
+        }
+      })
+      .catch(() => {
+        // user can still tap Generate manually
+      });
+  }, [
+    isServiceOrder,
+    isQrVerificationStep,
+    currentStep,
+    targetId,
+    isQrStatusLoading,
+    isQrStatusFetching,
+    deliveryVerification?.otp,
+    generateDeliveryQrMutation,
+    activeOrder?.saleNumber,
+    activeOrder?.orderNumber,
+    routeOrderNumber,
+    applyServerVerification,
+  ]);
 
   // Live 30-second countdown timer
   useEffect(() => {
@@ -997,15 +1388,17 @@ export const OrderTrackingScreen: React.FC = () => {
 
   // Fast status polling while 30s QR/OTP is active on SHIPPED orders
   // so scanning QR or verifying OTP flips the screen to DELIVERED (Completed) immediately
+  // Fast status & QR sync polling while on verification step so Web & App stay in sync
   useEffect(() => {
-    if (currentStep !== 4 || !targetId || qrRemainingSeconds <= 0) return;
+    if (!isQrVerificationStep || !targetId) return;
     const statusPoll = setInterval(() => {
       refetchOrderById?.();
       refetchTracking?.();
       refetchOrders?.();
+      refetchQrStatusRef.current?.();
     }, 4000);
     return () => clearInterval(statusPoll);
-  }, [currentStep, targetId, qrRemainingSeconds, refetchOrderById, refetchTracking, refetchOrders]);
+  }, [isQrVerificationStep, targetId, refetchOrderById, refetchTracking, refetchOrders]);
 
   // Back handler
   const handleBack = () => {
@@ -1030,8 +1423,15 @@ export const OrderTrackingScreen: React.FC = () => {
         saleNumber: displayOrderNumber || activeOrder?.saleNumber || activeOrder?.orderNumber || routeOrderNumber || undefined,
       }).unwrap();
 
-      if (res?.deliveryVerification?.otp) {
-        applyServerVerification(res.deliveryVerification);
+      const rawRes: any = res;
+      const dv =
+        rawRes?.deliveryVerification ||
+        rawRes?.data?.deliveryVerification ||
+        (rawRes?.otp ? rawRes : null) ||
+        (rawRes?.data?.otp ? rawRes.data : null);
+
+      if (dv?.otp) {
+        applyServerVerification(dv);
       } else {
         setQrErrorMsg(
           res?.message ||
@@ -1093,7 +1493,7 @@ export const OrderTrackingScreen: React.FC = () => {
   };
 
   // Check if Out for Delivery is active
-  const isOutForDelivery = currentStep === 4;
+  const isOutForDelivery = isQrVerificationStep;
 
   const bgScreen = isDarkMode ? '#020617' : '#F8FAFC';
   const bgCard = isDarkMode ? '#0F172A' : '#FFFFFF';
@@ -1107,11 +1507,12 @@ export const OrderTrackingScreen: React.FC = () => {
   const renderDeliveryOtpCard = () => {
     const isDelivered = currentStep === 5;
     const hasGenerated = Boolean(deliveryVerification?.otp);
-    const isActive = hasGenerated && qrRemainingSeconds > 0;
-    const isExpired = hasGenerated && qrRemainingSeconds <= 0;
+    // Keep QR & OTP active (1-time per step; do not expire/hide after 30s)
+    const isActive = hasGenerated;
+    const isExpired = false;
     const validityTotal = deliveryVerification?.validitySeconds || 30;
-    const progressPct = isActive ? Math.min(100, Math.max(0, (qrRemainingSeconds / validityTotal) * 100)) : 0;
-    const otpDigits = isActive && deliveryVerification?.otp
+    const progressPct = 100;
+    const otpDigits = hasGenerated && deliveryVerification?.otp
       ? String(deliveryVerification.otp).split('')
       : ['•', '•', '•', '•', '•', '•'];
 
@@ -1184,61 +1585,47 @@ export const OrderTrackingScreen: React.FC = () => {
                   style={[
                     styles.whiteOtpStatusPill,
                     {
-                      backgroundColor: statusBadgeBg,
-                      borderColor: statusBadgeBorder,
+                      backgroundColor: isActive ? '#ECFDF5' : '#FEF3C7',
+                      borderColor: isActive ? '#A7F3D0' : '#FDE68A',
                     },
                   ]}
                 >
                   <Ionicons
-                    name={isActive ? 'timer-outline' : isExpired ? 'alert-circle-outline' : 'shield-outline'}
+                    name={isActive ? 'shield-checkmark-outline' : 'shield-outline'}
                     size={12}
-                    color={statusBadgeColor}
+                    color={isActive ? '#059669' : '#B45309'}
                   />
-                  <Text style={[styles.whiteOtpStatusText, { color: statusBadgeColor }]}>
+                  <Text style={[styles.whiteOtpStatusText, { color: isActive ? '#059669' : '#B45309' }]}>
                     {isActive
                       ? isBangla
-                        ? `${qrRemainingSeconds} সেকেন্ড বাকি`
-                        : `${qrRemainingSeconds}s left`
-                      : isExpired
-                      ? isBangla
-                        ? 'মেয়াদ শেষ'
-                        : 'Expired'
+                        ? 'সক্রিয়'
+                        : 'Active'
                       : isBangla
-                      ? '৩০ সে. ডায়নামিক'
-                      : '30s Dynamic'}
+                      ? 'ভেরিফিকেশন'
+                      : 'Verification'}
                   </Text>
                 </View>
               </View>
               <Text style={[styles.whiteOtpCardSubtitle, isDarkMode && { color: textSecondary }]}>
                 {isActive
-                  ? isBangla
-                    ? 'রাইডারকে এই কোডটি বলুন অথবা QR কোডটি স্ক্যান করতে দিন (৩০ সেকেন্ড মেয়াদ)'
-                    : 'Share this OTP or let the rider scan the QR code (valid for 30s)'
-                  : isExpired
-                  ? isBangla
-                    ? '৩০ সেকেন্ডের মেয়াদ শেষ হয়েছে। নিচের বাটনে ক্লিক করে নতুন কোড ও QR নিন।'
-                    : 'This 30s code has expired. Tap below to generate a new OTP & QR.'
+                  ? isServiceOrder
+                    ? currentStep === 4
+                      ? isBangla
+                        ? 'সার্ভিস সম্পন্ন (CONFIRM SERVICE) করতে এই নতুন OTP বা QR কোডটি দিন।'
+                        : 'Share this new OTP or QR code to complete the service.'
+                      : isBangla
+                      ? 'কাজ শুরু করতে টেকনিশিয়ানকে এই OTP বা QR কোডটি দিন।'
+                      : 'Share this OTP or let the technician scan the QR code to start work.'
+                    : isBangla
+                    ? 'রাইডারকে এই কোডটি বলুন অথবা QR কোডটি স্ক্যান করতে দিন'
+                    : 'Share this OTP or let the rider scan the QR code'
                   : isBangla
-                  ? 'ডেলিভারি ভেরিফিকেশনের জন্য বাটনে ক্লিক করে ৩০ সেকেন্ডের OTP ও QR জেনারেট করুন।'
-                  : 'Tap Generate Code to get a 30-second Delivery OTP & QR Code.'}
+                  ? 'ভেরিফিকেশনের জন্য বাটনে ক্লিক করে OTP ও QR কোড নিন।'
+                  : 'Tap Generate Code to get your Verification OTP & QR Code.'}
               </Text>
             </View>
           </View>
         </View>
-
-        {/* Active 30s Progress Bar */}
-        {isActive && (
-          <View style={{ height: 5, borderRadius: 4, backgroundColor: isDarkMode ? '#1E293B' : '#E2E8F0', overflow: 'hidden', marginBottom: 10 }}>
-            <View
-              style={{
-                height: '100%',
-                width: `${progressPct}%`,
-                backgroundColor: qrRemainingSeconds <= 10 ? '#EF4444' : '#10B981',
-                borderRadius: 4,
-              }}
-            />
-          </View>
-        )}
 
         {/* OTP Digits Box */}
         <View
@@ -1271,8 +1658,8 @@ export const OrderTrackingScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* QR Code Display (Always shown when generated from API) */}
-        {hasGenerated && deliveryVerification?.qrCode ? (
+        {/* QR Code Display (Always shown when OTP is available from API) */}
+        {hasGenerated && (deliveryVerification?.qrCode || deliveryVerification?.otp) ? (
           <View
             style={{
               alignItems: 'center',
@@ -1287,7 +1674,13 @@ export const OrderTrackingScreen: React.FC = () => {
             }}
           >
             <Image
-              source={{ uri: deliveryVerification.qrCode }}
+              source={{
+                uri:
+                  deliveryVerification?.qrCode ||
+                  `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(
+                    String(deliveryVerification?.otp || '')
+                  )}`,
+              }}
               style={{ width: 236, height: 236, opacity: isExpired ? 0.18 : 1 }}
               resizeMode="contain"
             />
@@ -1597,11 +1990,11 @@ export const OrderTrackingScreen: React.FC = () => {
                 </View>
 
                 <View style={styles.timelineList}>
-                  {TIMELINE_STEPS.map((item, idx) => {
+                  {activeTimelineSteps.map((item, idx) => {
                     const isOrderDelivered = currentStep === 5;
                     const isCompleted = isOrderDelivered ? item.step <= 5 : item.step < currentStep;
                     const isCurrent = isOrderDelivered ? false : item.step === currentStep;
-                    const isLast = idx === TIMELINE_STEPS.length - 1;
+                    const isLast = idx === activeTimelineSteps.length - 1;
 
                     return (
                       <View key={item.step} style={styles.timelineRow}>
@@ -1719,7 +2112,7 @@ export const OrderTrackingScreen: React.FC = () => {
                 5. ডেলিভারি ওটিপি কোড (OTP) কার্ড
                    (কেবলমাত্র স্ট্যাটাস SHIPPED হলে প্রদর্শিত হবে, তার আগে আসবে না)
                ────────────────────────────────────────────────────────── */}
-            {currentStep >= 4 && (
+            {isQrVerificationStep && (
               <View style={styles.sectionWrapper}>
                 {renderDeliveryOtpCard()}
               </View>
@@ -1822,7 +2215,7 @@ export const OrderTrackingScreen: React.FC = () => {
                   )}
                 </View>
               </View>
-            ) : currentStep === 4 ? (
+            ) : (isServiceOrder ? (currentStep === 3 || currentStep === 4) : currentStep === 4) ? (
               /* ========================================================
                  ▶ অর্ডার SHIPPED হলে (ধাপ ৪) এবং ডেলিভারি সম্পন্ন হওয়ার আগ পর্যন্ত:
                    • লাইভ ডার্ক গ্রিড জিপিএস রুট ম্যাপ
@@ -1980,8 +2373,8 @@ export const OrderTrackingScreen: React.FC = () => {
                   <View style={styles.currentStatusBadge}>
                     <Text style={styles.currentStatusBadgeText}>
                       {isBangla
-                        ? TIMELINE_STEPS[currentStep - 1]?.titleBn
-                        : TIMELINE_STEPS[currentStep - 1]?.titleEn}
+                        ? activeTimelineSteps[currentStep - 1]?.titleBn
+                        : activeTimelineSteps[currentStep - 1]?.titleEn}
                     </Text>
                   </View>
                 </View>

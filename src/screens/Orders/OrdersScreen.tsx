@@ -236,6 +236,7 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
                 quantity: Number(i.quantity || i.qty || 1),
                 price: i.unitPrice !== undefined ? Number(i.unitPrice) : Number(i.price || 0),
                 image: extractItemImage(i, o),
+                category: i.category || i.vertical,
               }))
             : [
                 {
@@ -255,50 +256,37 @@ export const OrdersScreen: React.FC<any> = ({ navigation: propNav }) => {
           paymentMethodBn: o.paymentMethod === 'bkash' ? 'বিকাশ' : o.paymentMethod === 'nagad' ? 'নগদ' : (o.paymentMethod || 'ক্যাশ অন ডেলিভারি'),
           deliveryAddress: parseDeliveryAddress(o.deliveryAddress),
           expectedDelivery: o.expectedDelivery || (isBangla ? 'আজকে ৪৫ মিনিটের মধ্যে' : 'Today within 45 mins'),
+          orderType: o.orderType,
+          vertical: o.vertical,
+          technician: o.technician,
+          technicianId: o.technicianId,
+          rider: o.rider,
           _rawGroupKey:
             o.orderGroupId ||
             o.parentOrderId ||
             o.checkoutId ||
-            o.clientOrderId ||
-            o.transactionId ||
-            o.orderId ||
             '',
-          _saleBase: String(o.saleNumber || o.orderNumber || '').replace(/-[0-9A-Za-z]{1,2}$/, ''),
-          _createdAtMs:
-            o.createdAt || o.updatedAt || o.orderDate
-              ? new Date(o.createdAt || o.updatedAt || o.orderDate).getTime()
-              : 0,
         };
       });
 
-      // Unify multi-category split sub-orders placed in the same checkout into 1 order card
+      // Deduplicate by order.id and only unify split sub-orders that share an explicit group/checkout ID
+      const seenOrderIds = new Set<string>();
       const unified: OrderRecord[] = [];
-      for (const ord of mapped as Array<
-        OrderRecord & { _rawGroupKey?: string; _saleBase?: string; _createdAtMs?: number }
-      >) {
-        const match = unified.find((existing: any) => {
-          if (ord._rawGroupKey && existing._rawGroupKey && ord._rawGroupKey === existing._rawGroupKey) {
-            return true;
-          }
-          if (
-            ord._saleBase &&
-            existing._saleBase &&
-            ord._saleBase.length >= 4 &&
-            ord._saleBase === existing._saleBase &&
-            ord.date === existing.date
-          ) {
-            return true;
-          }
-          if (
-            ord._createdAtMs &&
-            existing._createdAtMs &&
-            Math.abs(ord._createdAtMs - existing._createdAtMs) <= 60000 &&
-            ord.deliveryAddress.trim().toLowerCase() === existing.deliveryAddress.trim().toLowerCase()
-          ) {
-            return true;
-          }
-          return false;
-        });
+      for (const ord of mapped as Array<OrderRecord & { _rawGroupKey?: string }>) {
+        const ordIdKey = String(ord.id || '').trim();
+        if (ordIdKey && seenOrderIds.has(ordIdKey)) {
+          continue;
+        }
+        if (ordIdKey) {
+          seenOrderIds.add(ordIdKey);
+        }
+
+        const match = ord._rawGroupKey
+          ? unified.find(
+              (existing: any) =>
+                existing._rawGroupKey && existing._rawGroupKey === ord._rawGroupKey
+            )
+          : undefined;
 
         if (match) {
           match.items = [...match.items, ...ord.items];

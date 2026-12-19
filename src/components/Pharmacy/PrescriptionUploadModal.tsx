@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -89,57 +90,80 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
   }, [visible, user, initialTab]);
 
   const handlePickImage = async () => {
+    setErrorMessage(null);
     try {
-      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permissionResult.granted) {
-        Alert.alert(
-          isBangla ? 'অনুমতি প্রয়োজন' : 'Permission Required',
-          isBangla
-            ? 'ছবি আপলোড করতে ফটো গ্যালারির অনুমতি দিন।'
-            : 'Please grant permission to access your photo library.'
-        );
-        return;
+      if (Platform.OS !== 'web') {
+        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permissionResult.granted) {
+          Alert.alert(
+            isBangla ? 'অনুমতি প্রয়োজন' : 'Permission Required',
+            isBangla
+              ? 'ছবি আপলোড করতে ফটো গ্যালারির অনুমতি দিন।'
+              : 'Please grant permission to access your photo library.'
+          );
+          return;
+        }
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        quality: 0.8,
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.85,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        setImageUri(asset.uri);
+        if (asset?.uri) {
+          setImageUri(asset.uri);
+        }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('[PrescriptionUploadModal] Image picker error:', err);
+      setErrorMessage(
+        err?.message ||
+          (isBangla
+            ? 'গ্যালারি থেকে ছবি নির্বাচন করতে সমস্যা হয়েছে।'
+            : 'Could not open photo gallery. Please try again.')
+      );
     }
   };
 
   const handleTakeSelfie = async () => {
+    setErrorMessage(null);
     try {
-      const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permissionResult.granted) {
-        Alert.alert(
-          isBangla ? 'ক্যামেরা অনুমতি প্রয়োজন' : 'Camera Permission Required',
-          isBangla
-            ? 'প্রেসক্রিপশন ছবি তুলতে ক্যামেরা অনুমতি দিন।'
-            : 'Please grant camera permission to take a picture of your prescription.'
-        );
-        return;
+      if (Platform.OS !== 'web') {
+        const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permissionResult.granted) {
+          Alert.alert(
+            isBangla ? 'ক্যামেরা অনুমতি প্রয়োজন' : 'Camera Permission Required',
+            isBangla
+              ? 'প্রেসক্রিপশন ছবি তুলতে ক্যামেরা অনুমতি দিন।'
+              : 'Please grant camera permission to take a picture of your prescription.'
+          );
+          return;
+        }
       }
 
       const result = await ImagePicker.launchCameraAsync({
-        allowsEditing: true,
-        quality: 0.8,
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.85,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        setImageUri(asset.uri);
+        if (asset?.uri) {
+          setImageUri(asset.uri);
+        }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('[PrescriptionUploadModal] Camera error:', err);
+      setErrorMessage(
+        err?.message ||
+          (isBangla
+            ? 'ক্যামেরা চালু করতে সমস্যা হয়েছে। অনুগ্রহ করে গ্যালারি থেকে ছবি দিন।'
+            : 'Could not open camera. Please choose a photo from gallery.')
+      );
     }
   };
 
@@ -238,13 +262,13 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
   return (
     <Modal
       visible={visible}
+      transparent={false}
       animationType="slide"
-      presentationStyle="fullScreen"
       onRequestClose={handleClose}
     >
       <SafeAreaView
         edges={['top', 'bottom']}
-        className={`flex-1 w-full ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}
+        style={{ flex: 1, backgroundColor: isDarkMode ? '#0F172A' : '#FFFFFF' }}
       >
         <View className="flex-1 w-full flex-col">
           {/* Header */}

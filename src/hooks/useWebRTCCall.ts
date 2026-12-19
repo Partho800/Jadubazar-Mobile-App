@@ -130,6 +130,7 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       clearCallTimeout();
 
       try {
+        InCallManager.setMicrophoneMute(false);
         InCallManager.stopRingtone();
         InCallManager.stopRingback();
         InCallManager.stop();
@@ -253,6 +254,10 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true,
+            googEchoCancellation: true,
+            googNoiseSuppression: true,
+            googAutoGainControl: true,
+            googHighpassFilter: true,
           } as any,
           video: false,
         });
@@ -280,8 +285,33 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       if (callStateRef.current !== 'idle') return false;
       setErrorMessage(null);
 
+      const granted = await requestMicrophonePermission(params.isBangla);
+      if (!granted) {
+        setCallState('permission_denied');
+        setErrorMessage(
+          params.isBangla ? 'মাইক্রোফোন পারমিশন দেওয়া হয়নি।' : 'Microphone permission denied.'
+        );
+        return false;
+      }
+
+      try {
+        // Start InCallManager BEFORE getUserMedia so Android enters MODE_IN_COMMUNICATION
+        // and enables hardware Acoustic Echo Cancellation (AEC) & Noise Suppression
+        InCallManager.start({ media: 'audio', ringback: '_DTMF_' });
+        InCallManager.setMicrophoneMute(false);
+        InCallManager.setForceSpeakerphoneOn(false);
+      } catch (e) {
+        // ignore if simulator
+      }
+
       const stream = await acquireAudioStream(params.isBangla);
-      if (!stream) return false;
+      if (!stream) {
+        try {
+          InCallManager.stopRingback();
+          InCallManager.stop();
+        } catch (e) {}
+        return false;
+      }
 
       const callId = `call_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const callInfo: ActiveCallInfo = {
@@ -299,14 +329,6 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       setActiveCall(callInfo);
       activeCallRef.current = callInfo;
       setCallState('calling');
-
-      try {
-        // Use _DTMF_ ringback tone so outgoing calls play a calling/ringback tone, not the incoming ringtone
-        InCallManager.start({ media: 'audio', ringback: '_DTMF_' });
-        InCallManager.setForceSpeakerphoneOn(false);
-      } catch (e) {
-        // ignore if simulator
-      }
 
       await createPeerConnection(callInfo, stream);
 
@@ -348,19 +370,28 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       const info = activeCallRef.current;
       if (!info || info.direction !== 'incoming') return;
 
-      const stream = await acquireAudioStream(isBangla);
-      if (!stream) {
+      const granted = await requestMicrophonePermission(isBangla);
+      if (!granted) {
         callSocket.emit('call:reject', { callId: info.callId });
         cleanupCall('idle');
         return;
       }
 
       try {
+        // Start audio communication mode BEFORE getUserMedia so Android enables hardware AEC
         InCallManager.stopRingtone();
         InCallManager.start({ media: 'audio' });
+        InCallManager.setMicrophoneMute(false);
         InCallManager.setForceSpeakerphoneOn(false);
       } catch (e) {
         // ignore
+      }
+
+      const stream = await acquireAudioStream(isBangla);
+      if (!stream) {
+        callSocket.emit('call:reject', { callId: info.callId });
+        cleanupCall('idle');
+        return;
       }
 
       const pc = await createPeerConnection(info, stream);
@@ -428,6 +459,22 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
         localStreamRef.current.getAudioTracks().forEach((track) => {
           track.enabled = !next;
         });
+      }
+      if (pcRef.current) {
+        try {
+          pcRef.current.getSenders().forEach((sender) => {
+            if (sender.track && sender.track.kind === 'audio') {
+              sender.track.enabled = !next;
+            }
+          });
+        } catch (e) {
+          // ignore
+        }
+      }
+      try {
+        InCallManager.setMicrophoneMute(next);
+      } catch (e) {
+        // ignore
       }
       return next;
     });
@@ -521,6 +568,7 @@ export function useWebRTCCall(currentUser?: { id?: string; name?: string; phone?
       }
 
       try {
+        if (pc.signalingState !== 'stable') return;
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         callSocket.emit('call:webrtc-offer', {

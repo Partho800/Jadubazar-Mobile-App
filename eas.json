@@ -20,7 +20,8 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://erp.jadubazar.com.bd/api/ecommerce",
         "EXPO_PUBLIC_API_SECRET": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
         "API_SECRET_KEY": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
-        "EXPO_PUBLIC_WS_URL": "wss://erp.jadubazar.com.bd/",
+        "EXPO_PUBLIC_WS_URL": "wss://socket.jadubazar.com.bd",
+        "EXPO_PUBLIC_CALL_SOCKET_URL": "https://socket.jadubazar.com.bd",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "987070679613-famff1s9bmu3sprn145cbslvmcnqubu8.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "987070679613-ev3ajrdg2bab4ds52clhl3k2s8kfg8et.apps.googleusercontent.com"
       }
@@ -34,7 +35,8 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://erp.jadubazar.com.bd/api/ecommerce",
         "EXPO_PUBLIC_API_SECRET": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
         "API_SECRET_KEY": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
-        "EXPO_PUBLIC_WS_URL": "wss://erp.jadubazar.com.bd/",
+        "EXPO_PUBLIC_WS_URL": "wss://socket.jadubazar.com.bd",
+        "EXPO_PUBLIC_CALL_SOCKET_URL": "https://socket.jadubazar.com.bd",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "987070679613-famff1s9bmu3sprn145cbslvmcnqubu8.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "987070679613-ev3ajrdg2bab4ds52clhl3k2s8kfg8et.apps.googleusercontent.com"
       }
@@ -48,7 +50,8 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://erp.jadubazar.com.bd/api/ecommerce",
         "EXPO_PUBLIC_API_SECRET": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
         "API_SECRET_KEY": "Zx9BvA0nNq5wq7xQm8H4K8M9sYc7F2N6D9R2T1A=",
-        "EXPO_PUBLIC_WS_URL": "wss://erp.jadubazar.com.bd/",
+        "EXPO_PUBLIC_WS_URL": "wss://socket.jadubazar.com.bd",
+        "EXPO_PUBLIC_CALL_SOCKET_URL": "https://socket.jadubazar.com.bd",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "987070679613-famff1s9bmu3sprn145cbslvmcnqubu8.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "987070679613-ev3ajrdg2bab4ds52clhl3k2s8kfg8et.apps.googleusercontent.com"
       }

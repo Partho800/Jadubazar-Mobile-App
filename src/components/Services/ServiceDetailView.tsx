@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { View, Image, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Image, TouchableOpacity, ScrollView, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { rootNavigate } from '../../navigation/navigationRef';
@@ -8,9 +8,10 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useService } from '../../context/ServiceContext';
 import { cartStore } from '../../store/cartStore';
 import { AppText as Text } from '../common/AppText';
-import { useGetServiceSlotsQuery } from '../../api/rtk/servicesApi';
+import { useGetServiceSlotsQuery, useGetServicesCatalogQuery } from '../../api/rtk/servicesApi';
 import { resolveImageUrl } from '../../api/config';
 import { formatAmount } from '../../utils/formatPrice';
+import { ProductDealCarousel } from '../Ecommerce/ProductDealCarousel';
 
 export const ServiceDetailView: React.FC = () => {
   const { isDarkMode } = useTheme();
@@ -19,6 +20,10 @@ export const ServiceDetailView: React.FC = () => {
 
   const [selectedDateIndex, setSelectedDateIndex] = useState<number>(0);
   const [selectedTimeIndex, setSelectedTimeIndex] = useState<number>(0);
+  const [isCustomDate, setIsCustomDate] = useState<boolean>(false);
+  const [customDateText, setCustomDateText] = useState<string>('');
+  const [isCustomTime, setIsCustomTime] = useState<boolean>(false);
+  const [customTimeText, setCustomTimeText] = useState<string>('');
   const [expandedFaqIndex, setExpandedFaqIndex] = useState<number | null>(0);
 
   const dateOptions = useMemo(() => {
@@ -63,6 +68,7 @@ export const ServiceDetailView: React.FC = () => {
       : undefined,
     { skip: !selectedService?.id }
   );
+  const { data: relatedServicesData } = useGetServicesCatalogQuery();
 
   const timeSlots = useMemo(() => {
     const DEFAULT_TIME_SLOTS: {
@@ -120,6 +126,15 @@ export const ServiceDetailView: React.FC = () => {
   const handleBookAndCheckout = () => {
     const chosenDate = dateOptions[selectedDateIndex] || dateOptions[0];
     const chosenSlot = timeSlots[selectedTimeIndex] || timeSlots[0];
+    const finalDate = isCustomDate && customDateText.trim()
+      ? customDateText.trim()
+      : chosenDate?.isoDate || chosenDate?.date;
+    const finalFormattedDate = isCustomDate && customDateText.trim()
+      ? customDateText.trim()
+      : `${chosenDate?.label} (${chosenDate?.date})`;
+    const finalSlot = isCustomTime && customTimeText.trim()
+      ? customTimeText.trim()
+      : chosenSlot?.label;
 
     const added = cartStore.addItem({
       id: selectedService.id || `srv-${Date.now()}`,
@@ -128,9 +143,9 @@ export const ServiceDetailView: React.FC = () => {
       image: resolveImageUrl(selectedService.imageUrl) || '',
       category: 'services',
       specifications: {
-        scheduledDate: chosenDate?.isoDate || chosenDate?.date,
-        scheduledSlot: chosenSlot?.label,
-        formattedDate: `${chosenDate?.label} (${chosenDate?.date})`,
+        scheduledDate: finalDate,
+        scheduledSlot: finalSlot,
+        formattedDate: finalFormattedDate,
       },
     });
 
@@ -345,7 +360,7 @@ export const ServiceDetailView: React.FC = () => {
                 className="px-2.5 py-1 rounded-full"
               >
                 <Text className="text-[11px] font-black text-[#5B50E6]">
-                  {activeDate?.date}
+                  {isCustomDate && customDateText.trim() ? customDateText.trim() : activeDate?.date}
                 </Text>
               </View>
             </View>
@@ -356,15 +371,18 @@ export const ServiceDetailView: React.FC = () => {
             </Text>
 
             {/* Redesigned 4-Column Calendar Date Cards */}
-            <View className="flex-row justify-between gap-2 mb-4">
+            <View className="flex-row justify-between gap-2 mb-3">
               {dateOptions.map((d, idx) => {
-                const isSelected = selectedDateIndex === idx;
+                const isSelected = !isCustomDate && selectedDateIndex === idx;
                 const [monthPart, dayPart] = d.date.split(' ');
                 return (
                   <TouchableOpacity
                     key={d.isoDate}
                     activeOpacity={0.85}
-                    onPress={() => setSelectedDateIndex(idx)}
+                    onPress={() => {
+                      setIsCustomDate(false);
+                      setSelectedDateIndex(idx);
+                    }}
                     style={{
                       flex: 1,
                       backgroundColor: isSelected
@@ -416,6 +434,60 @@ export const ServiceDetailView: React.FC = () => {
               })}
             </View>
 
+            {/* Custom Date Selector Option */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setIsCustomDate((prev) => !prev)}
+              style={{
+                backgroundColor: isCustomDate
+                  ? '#5B50E6'
+                  : isDarkMode
+                  ? '#1E293B'
+                  : '#FFFFFF',
+              }}
+              className="px-3.5 py-2.5 rounded-2xl flex-row items-center justify-between mb-3"
+            >
+              <View className="flex-row items-center gap-2">
+                <Ionicons
+                  name="calendar-outline"
+                  size={15}
+                  color={isCustomDate ? '#FFFFFF' : '#5B50E6'}
+                />
+                <Text
+                  className={`text-xs font-extrabold ${
+                    isCustomDate
+                      ? 'text-white'
+                      : isDarkMode
+                      ? 'text-slate-200'
+                      : 'text-slate-700'
+                  }`}
+                >
+                  {isBangla ? 'কাস্টম তারিখ দিন' : 'Custom Date'}
+                </Text>
+              </View>
+              <Ionicons
+                name={isCustomDate ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color={isCustomDate ? '#FFFFFF' : '#94A3B8'}
+              />
+            </TouchableOpacity>
+
+            {isCustomDate && (
+              <TextInput
+                value={customDateText}
+                onChangeText={setCustomDateText}
+                placeholder={isBangla ? 'যেমন: 25 Dec 2026 বা 2026-12-25' : 'e.g. 25 Dec 2026 or 2026-12-25'}
+                placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                style={{
+                  backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+                  color: isDarkMode ? '#F8FAFC' : '#0F172A',
+                  borderWidth: 1,
+                  borderColor: '#5B50E650',
+                }}
+                className="px-3.5 py-2.5 rounded-xl text-xs font-bold mb-4"
+              />
+            )}
+
             {/* Sub-label: Time Slot */}
             <Text className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
               {isBangla ? 'সময়' : 'Preferred Time Slot'}
@@ -424,12 +496,15 @@ export const ServiceDetailView: React.FC = () => {
             {/* Redesigned 2-Column Time Slot Cards */}
             <View className="flex-row flex-wrap justify-between gap-y-2.5">
               {timeSlots.map((slot, idx) => {
-                const isSelected = selectedTimeIndex === idx;
+                const isSelected = !isCustomTime && selectedTimeIndex === idx;
                 return (
                   <TouchableOpacity
                     key={slot.id}
                     activeOpacity={0.85}
-                    onPress={() => setSelectedTimeIndex(idx)}
+                    onPress={() => {
+                      setIsCustomTime(false);
+                      setSelectedTimeIndex(idx);
+                    }}
                     style={{
                       width: '48.5%',
                       backgroundColor: isSelected
@@ -472,6 +547,60 @@ export const ServiceDetailView: React.FC = () => {
                 );
               })}
             </View>
+
+            {/* Custom Time Selector Option */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setIsCustomTime((prev) => !prev)}
+              style={{
+                backgroundColor: isCustomTime
+                  ? '#5B50E6'
+                  : isDarkMode
+                  ? '#1E293B'
+                  : '#FFFFFF',
+              }}
+              className="px-3.5 py-2.5 rounded-2xl flex-row items-center justify-between mt-3"
+            >
+              <View className="flex-row items-center gap-2">
+                <Ionicons
+                  name="time-outline"
+                  size={15}
+                  color={isCustomTime ? '#FFFFFF' : '#5B50E6'}
+                />
+                <Text
+                  className={`text-xs font-extrabold ${
+                    isCustomTime
+                      ? 'text-white'
+                      : isDarkMode
+                      ? 'text-slate-200'
+                      : 'text-slate-700'
+                  }`}
+                >
+                  {isBangla ? 'কাস্টম সময় দিন' : 'Custom Time'}
+                </Text>
+              </View>
+              <Ionicons
+                name={isCustomTime ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color={isCustomTime ? '#FFFFFF' : '#94A3B8'}
+              />
+            </TouchableOpacity>
+
+            {isCustomTime && (
+              <TextInput
+                value={customTimeText}
+                onChangeText={setCustomTimeText}
+                placeholder={isBangla ? 'যেমন: 04:30 PM বা 05:00 PM - 06:00 PM' : 'e.g. 04:30 PM or 05:00 PM - 06:00 PM'}
+                placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                style={{
+                  backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+                  color: isDarkMode ? '#F8FAFC' : '#0F172A',
+                  borderWidth: 1,
+                  borderColor: '#5B50E650',
+                }}
+                className="px-3.5 py-2.5 rounded-xl text-xs font-bold mt-2.5"
+              />
+            )}
           </View>
         </View>
 
@@ -567,6 +696,60 @@ export const ServiceDetailView: React.FC = () => {
                 );
               })}
             </View>
+
+            {/* Custom Time Selector Option */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setIsCustomTime((prev) => !prev)}
+              style={{
+                backgroundColor: isCustomTime
+                  ? '#5B50E6'
+                  : isDarkMode
+                  ? '#1E293B'
+                  : '#FFFFFF',
+              }}
+              className="px-3.5 py-2.5 rounded-2xl flex-row items-center justify-between mt-3"
+            >
+              <View className="flex-row items-center gap-2">
+                <Ionicons
+                  name="time-outline"
+                  size={15}
+                  color={isCustomTime ? '#FFFFFF' : '#5B50E6'}
+                />
+                <Text
+                  className={`text-xs font-extrabold ${
+                    isCustomTime
+                      ? 'text-white'
+                      : isDarkMode
+                      ? 'text-slate-200'
+                      : 'text-slate-700'
+                  }`}
+                >
+                  {isBangla ? 'কাস্টম সময় দিন' : 'Custom Time'}
+                </Text>
+              </View>
+              <Ionicons
+                name={isCustomTime ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color={isCustomTime ? '#FFFFFF' : '#94A3B8'}
+              />
+            </TouchableOpacity>
+
+            {isCustomTime && (
+              <TextInput
+                value={customTimeText}
+                onChangeText={setCustomTimeText}
+                placeholder={isBangla ? 'যেমন: 04:30 PM বা 05:00 PM - 06:00 PM' : 'e.g. 04:30 PM or 05:00 PM - 06:00 PM'}
+                placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                style={{
+                  backgroundColor: isDarkMode ? '#1E293B' : '#FFFFFF',
+                  color: isDarkMode ? '#F8FAFC' : '#0F172A',
+                  borderWidth: 1,
+                  borderColor: '#5B50E650',
+                }}
+                className="px-3.5 py-2.5 rounded-xl text-xs font-bold mt-2.5"
+              />
+            )}
           </View>
         </View>
 
@@ -605,6 +788,27 @@ export const ServiceDetailView: React.FC = () => {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* Related Services Carousel */}
+        {(() => {
+          const rawSrv: any = relatedServicesData;
+          const list =
+            rawSrv?.services || rawSrv?.products || rawSrv?.data?.services || rawSrv?.data || rawSrv;
+          const items = (Array.isArray(list) ? list : [])
+            .filter((it: any) => String(it?.id || '') !== String(selectedService?.id || ''))
+            .slice(0, 10);
+          if (items.length === 0) return null;
+          return (
+            <View className="mt-6">
+              <ProductDealCarousel
+                title="Related Services"
+                titleBn="সম্পর্কিত সার্ভিসসমূহ"
+                items={items}
+                targetVertical="services"
+              />
+            </View>
+          );
+        })()}
     </View>
   );
 };

@@ -27,6 +27,7 @@ import { useGetRetailProductDetailQuery, useGetRetailProductsQuery } from '../..
 import { useGetGroceryProductsQuery } from '../../api/rtk/groceryApi';
 import { useGetFoodDishesQuery } from '../../api/rtk/foodApi';
 import { useGetPharmacyProductsQuery } from '../../api/rtk/pharmacyApi';
+import { useGetServicesCatalogQuery } from '../../api/rtk/servicesApi';
 import { useGetReviewsQuery, useSubmitReviewMutation } from '../../api/rtk/reviewApi';
 import { formatAmount, formatTaka } from '../../utils/formatPrice';
 import { isProductOutOfStock } from '../../utils/stock';
@@ -75,8 +76,15 @@ export const ProductDetailView: React.FC = () => {
       : product?.category?.slug || product?.category?.name || activeCategory || ''
   ).toLowerCase();
 
-  const verticalKey: 'ecommerce' | 'grocery' | 'pharmacy' | 'food' =
-    catHint.includes('groc')
+  const prodIdLower = String(product?.id || '').toLowerCase();
+  const verticalKey: 'ecommerce' | 'grocery' | 'pharmacy' | 'food' | 'services' =
+    catHint.includes('serv') ||
+    activeCategory === 'services' ||
+    prodIdLower.startsWith('srv-') ||
+    prodIdLower.startsWith('emerg_') ||
+    prodIdLower.startsWith('plan_')
+      ? 'services'
+      : catHint.includes('groc')
       ? 'grocery'
       : catHint.includes('pharm') || catHint.includes('med')
       ? 'pharmacy'
@@ -104,6 +112,10 @@ export const ProductDetailView: React.FC = () => {
   const { data: relatedPharmacyData } = useGetPharmacyProductsQuery(
     { limit: 20 },
     { skip: verticalKey !== 'pharmacy' }
+  );
+  const { data: relatedServicesData } = useGetServicesCatalogQuery(
+    undefined,
+    { skip: verticalKey !== 'services' }
   );
 
   // Dynamically extract and resolve product image purely from API data
@@ -159,6 +171,35 @@ export const ProductDetailView: React.FC = () => {
         ];
   const [selectedSizeIndex, setSelectedSizeIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
+
+  // Food Custom Date & Time State
+  const [foodSelectedDateIdx, setFoodSelectedDateIdx] = useState(0);
+  const [isFoodCustomDate, setIsFoodCustomDate] = useState(false);
+  const [foodCustomDateText, setFoodCustomDateText] = useState('');
+  const [foodSelectedTimeIdx, setFoodSelectedTimeIdx] = useState(0);
+  const [isFoodCustomTime, setIsFoodCustomTime] = useState(false);
+  const [foodCustomTimeText, setFoodCustomTimeText] = useState('');
+
+  const foodDateOptions = useMemo(() => {
+    const now = new Date();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    const fmt = (d: Date) =>
+      d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    return [
+      { label: isBangla ? 'আজকে' : 'Today', value: fmt(now) },
+      { label: isBangla ? 'আগামীকাল' : 'Tomorrow', value: fmt(tomorrow) },
+    ];
+  }, [isBangla]);
+
+  const foodTimeOptions = useMemo(
+    () => [
+      { label: isBangla ? 'দ্রুততম (৩০-৪৫ মি.)' : 'ASAP (30-45 min)' },
+      { label: isBangla ? 'দুপুর ০১:০০ PM' : '01:00 PM' },
+      { label: isBangla ? 'রাত ০৮:০০ PM' : '08:00 PM' },
+    ],
+    [isBangla]
+  );
   const isFavorite = isWishlisted(product.id);
   const [isAdded, setIsAdded] = useState(false);
   const [activeTab, setActiveTab] = useState<'description' | 'specifications' | 'reviews'>('description');
@@ -419,6 +460,20 @@ export const ProductDetailView: React.FC = () => {
       (selectedProduct as any)?.isRx
     );
 
+    const foodScheduleSpecs =
+      verticalKey === 'food'
+        ? {
+            scheduledDate:
+              isFoodCustomDate && foodCustomDateText.trim()
+                ? foodCustomDateText.trim()
+                : foodDateOptions[foodSelectedDateIdx]?.value,
+            scheduledSlot:
+              isFoodCustomTime && foodCustomTimeText.trim()
+                ? foodCustomTimeText.trim()
+                : foodTimeOptions[foodSelectedTimeIdx]?.label,
+          }
+        : undefined;
+
     const itemData = {
       id: `${product.id || 'prod'}-${selectedSizeIndex}`,
       name: `${product.title} ${activeSize.label ? `(${activeSize.label})` : ''}`.trim(),
@@ -428,7 +483,9 @@ export const ProductDetailView: React.FC = () => {
       category: getCategoryName(),
       prescriptionRequired: isRxReq,
       requiresPrescription: isRxReq,
-      specifications: (product as any).specifications,
+      specifications: foodScheduleSpecs
+        ? { ...((product as any).specifications || {}), ...foodScheduleSpecs }
+        : (product as any).specifications,
     };
 
     const pageX = e?.nativeEvent?.pageX || 180;
@@ -475,6 +532,20 @@ export const ProductDetailView: React.FC = () => {
       (selectedProduct as any)?.isRx
     );
 
+    const foodScheduleSpecs =
+      verticalKey === 'food'
+        ? {
+            scheduledDate:
+              isFoodCustomDate && foodCustomDateText.trim()
+                ? foodCustomDateText.trim()
+                : foodDateOptions[foodSelectedDateIdx]?.value,
+            scheduledSlot:
+              isFoodCustomTime && foodCustomTimeText.trim()
+                ? foodCustomTimeText.trim()
+                : foodTimeOptions[foodSelectedTimeIdx]?.label,
+          }
+        : undefined;
+
     const itemData = {
       id: `${product.id || 'prod'}-${selectedSizeIndex}`,
       name: `${product.title} ${activeSize.label ? `(${activeSize.label})` : ''}`.trim(),
@@ -484,7 +555,9 @@ export const ProductDetailView: React.FC = () => {
       category: getCategoryName(),
       prescriptionRequired: isRxReq,
       requiresPrescription: isRxReq,
-      specifications: (product as any).specifications,
+      specifications: foodScheduleSpecs
+        ? { ...((product as any).specifications || {}), ...foodScheduleSpecs }
+        : (product as any).specifications,
     };
 
     const added = cartStore.addItem(itemData);
@@ -763,6 +836,151 @@ export const ProductDetailView: React.FC = () => {
               />
             </TouchableOpacity>
           </View>
+
+          {/* Food Category: Delivery Date & Custom Time Selector */}
+          {verticalKey === 'food' && (
+            <View
+              className={`mb-4 p-3.5 rounded-2xl border ${
+                isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-orange-50/70 border-orange-200'
+              }`}
+            >
+              <Text
+                className={`text-xs font-extrabold uppercase tracking-wider mb-2 ${
+                  isDarkMode ? 'text-orange-400' : 'text-orange-700'
+                }`}
+              >
+                {isBangla ? 'ডেলিভারি তারিখ ও সময় নির্বাচন' : 'Select Delivery Date & Time'}
+              </Text>
+
+              <View className="flex-row flex-wrap gap-2 mb-2.5">
+                {foodDateOptions.map((d, idx) => {
+                  const active = !isFoodCustomDate && foodSelectedDateIdx === idx;
+                  return (
+                    <TouchableOpacity
+                      key={d.label}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        setIsFoodCustomDate(false);
+                        setFoodSelectedDateIdx(idx);
+                      }}
+                      className={`px-3 py-2 rounded-xl border ${
+                        active
+                          ? 'bg-orange-500 border-orange-500'
+                          : isDarkMode
+                          ? 'bg-slate-800 border-slate-700'
+                          : 'bg-white border-orange-200'
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-bold ${
+                          active ? 'text-white' : isDarkMode ? 'text-slate-200' : 'text-slate-700'
+                        }`}
+                      >
+                        {d.label} ({d.value})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setIsFoodCustomDate((prev) => !prev)}
+                  className={`px-3 py-2 rounded-xl border ${
+                    isFoodCustomDate
+                      ? 'bg-orange-500 border-orange-500'
+                      : isDarkMode
+                      ? 'bg-slate-800 border-slate-700'
+                      : 'bg-white border-orange-200'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-bold ${
+                      isFoodCustomDate ? 'text-white' : isDarkMode ? 'text-slate-200' : 'text-slate-700'
+                    }`}
+                  >
+                    {isBangla ? '+ কাস্টম তারিখ' : '+ Custom Date'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {isFoodCustomDate && (
+                <TextInput
+                  value={foodCustomDateText}
+                  onChangeText={setFoodCustomDateText}
+                  placeholder={isBangla ? 'যেমন: 25 Dec 2026 বা 2026-12-25' : 'e.g. 25 Dec 2026 or 2026-12-25'}
+                  placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                  className={`px-3 py-2 rounded-xl border text-xs font-bold mb-2.5 ${
+                    isDarkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-100'
+                      : 'bg-white border-orange-300 text-slate-900'
+                  }`}
+                />
+              )}
+
+              <View className="flex-row flex-wrap gap-2">
+                {foodTimeOptions.map((tOpt, idx) => {
+                  const active = !isFoodCustomTime && foodSelectedTimeIdx === idx;
+                  return (
+                    <TouchableOpacity
+                      key={tOpt.label}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        setIsFoodCustomTime(false);
+                        setFoodSelectedTimeIdx(idx);
+                      }}
+                      className={`px-3 py-2 rounded-xl border ${
+                        active
+                          ? 'bg-orange-500 border-orange-500'
+                          : isDarkMode
+                          ? 'bg-slate-800 border-slate-700'
+                          : 'bg-white border-orange-200'
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-bold ${
+                          active ? 'text-white' : isDarkMode ? 'text-slate-200' : 'text-slate-700'
+                        }`}
+                      >
+                        {tOpt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setIsFoodCustomTime((prev) => !prev)}
+                  className={`px-3 py-2 rounded-xl border ${
+                    isFoodCustomTime
+                      ? 'bg-orange-500 border-orange-500'
+                      : isDarkMode
+                      ? 'bg-slate-800 border-slate-700'
+                      : 'bg-white border-orange-200'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-bold ${
+                      isFoodCustomTime ? 'text-white' : isDarkMode ? 'text-slate-200' : 'text-slate-700'
+                    }`}
+                  >
+                    {isBangla ? '+ কাস্টম সময়' : '+ Custom Time'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {isFoodCustomTime && (
+                <TextInput
+                  value={foodCustomTimeText}
+                  onChangeText={setFoodCustomTimeText}
+                  placeholder={isBangla ? 'যেমন: 07:30 PM' : 'e.g. 07:30 PM'}
+                  placeholderTextColor={isDarkMode ? '#64748B' : '#94A3B8'}
+                  className={`px-3 py-2 rounded-xl border text-xs font-bold mt-2.5 ${
+                    isDarkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-100'
+                      : 'bg-white border-orange-300 text-slate-900'
+                  }`}
+                />
+              )}
+            </View>
+          )}
 
           {/* Action Buttons Row */}
           {isOutOfStock ? (
@@ -1524,12 +1742,25 @@ export const ProductDetailView: React.FC = () => {
           let sourceList: any[] = [];
           if (Array.isArray(apiRelated) && apiRelated.length > 0) {
             sourceList = apiRelated;
+          } else if (verticalKey === 'services') {
+            const rawSrv: any = relatedServicesData;
+            const list =
+              rawSrv?.services || rawSrv?.products || rawSrv?.data?.services || rawSrv?.data || rawSrv;
+            sourceList = Array.isArray(list) ? list : [];
           } else if (verticalKey === 'grocery') {
-            sourceList = Array.isArray(relatedGroceryData) ? relatedGroceryData : [];
+            const rawGroc: any = relatedGroceryData;
+            const list = rawGroc?.products || rawGroc?.data?.products || rawGroc?.data || rawGroc;
+            sourceList = Array.isArray(list) ? list : [];
           } else if (verticalKey === 'pharmacy') {
-            sourceList = Array.isArray(relatedPharmacyData) ? relatedPharmacyData : [];
+            const rawPharm: any = relatedPharmacyData;
+            const list =
+              rawPharm?.products || rawPharm?.data?.products || rawPharm?.data || rawPharm;
+            sourceList = Array.isArray(list) ? list : [];
           } else if (verticalKey === 'food') {
-            sourceList = Array.isArray(relatedFoodData) ? relatedFoodData : [];
+            const rawFood: any = relatedFoodData;
+            const list =
+              rawFood?.dishes || rawFood?.products || rawFood?.data?.dishes || rawFood?.data || rawFood;
+            sourceList = Array.isArray(list) ? list : [];
           } else {
             sourceList = Array.isArray(relatedRetailData?.products)
               ? relatedRetailData.products

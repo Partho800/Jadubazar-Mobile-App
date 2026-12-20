@@ -467,6 +467,18 @@ export const CheckoutScreen: React.FC = () => {
     }
   };
 
+  const checkoutCouponCategory = useMemo(() => {
+    if (isServiceOrder) return 'SERVICE';
+    if (isPharmacyOrder) return 'PHARMACY';
+    if (isFoodOrder) return 'FOOD';
+    const cat = String(activeCategory || '').toLowerCase();
+    if (cat === 'grocery') return 'GROCERY';
+    if (cat === 'food') return 'FOOD';
+    if (cat === 'pharmacy') return 'PHARMACY';
+    if (cat === 'services' || cat === 'service') return 'SERVICE';
+    return 'ECOMMERCE';
+  }, [isServiceOrder, isPharmacyOrder, isFoodOrder, activeCategory]);
+
   const handleApplyPromo = async (codeToApply?: string) => {
     const code = (codeToApply || promoCode).trim().toUpperCase();
     if (!code) {
@@ -478,8 +490,17 @@ export const CheckoutScreen: React.FC = () => {
     }
 
     try {
-      const res = await validateCouponMutation({ code, subtotal }).unwrap();
-      const discount = res?.discount || Math.round(subtotal * 0.2);
+      const res = await validateCouponMutation({
+        code,
+        category: checkoutCouponCategory,
+        subTotal: subtotal,
+      }).unwrap();
+      const discount = Number(
+        res?.discount ?? res?.data?.discount ?? res?.discountAmount ?? 0
+      );
+      if (discount <= 0 && res?.valid === false) {
+        throw new Error(res?.message || 'Invalid coupon code.');
+      }
       setAppliedDiscount(discount);
       setPromoCode(code);
       setAppliedCouponCode(code);
@@ -491,21 +512,14 @@ export const CheckoutScreen: React.FC = () => {
       );
       return;
     } catch (err: any) {
-      if (code === 'JADUFIRST' || code === 'JADU200') {
-        const discount = Math.round(subtotal * 0.2);
-        setAppliedDiscount(discount);
-        setPromoCode(code);
-        setAppliedCouponCode(code);
-        Alert.alert(
-          isBangla ? 'প্রোমো প্রয়োগ সফল!' : 'Promo Applied!',
-          isBangla ? `২০% ছাড় (৳${formatAmount(discount)}) আপনার বিলে যুক্ত করা হয়েছে।` : `20% discount (৳${formatAmount(discount)}) applied to your order.`
-        );
-      } else {
-        Alert.alert(
-          isBangla ? 'অকার্যকর কোড' : 'Invalid Code',
-          isBangla ? 'কোডটি সঠিক নয়। ২০% ছাড়ের জন্য "JADUFIRST" ব্যবহার করুন।' : 'Code not valid. Try using "JADUFIRST" for 20% off.'
-        );
-      }
+      Alert.alert(
+        isBangla ? 'অকার্যকর কোড' : 'Invalid Code',
+        err?.data?.message ||
+          err?.message ||
+          (isBangla
+            ? 'দুঃখিত, এই কুপন কোডটি কার্যকর নয় অথবা মেয়াদ শেষ হয়েছে।'
+            : 'Sorry, this coupon code is invalid or expired.')
+      );
     }
   };
 
@@ -707,6 +721,8 @@ export const CheckoutScreen: React.FC = () => {
       subtotal,
       deliveryCharge,
       discount: appliedDiscount,
+      category: checkoutCouponCategory,
+      couponCode: appliedCouponCode || undefined,
       total: finalAmount,
       notes: noteParts.length > 0 ? noteParts.join(' ') : undefined,
       prescriptionUrl: finalPrescriptionUrl,
@@ -864,6 +880,8 @@ export const CheckoutScreen: React.FC = () => {
         subtotal,
         deliveryCharge,
         discount: appliedDiscount,
+        category: checkoutCouponCategory,
+        couponCode: appliedCouponCode || undefined,
         total: grandTotal,
         notes: orderNotes.trim()
           ? `${orderNotes.trim()}${isPharmacyOrder && prescriptionUri ? ' [Prescription Attached]' : ''}`

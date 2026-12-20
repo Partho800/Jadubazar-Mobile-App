@@ -56,7 +56,10 @@ const parseOfferItem = (item: any): OfferCouponItem => {
   else if (rawCat.includes('pharm') || rawCat.includes('med')) categoryKey = 'pharmacy';
   else if (rawCat.includes('serv')) categoryKey = 'services';
 
-  const categoryTag = item.categoryTag || (categoryKey === 'all' ? 'ALL' : categoryKey.toUpperCase());
+  const categoryTag =
+    item.categoryLabel ||
+    item.categoryTag ||
+    (categoryKey === 'all' ? 'ALL' : categoryKey === 'services' ? 'SERVICE' : categoryKey.toUpperCase());
 
   const leftBgColor = item.leftBgColor || (
     categoryKey === 'ecommerce' ? '#2563EB' :
@@ -68,28 +71,42 @@ const parseOfferItem = (item: any): OfferCouponItem => {
 
   let discountVal = item.discountVal;
   let discountSub = item.discountSub || 'OFF';
+  const rawType = String(item.discountType || item.type || '').toUpperCase();
+  const rawValue = item.value ?? item.discountValue ?? item.discount ?? item.percentage ?? item.amount;
+
   if (!discountVal) {
-    if (item.discountType === 'percentage' || item.type === 'percentage') {
-      discountVal = `${item.discountValue || item.discount || item.percentage || 10}%`;
-    } else if (item.discountType === 'shipping' || item.type === 'shipping') {
+    if (rawType.includes('PERCENT')) {
+      discountVal = `${rawValue ?? 0}%`;
+    } else if (rawType.includes('SHIP')) {
       discountVal = 'FREE';
       discountSub = 'SHIP';
-    } else if (item.discountValue || item.discount || item.amount) {
-      discountVal = `৳${formatAmount(item.discountValue || item.discount || item.amount)}`;
+    } else if (rawValue !== undefined && rawValue !== null) {
+      discountVal = `৳${formatAmount(rawValue)}`;
+    } else if (item.discountText) {
+      const parts = String(item.discountText).trim().split(/\s+/);
+      discountVal = parts[0] || 'OFFER';
+      discountSub = parts.slice(1).join(' ') || 'OFF';
     } else {
       discountVal = 'OFFER';
     }
   }
 
-  const rawMinOrder = item.minOrder || item.minOrderAmount || item.minSpend;
+  const rawMinOrder = item.minOrder ?? item.minOrderAmount ?? item.minSpend;
   const minOrder = typeof rawMinOrder === 'number' ? `৳${formatAmount(rawMinOrder)}` : (rawMinOrder || '৳0');
 
-  const expiry = item.expiry || item.expiryDate || item.validUntil || 'Active';
+  const rawExpiry = item.expiry || item.expiryDate || item.validUntil;
+  let expiry = 'Active';
+  if (rawExpiry) {
+    const parsedDate = new Date(rawExpiry);
+    expiry = !isNaN(parsedDate.getTime())
+      ? parsedDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+      : String(rawExpiry);
+  }
 
   return {
     id: String(item.id || item._id || item.code || Math.random()),
     code: item.code || item.couponCode || 'PROMO',
-    title: item.title || item.name || 'Special Offer',
+    title: item.title || item.name || item.discountText || item.code || 'Special Offer',
     titleBn: item.titleBn || item.nameBn,
     description: item.description || item.subTitle || item.details || '',
     descriptionBn: item.descriptionBn || item.subTitleBn,
@@ -102,109 +119,6 @@ const parseOfferItem = (item: any): OfferCouponItem => {
     leftBgColor,
   };
 };
-
-const OFFERS_DATA: OfferCouponItem[] = [
-  {
-    id: 'off1',
-    code: 'JADUFIRST',
-    title: 'Flat 20% Off on First Order',
-    description: 'Valid on grocery and food delivery orders above ৳500.',
-    discountVal: '20%',
-    discountSub: 'OFF',
-    categoryTag: 'ALL',
-    categoryKey: 'all',
-    minOrder: '৳500',
-    expiry: '31 Dec 2026',
-    leftBgColor: '#4F46E5',
-  },
-  {
-    id: 'off2',
-    code: 'JADUTECH',
-    title: 'Flat 15% Off on Tech & Electronics',
-    description: 'Get up to ৳2,000 off on smart gadgets, accessories, and electronics.',
-    discountVal: '15%',
-    discountSub: 'OFF',
-    categoryTag: 'ECOMMERCE',
-    categoryKey: 'ecommerce',
-    minOrder: '৳1500',
-    expiry: '30 Nov 2026',
-    leftBgColor: '#2563EB',
-  },
-  {
-    id: 'off3',
-    code: 'GROCERY50',
-    title: 'Flat ৳50 Off on Daily Groceries',
-    description: 'Save instant ৳50 on fresh vegetables, milk and monthly groceries.',
-    discountVal: '৳50',
-    discountSub: 'OFF',
-    categoryTag: 'GROCERY',
-    categoryKey: 'grocery',
-    minOrder: '৳600',
-    expiry: '31 Dec 2026',
-    leftBgColor: '#059669',
-  },
-  {
-    id: 'off4',
-    code: 'FOODIE100',
-    title: 'Flat ৳100 Off on Kacchi & Biryani',
-    description: 'Enjoy delicious food delivery from top rated kitchens.',
-    discountVal: '৳100',
-    discountSub: 'OFF',
-    categoryTag: 'FOOD',
-    categoryKey: 'food',
-    minOrder: '৳500',
-    expiry: '29 Sep 2026',
-    leftBgColor: '#FF6B00',
-  },
-  {
-    id: 'off5',
-    code: 'HEALTH10',
-    title: 'Flat 10% Off on Pharmacy Essentials',
-    description: 'Valid on genuine healthcare products and supplements.',
-    discountVal: '10%',
-    discountSub: 'OFF',
-    categoryTag: 'PHARMACY',
-    categoryKey: 'pharmacy',
-    minOrder: '৳400',
-    expiry: '30 Sep 2026',
-    leftBgColor: '#009689',
-  },
-  {
-    id: 'off6',
-    code: 'CLEAN300',
-    title: 'Flat ৳300 Off on Home Services',
-    description: 'Save big on deep cleaning, AC servicing and repair packages.',
-    discountVal: '৳300',
-    discountSub: 'OFF',
-    categoryTag: 'SERVICES',
-    categoryKey: 'services',
-    minOrder: '৳2000',
-    expiry: '30 Sep 2026',
-    leftBgColor: '#432DD7',
-  },
-  {
-    id: 'off7',
-    code: 'FREEDEL',
-    title: 'Free Express Delivery',
-    description: 'Zero shipping cost on orders above ৳1,200 across all items.',
-    discountVal: 'FREE',
-    discountSub: 'SHIP',
-    categoryTag: 'ALL',
-    categoryKey: 'all',
-    minOrder: '৳1200',
-    expiry: '31 Dec 2026',
-    leftBgColor: '#8B5CF6',
-  },
-];
-
-const CATEGORY_TABS = [
-  { key: 'all', title: 'All Offers', icon: 'grid-outline', count: 7 },
-  { key: 'ecommerce', title: 'E-Commerce', icon: 'bag-handle-outline', count: 2 },
-  { key: 'grocery', title: 'Grocery', icon: 'cart-outline', count: 1 },
-  { key: 'food', title: 'Food', icon: 'restaurant-outline', count: 1 },
-  { key: 'pharmacy', title: 'Pharmacy', icon: 'medkit-outline', count: 1 },
-  { key: 'services', title: 'Services', icon: 'build-outline', count: 1 },
-];
 
 export const OffersScreen: React.FC = () => {
   const { theme, isDarkMode } = useTheme();
@@ -242,27 +156,36 @@ export const OffersScreen: React.FC = () => {
   );
 
   const [validateCoupon] = useValidateCouponMutation();
-  const { data: offersResponse, isLoading, isFetching, refetch } = useGetOffersQuery();
+  const { data: offersResponse, isLoading, isFetching, refetch } = useGetOffersQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+    refetchOnFocus: true,
+  });
 
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
-  const activeOffers: OfferCouponItem[] = useMemo(() => {
-    const raw = offersResponse?.offers || offersResponse?.data || offersResponse;
-    let arr: any[] = [];
-    if (Array.isArray(raw)) {
-      arr = raw;
-    } else if (Array.isArray(raw?.offers)) {
-      arr = raw.offers;
-    } else if (Array.isArray((offersResponse as any)?.data?.offers)) {
-      arr = (offersResponse as any).data.offers;
+  const rawCouponsList: any[] = useMemo(() => {
+    const raw =
+      offersResponse?.coupons ||
+      offersResponse?.offers ||
+      offersResponse?.data ||
+      offersResponse;
+    if (Array.isArray(raw)) return raw;
+    if (Array.isArray((raw as any)?.coupons)) return (raw as any).coupons;
+    if (Array.isArray((raw as any)?.offers)) return (raw as any).offers;
+    if (Array.isArray((offersResponse as any)?.data?.coupons)) {
+      return (offersResponse as any).data.coupons;
     }
-    if (arr.length > 0) {
-      return arr.map(parseOfferItem);
+    if (Array.isArray((offersResponse as any)?.data?.offers)) {
+      return (offersResponse as any).data.offers;
     }
-    return OFFERS_DATA;
+    return [];
   }, [offersResponse]);
+
+  const activeOffers: OfferCouponItem[] = useMemo(() => {
+    return rawCouponsList.map(parseOfferItem);
+  }, [rawCouponsList]);
 
   const categoryTabs = useMemo(() => {
     return [
@@ -294,7 +217,10 @@ export const OffersScreen: React.FC = () => {
 
   const filteredOffers = useMemo(() => {
     return activeOffers.filter((item) => {
-      const matchesTab = activeTab === 'all' || item.categoryKey === activeTab;
+      const matchesTab =
+        activeTab === 'all' ||
+        item.categoryKey === activeTab ||
+        item.categoryKey === 'all';
       const q = searchQuery.trim().toLowerCase();
       const matchesSearch =
         !q ||
@@ -308,8 +234,22 @@ export const OffersScreen: React.FC = () => {
   }, [activeOffers, activeTab, searchQuery]);
 
   const apiStats = offersResponse?.stats || (offersResponse as any)?.data?.stats;
-  const totalOffersCount = apiStats?.activeOffersCount ?? activeOffers.length;
-  const totalSavingsText = apiStats?.totalSavingsText || (apiStats?.totalSavings ? `৳${formatAmount(apiStats.totalSavings)}+` : '1025+');
+  const totalOffersCount =
+    typeof offersResponse?.count === 'number'
+      ? offersResponse.count
+      : apiStats?.activeOffersCount ?? activeOffers.length;
+  const totalSavingsText = useMemo(() => {
+    if (apiStats?.totalSavingsText) return String(apiStats.totalSavingsText);
+    if (apiStats?.totalSavings !== undefined && apiStats?.totalSavings !== null) {
+      return `৳${formatAmount(apiStats.totalSavings)}+`;
+    }
+    if (rawCouponsList.length === 0) return '৳0';
+    const dynamicSavings = rawCouponsList.reduce((sum, item) => {
+      const cap = Number(item?.maxDiscount ?? item?.discountValue ?? item?.value ?? 0);
+      return sum + (Number.isFinite(cap) && cap > 0 ? cap : 0);
+    }, 0);
+    return dynamicSavings > 0 ? `৳${formatAmount(dynamicSavings)}+` : '৳0';
+  }, [apiStats, rawCouponsList]);
 
   return (
     <View

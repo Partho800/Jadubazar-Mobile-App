@@ -33,8 +33,10 @@ export interface OfferItem {
 
 export interface OffersResponse {
   success?: boolean;
+  count?: number;
+  coupons?: OfferItem[];
   offers?: OfferItem[];
-  data?: OfferItem[] | { offers?: OfferItem[]; stats?: any; banner?: any };
+  data?: OfferItem[] | { coupons?: OfferItem[]; offers?: OfferItem[]; stats?: any; banner?: any };
   stats?: {
     activeOffersCount?: number;
     totalSavings?: string | number;
@@ -51,14 +53,16 @@ export const offersApi = baseApi.injectEndpoints({
       query: (params) => {
         const queryParts: string[] = [];
         if (params?.category && params.category !== 'all') {
-          queryParts.push(`category=${encodeURIComponent(params.category)}`);
+          const upperCat = params.category.toUpperCase();
+          const apiCat = upperCat === 'SERVICES' ? 'SERVICE' : upperCat;
+          queryParts.push(`category=${encodeURIComponent(apiCat)}`);
         }
         if (params?.search) {
           queryParts.push(`search=${encodeURIComponent(params.search)}`);
         }
         const qs = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
         return {
-          url: `${API_ENDPOINTS.OFFERS}${qs}`,
+          url: `${API_ENDPOINTS.CART.COUPONS}${qs}`,
           method: 'GET',
         };
       },

@@ -76,11 +76,18 @@ export const orderApi = baseApi.injectEndpoints({
       }),
     }),
 
-    validateCoupon: builder.mutation<any, { code: string; subtotal?: number }>({
+    validateCoupon: builder.mutation<
+      any,
+      { code: string; category?: string; subtotal?: number; subTotal?: number }
+    >({
       query: (body) => ({
         url: API_ENDPOINTS.CART.VALIDATE_COUPON,
         method: 'POST',
-        body,
+        body: {
+          code: body.code,
+          ...(body.category ? { category: body.category } : {}),
+          subTotal: body.subTotal ?? body.subtotal ?? 0,
+        },
       }),
     }),
 

@@ -103,6 +103,7 @@ export const API_ENDPOINTS = {
   // Cart & Promotions
   CART: {
     VALIDATE: '/cart/validate',
+    COUPONS: '/coupons',
     VALIDATE_COUPON: '/coupons/validate',
   },
 

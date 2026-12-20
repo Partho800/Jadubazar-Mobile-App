@@ -104,8 +104,12 @@ export const orderApi = baseApi.injectEndpoints({
         // Format delivery addresses and normalize item images cleanly
         let enrichedOrders = rawList.map((order: any) => {
           let formattedAddress = order.deliveryAddress;
-          if (order.deliveryAddress && typeof order.deliveryAddress === 'object') {
-            const addr = order.deliveryAddress;
+          const rawAddrObj =
+            order.deliveryAddress && typeof order.deliveryAddress === 'object'
+              ? order.deliveryAddress
+              : null;
+          if (rawAddrObj) {
+            const addr = rawAddrObj;
             const parts = [addr.addressLine || addr.address || addr.street, addr.city, addr.district].filter(Boolean);
             formattedAddress = parts.length > 0 ? parts.join(', ') : (addr.recipientName || 'Dhaka, Bangladesh');
           }
@@ -119,6 +123,10 @@ export const orderApi = baseApi.injectEndpoints({
 
           return {
             ...order,
+            ...(rawAddrObj?.startOtp ? { startOtp: String(rawAddrObj.startOtp) } : {}),
+            ...(rawAddrObj?.startOtpVerified !== undefined
+              ? { startOtpVerified: Boolean(rawAddrObj.startOtpVerified) }
+              : {}),
             ...(Array.isArray(normalizedItems) ? { items: normalizedItems } : {}),
             deliveryAddress: formattedAddress,
           };

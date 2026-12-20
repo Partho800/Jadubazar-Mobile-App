@@ -30,6 +30,7 @@ import { useValidateCouponMutation, useCreateOrderMutation } from '../../api/rtk
 import { useInitiatePaymentMutation, usePaymentCallbackMutation } from '../../api/rtk/paymentApi';
 import { PaymentGatewayModal } from '../../components/Checkout/PaymentGatewayModal';
 import { resolveImageUrl } from '../../api/config';
+import { uploadService } from '../../api/services/upload.service';
 import { foodData } from '../../data/productsData';
 import { formatAmount } from '../../utils/formatPrice';
 
@@ -87,6 +88,7 @@ export const CheckoutScreen: React.FC = () => {
 
   // Pharmacy Prescription State
   const [prescriptionUri, setPrescriptionUri] = useState<string | null>(null);
+  const [uploadedPrescriptionUrl, setUploadedPrescriptionUrl] = useState<string | null>(null);
   const [isUploadingPrescription, setIsUploadingPrescription] = useState<boolean>(false);
 
   // Food Delivery Receive Time State (shown only for Food category orders)
@@ -399,14 +401,22 @@ export const CheckoutScreen: React.FC = () => {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         quality: 0.8,
-        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setPrescriptionUri(uri);
-        setValidationError(null);
+        if (asset?.uri) {
+          setPrescriptionUri(asset.uri);
+          setUploadedPrescriptionUrl(null);
+          setValidationError(null);
+          const uploadRes = await uploadService.uploadFile({
+            uri: asset.uri,
+            folder: 'prescriptions',
+          });
+          if (uploadRes?.uploaded && (uploadRes.path || uploadRes.url)) {
+            setUploadedPrescriptionUrl(uploadRes.path || uploadRes.url);
+          }
+        }
       }
     } catch (err) {
       console.warn('[Checkout] Pick image error:', err);
@@ -433,14 +443,22 @@ export const CheckoutScreen: React.FC = () => {
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
         quality: 0.8,
-        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-        setPrescriptionUri(uri);
-        setValidationError(null);
+        if (asset?.uri) {
+          setPrescriptionUri(asset.uri);
+          setUploadedPrescriptionUrl(null);
+          setValidationError(null);
+          const uploadRes = await uploadService.uploadFile({
+            uri: asset.uri,
+            folder: 'prescriptions',
+          });
+          if (uploadRes?.uploaded && (uploadRes.path || uploadRes.url)) {
+            setUploadedPrescriptionUrl(uploadRes.path || uploadRes.url);
+          }
+        }
       }
     } catch (err) {
       console.warn('[Checkout] Camera capture error:', err);
@@ -647,6 +665,32 @@ export const CheckoutScreen: React.FC = () => {
     if (isFoodOrder) noteParts.push(`[Delivery Time: ${resolvedDeliveryTime}]`);
     if (isPharmacyOrder && prescriptionUri) noteParts.push('[Prescription Attached]');
 
+    let finalPrescriptionUrl: string | undefined;
+    if (isPharmacyOrder && prescriptionUri) {
+      if (uploadedPrescriptionUrl) {
+        finalPrescriptionUrl = uploadedPrescriptionUrl;
+      } else {
+        setIsUploadingPrescription(true);
+        const uploadRes = await uploadService.uploadFile({
+          uri: prescriptionUri,
+          folder: 'prescriptions',
+        });
+        setIsUploadingPrescription(false);
+        if (uploadRes?.uploaded && (uploadRes.path || uploadRes.url)) {
+          finalPrescriptionUrl = uploadRes.path || uploadRes.url;
+          setUploadedPrescriptionUrl(finalPrescriptionUrl);
+        } else if (isPrescriptionRequired) {
+          Alert.alert(
+            isBangla ? 'আপলোড ব্যর্থ' : 'Upload Failed',
+            isBangla
+              ? 'প্রেসক্রিপশন ছবি আপলোড হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+              : 'Failed to upload prescription image. Please try again.'
+          );
+          return;
+        }
+      }
+    }
+
     const orderPayload = {
       orderId: newOrderId,
       singleOrder: true,
@@ -665,7 +709,9 @@ export const CheckoutScreen: React.FC = () => {
       discount: appliedDiscount,
       total: finalAmount,
       notes: noteParts.length > 0 ? noteParts.join(' ') : undefined,
-      prescriptionImage: isPharmacyOrder && prescriptionUri ? prescriptionUri : undefined,
+      prescriptionUrl: finalPrescriptionUrl,
+      attachmentUrl: finalPrescriptionUrl,
+      prescriptionImage: finalPrescriptionUrl,
     };
 
     // 1. If Cash on Delivery (COD), place order directly (blocked for Pre-Order & Services)
@@ -788,6 +834,18 @@ export const CheckoutScreen: React.FC = () => {
 
     // Dispatch live order creation to ERP backend with verified 'paid' status and transaction ID
     try {
+      let finalPrescriptionUrl = uploadedPrescriptionUrl || undefined;
+      if (isPharmacyOrder && prescriptionUri && !finalPrescriptionUrl) {
+        const uploadRes = await uploadService.uploadFile({
+          uri: prescriptionUri,
+          folder: 'prescriptions',
+        });
+        if (uploadRes?.uploaded && (uploadRes.path || uploadRes.url)) {
+          finalPrescriptionUrl = uploadRes.path || uploadRes.url;
+          setUploadedPrescriptionUrl(finalPrescriptionUrl);
+        }
+      }
+
       const serverRes = await createOrderMutation({
         orderId: fallbackOrderId,
         singleOrder: true,
@@ -812,7 +870,9 @@ export const CheckoutScreen: React.FC = () => {
           : isPharmacyOrder && prescriptionUri
           ? '[Prescription Attached]'
           : undefined,
-        prescriptionImage: isPharmacyOrder && prescriptionUri ? prescriptionUri : undefined,
+        prescriptionUrl: isPharmacyOrder ? finalPrescriptionUrl : undefined,
+        attachmentUrl: isPharmacyOrder ? finalPrescriptionUrl : undefined,
+        prescriptionImage: isPharmacyOrder ? finalPrescriptionUrl : undefined,
       }).unwrap();
 
       const finalOrderId =
@@ -1433,7 +1493,10 @@ export const CheckoutScreen: React.FC = () => {
                     </Text>
                   </View>
                   <TouchableOpacity
-                    onPress={() => setPrescriptionUri(null)}
+                    onPress={() => {
+                      setPrescriptionUri(null);
+                      setUploadedPrescriptionUrl(null);
+                    }}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     className="p-1.5 rounded-full bg-rose-100 dark:bg-rose-900/50"
                   >

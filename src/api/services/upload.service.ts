@@ -10,6 +10,7 @@ import { resolveImageUrl } from '../config';
 
 export interface UploadResult {
   success: boolean;
+  uploaded?: boolean;
   url: string;
   path?: string;
   filename?: string;
@@ -94,15 +95,17 @@ export const uploadService = {
 
       return {
         success: true,
+        uploaded: Boolean(rawUrl),
         url: finalUrl,
-        path: res?.path || rawUrl,
+        path: rawUrl || res?.path,
         filename: fileName,
       };
     } catch (err) {
       console.warn('[uploadService] Server upload fallback to local URI preview:', err);
       // Fallback: Retain local file URI / Base64 preview
       return {
-        success: true,
+        success: false,
+        uploaded: false,
         url: fileUri,
         filename: fileName,
       };

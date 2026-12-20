@@ -198,9 +198,14 @@ export const PrescriptionUploadModal: React.FC<PrescriptionUploadModalProps> = (
           uri: imageUri,
           folder: 'prescriptions',
         });
-        if (uploadRes?.path || uploadRes?.url) {
-          finalFileUrl = uploadRes.path || uploadRes.url;
+        if (!uploadRes?.uploaded || !(uploadRes?.path || uploadRes?.url)) {
+          throw new Error(
+            isBangla
+              ? 'প্রেসক্রিপশন ছবি আপলোড হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+              : 'Failed to upload prescription image. Please try again.'
+          );
         }
+        finalFileUrl = uploadRes.path || uploadRes.url;
       }
 
       // 2. Submit prescription to ERP POST /api/ecommerce/prescriptions
